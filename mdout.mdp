@@ -2,7 +2,7 @@
 ;	File 'mdout.mdp' was generated
 ;	By user: go34rit (4237718)
 ;	On host: TUMWMFM-GPU01
-;	At date: Tue Jul 14 13:55:09 2026
+;	At date: Tue Jul 14 16:07:02 2026
 ;
 ;	Created by:
 ;	                     :-) GROMACS - gmx grompp, 2026.0 (-:
@@ -11,7 +11,7 @@
 ;	Data prefix:  /home/go34rit/miniconda3/envs/jax-martini-gpu
 ;	Working dir:  /ds/students/go34rit_ege_baris_acar/Thesis/jax-martini
 ;	Command line:
-;	  gmx grompp -f output/smoke-400FF-script-test/ref_traj/iter0/FF400/303K/md.mdp -c output/smoke-400FF-script-test/ref_traj/iter0/FF400/303K/eq.gro -p output/smoke-400FF-script-test/ref_traj/iter0/FF400/303K/topol.top -n output/smoke-400FF-script-test/ref_traj/iter0/FF400/303K/index.ndx -o output/smoke-400FF-script-test/ref_traj/iter0/FF400/303K/md.tpr -maxwarn 1
+;	  gmx grompp -f output/smoke-400FF-newflags-test/ref_traj/iter0/FF400/303K/md.mdp -c output/smoke-400FF-newflags-test/ref_traj/iter0/FF400/303K/eq.gro -p output/smoke-400FF-newflags-test/ref_traj/iter0/FF400/303K/topol.top -n output/smoke-400FF-newflags-test/ref_traj/iter0/FF400/303K/index.ndx -o output/smoke-400FF-newflags-test/ref_traj/iter0/FF400/303K/md.tpr -maxwarn 1
 
 ; VARIOUS PREPROCESSING OPTIONS
 ; Preprocessor information: use cpp syntax.
@@ -175,7 +175,7 @@ annealing-temp           =
 ; GENERATE VELOCITIES FOR STARTUP RUN
 gen_vel                  = no
 gen_temp                 = 303
-gen_seed                 = -100665730
+gen_seed                 = -1157890701
 
 ; OPTIONS FOR BONDS    
 constraints              = none

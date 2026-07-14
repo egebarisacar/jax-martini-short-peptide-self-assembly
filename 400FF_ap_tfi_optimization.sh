@@ -39,25 +39,41 @@
 # misaligned the series; fixed to reindex by the CSV's Frame column instead).
 # See update.md 2026-07-14 for the full record.
 #
-# Usage (all overridable via environment variables, defaults shown):
-#   CUDA_VISIBLE_DEVICES=3 bash 400FF_ap_tfi_optimization.sh
+# Usage:
+#   bash 400FF_ap_tfi_optimization.sh
+# The script asks exactly one interactive question -- "Which GPU do you want to
+# use? Enter a number: " -- and uses that answer as the physical GPU index
+# (sets CUDA_VISIBLE_DEVICES). Everything else below is a fixed production
+# setting or an environment-variable override (export before running), no
+# further prompts.
 #
 # Configurable (export before running, or edit the defaults below):
 #   CONDA_ENV_NAME       jax-martini-gpu
-#   GPU_ID                3        (physical GPU index; sets CUDA_VISIBLE_DEVICES)
 #   GMX_PATH              <conda env>/bin/gmx  (override if using a separate GROMACS install)
 #   DESCRIPTORS_ROOT       <repo>/../Descriptors  (auto git-cloned if missing)
-#   RUN_NAME               ff400-step0-50Msteps-ap3.55-100iter-aptfi
-#   N_ITERS                100
-#   N_STEPS_PER_SIM         50000000   (50M steps = 1.25 us per reference, same physical
-#                                       kinetics budget as the 1200/1600 production runs --
-#                                       this does NOT scale with peptide count)
+#   RUN_NAME               ff400-step0-50Msteps-ap3.55-35iter-aptfi-gpu<N>
+#   N_ITERS                35
+#   SIM_TIME_US             1.25   (simulated time per reference resample; converted to
+#                                   steps via the mdp timestep, 0.025 ps -> 50,000,000
+#                                   steps -- same physical kinetics budget as the
+#                                   1200/1600 production runs, does NOT scale with
+#                                   peptide count. Override N_STEPS_PER_SIM directly to
+#                                   bypass this conversion.)
 #   SAMPLE_EVERY            50000
 # =============================================================================
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
+
+# ---- GPU selection (interactive -- the only question this script asks) ----
+while true; do
+  read -rp "Which GPU do you want to use? Enter a number: " GPU_ID
+  if [[ "$GPU_ID" =~ ^[0-9]+$ ]]; then
+    break
+  fi
+  echo "Please enter a valid GPU number (e.g. 0, 1, 2, 3)."
+done
 
 # ---- Target system (see derivation in the header comment above) -----------
 N_PEPTIDES=400
@@ -70,21 +86,25 @@ TARGET_DIR="FF_self_assembly_AP_TFI/targets/ff_step0_${N_PEPTIDES}"
 
 # ---- Environment / compute -------------------------------------------------
 CONDA_ENV_NAME="${CONDA_ENV_NAME:-jax-martini-gpu}"
-GPU_ID="${GPU_ID:-3}"
 CONDA_BASE="$(conda info --base 2>/dev/null || echo "$HOME/miniconda3")"
 ENV_PYTHON="${ENV_PYTHON:-$CONDA_BASE/envs/$CONDA_ENV_NAME/bin/python}"
 GMX_PATH="${GMX_PATH:-$CONDA_BASE/envs/$CONDA_ENV_NAME/bin/gmx}"
 DESCRIPTORS_ROOT="${DESCRIPTORS_ROOT:-$SCRIPT_DIR/../Descriptors}"
 
 # ---- Run / optimizer hyperparameters (see header) --------------------------
-RUN_NAME="${RUN_NAME:-ff400-step0-50Msteps-ap3.55-100iter-aptfi}"
 SEED="${SEED:-0}"
-N_ITERS="${N_ITERS:-100}"
+N_ITERS="${N_ITERS:-35}"
 N_EQ_STEPS_PER_SIM="${N_EQ_STEPS_PER_SIM:-1}"
-N_STEPS_PER_SIM="${N_STEPS_PER_SIM:-50000000}"
+TIMESTEP_PS=0.025   # must match FF_self_assembly_AP_TFI/templates/ff_{eq,md}.mdp's dt
+SIM_TIME_US="${SIM_TIME_US:-1.25}"
+# 1 us = 1,000,000 ps -- N_STEPS_PER_SIM = (SIM_TIME_US * 1e6 ps) / TIMESTEP_PS.
+# Sanity check: 1.25 * 1e6 / 0.025 = 50,000,000 steps (matches the 1200/1600 production runs).
+N_STEPS_PER_SIM="${N_STEPS_PER_SIM:-$(awk -v t="$SIM_TIME_US" -v dt="$TIMESTEP_PS" 'BEGIN{printf "%.0f", (t*1000000)/dt}')}"
 SAMPLE_EVERY="${SAMPLE_EVERY:-50000}"
 LR="${LR:-0.01}"
 RAY_NUM_CPUS="${RAY_NUM_CPUS:-16}"
+STEPS_MSTEPS_LABEL="$(awk -v n="$N_STEPS_PER_SIM" 'BEGIN{printf "%g", n/1000000}')"
+RUN_NAME="${RUN_NAME:-ff${N_PEPTIDES}-step0-${STEPS_MSTEPS_LABEL}Msteps-ap${AP_TARGET}-${N_ITERS}iter-aptfi-gpu${GPU_ID}}"
 
 # =============================================================================
 # 1. Preflight checks
@@ -114,7 +134,7 @@ if command -v nvidia-smi >/dev/null 2>&1; then
     echo "  GPU $GPU_ID: ${used_mib} MiB used, ${util_pct}% util"
     if [ "$used_mib" -gt 2000 ] || [ "$util_pct" -gt 10 ]; then
       echo "  WARNING: GPU $GPU_ID looks busy (this may be someone else's job --" >&2
-      echo "  check 'nvidia-smi' before proceeding, or set GPU_ID to a free device)." >&2
+      echo "  check 'nvidia-smi'; Ctrl-C now and rerun to pick a different GPU if needed)." >&2
     fi
   fi
 fi

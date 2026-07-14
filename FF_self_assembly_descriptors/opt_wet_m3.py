@@ -1236,11 +1236,11 @@ def run(args):
             if not initial_position_path.exists():
                 raise ValueError(f"Missing previous-iteration structure: {initial_position_path}")
 
-        shutil.copy(sim_spec["topology"], iter_sim_dir / "topol.top")
-        shutil.copy(sim_spec["index"], iter_sim_dir / "index.ndx")
-        shutil.copy(initial_position_path, iter_sim_dir / "md_input.gro")
+        shutil.copyfile(sim_spec["topology"], iter_sim_dir / "topol.top")
+        shutil.copyfile(sim_spec["index"], iter_sim_dir / "index.ndx")
+        shutil.copyfile(initial_position_path, iter_sim_dir / "md_input.gro")
         for include_name in sim_spec["include_files"]:
-            shutil.copy(sim_spec["template_dir"] / include_name, iter_sim_dir / include_name)
+            shutil.copyfile(sim_spec["template_dir"] / include_name, iter_sim_dir / include_name)
 
         params_full = get_full_params(params)
         utils.update_lj_params(
@@ -1279,14 +1279,14 @@ def run(args):
 
         start = time.time()
         positions, box_dimensions, _, atom_type_indices, selection_info = load_selected_reference_data(
-            iter_sim_dir / "md.gro",
+            iter_sim_dir / "eq.gro",
             traj_path,
             args,
             sim_specs[system_name][system_temp]["peptide_itp"],
         )
         _, sasa_values = compute_sasa_timeseries(
             gromacs_path,
-            iter_sim_dir / "md.gro",
+            iter_sim_dir / "eq.gro",
             traj_path,
             args["ap_ndx_command"],
         )
@@ -1300,25 +1300,38 @@ def run(args):
         run_descriptor_suite(
             args["descriptors_root"],
             descriptor_output_dir,
-            iter_sim_dir / "md.gro",
+            iter_sim_dir / "eq.gro",
             traj_path,
             args["descriptor_selection"],
             args["descriptor_conda_env"],
             first=args["descriptor_first_frame"],
             last=args["descriptor_last_frame"],
             skip=args["descriptor_skip_frame"],
+            descriptor_python_path=args.get("descriptor_python_path"),
         )
-        descriptor_series_dict, descriptor_source_paths = load_descriptor_series(descriptor_output_dir)
+        _desc_atoms_per_mol = len(
+            read_peptide_atom_records(sim_specs[system_name][system_temp]["peptide_itp"])
+        )
+        _desc_n_peptides = selection_info["n_peptide_atoms"] // _desc_atoms_per_mol
+        descriptor_series_dict, descriptor_source_paths = load_descriptor_series(
+            descriptor_output_dir,
+            n_peptides=_desc_n_peptides,
+            n_beads_per_peptide=_desc_atoms_per_mol,
+        )
         end = time.time()
         with open(time_path, "a+") as handle:
             handle.write(f"Loading and observable extraction: {end - start}\n")
 
-        positions = positions[1:]
-        box_dimensions = box_dimensions[1:]
-        sasa_values = onp.asarray(sasa_values[1:], dtype=onp.float64)
-        ref_energies = jnp.asarray(ref_energies[1:], dtype=jnp.float64)
+        # Take the last n_ref_states frames from each series.  Different descriptors
+        # disagree on whether they emit a frame-0 record (ADI skips it; TFI/SFI/VFI/FFI
+        # include it), and the EDR always includes step-0.  Slicing from the tail is
+        # robust to all these cases without counting frames explicitly.
+        positions = positions[-n_ref_states:]
+        box_dimensions = box_dimensions[-n_ref_states:]
+        sasa_values = onp.asarray(sasa_values[-n_ref_states:], dtype=onp.float64)
+        ref_energies = jnp.asarray(ref_energies[-n_ref_states:], dtype=jnp.float64)
         descriptor_series_dict = {
-            descriptor_name: onp.asarray(series[1:], dtype=onp.float64)
+            descriptor_name: onp.asarray(series[-n_ref_states:], dtype=onp.float64)
             for descriptor_name, series in descriptor_series_dict.items()
         }
 
@@ -1476,7 +1489,7 @@ def run(args):
                 )
             )
             eq_mdrun_cmds.append(
-                shlex.split(f"{gromacs_path} mdrun -v -deffnm {iter_sim_dir / 'eq'} -ntmpi 1")
+                shlex.split(f"mpirun -n 1 {gromacs_path} mdrun -v -deffnm {iter_sim_dir / 'eq'}")
             )
             prod_grompp_cmds.append(
                 shlex.split(
@@ -1484,13 +1497,33 @@ def run(args):
                 )
             )
             prod_mdrun_cmds.append(
-                shlex.split(f"{gromacs_path} mdrun -v -deffnm {iter_sim_dir / 'md'} -ntmpi 1")
+                shlex.split(f"mpirun -n 1 {gromacs_path} mdrun -v -deffnm {iter_sim_dir / 'md'}")
             )
 
         execute_commands(eq_grompp_cmds, "Equilibration binary creation")
         execute_commands(eq_mdrun_cmds, "Equilibration")
         execute_commands(prod_grompp_cmds, "Production binary creation")
-        execute_commands(prod_mdrun_cmds, "Production")
+        try:
+            execute_commands(prod_mdrun_cmds, "Production")
+        except RuntimeError as _prod_err:
+            if "failed with error code: 1" not in str(_prod_err):
+                raise
+            # On NFS filesystems (e.g. /ds/), GROMACS cannot atomically rename
+            # md.cpt → md_prev.cpt and exits with code 1 even after writing all
+            # trajectory frames.  Verify each xtc is non-empty before continuing.
+            def _xtc_ok(cmd_list):
+                if "-deffnm" not in cmd_list:
+                    return False
+                deffnm = Path(cmd_list[cmd_list.index("-deffnm") + 1])
+                xtc = deffnm.parent / (deffnm.name + ".xtc")
+                return xtc.exists() and xtc.stat().st_size > 0
+
+            if not all(_xtc_ok(cmd) for cmd in prod_mdrun_cmds):
+                raise
+            print(
+                "WARNING: production mdrun exited with code 1 but all trajectories are "
+                "non-empty. Likely NFS checkpoint-rename failure — continuing."
+            )
 
         end_sim = time.time()
         with open(iter_dir / "time.txt", "a+") as handle:
@@ -2035,6 +2068,17 @@ def get_parser():
         type=str,
         default="descriptors",
         help="Conda environment used to run the descriptor workflow",
+    )
+    parser.add_argument(
+        "--descriptor-python-path",
+        type=str,
+        default=None,
+        help=(
+            "Full path to the Python interpreter in the descriptors conda env "
+            "(e.g. /home/.../envs/descriptors/bin/python). When given, the "
+            "interpreter is invoked directly instead of via 'conda run', which "
+            "is required when conda is not on PATH inside Ray workers."
+        ),
     )
     parser.add_argument(
         "--descriptor-selection",

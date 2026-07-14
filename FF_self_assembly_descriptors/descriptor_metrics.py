@@ -10,30 +10,40 @@ import numpy as onp
 
 
 DESCRIPTOR_SPECS = {
+    # unit: what the CSV field actually counts.
+    # "bead"    → divide by n_peptides * n_beads_per_peptide to get a [0,1] fraction
+    # "peptide" → divide by n_peptides to get a [0,1] fraction
+    # Despite field names containing "peptides", only SFI uses COM-based clustering and
+    # truly counts peptides; all others count individual CG beads.
     "ADI": {
         "folder": "adi_results",
         "csv_glob": "adi_frame_results_*.csv",
         "field": "total_peptides_in_aggregate",
+        "unit": "bead",
     },
     "SFI": {
         "folder": "sfi_results",
         "csv_glob": "sfi_frame_results_*.csv",
         "field": "total_peptides_in_sheets",
+        "unit": "peptide",
     },
     "VFI": {
         "folder": "vfi_results",
         "csv_glob": "vfi_frame_results_*.csv",
         "field": "total_peptides_in_vesicles",
+        "unit": "bead",
     },
     "TFI": {
         "folder": "tfi_results",
         "csv_glob": "tfi_frame_results_*.csv",
         "field": "total_peptides_in_tubes",
+        "unit": "bead",
     },
     "FFI": {
         "folder": "ffi_results",
         "csv_glob": "ffi_frame_results_*.csv",
         "field": "total_peptides_in_fibers",
+        "unit": "bead",
     },
 }
 
@@ -92,7 +102,15 @@ def run_descriptor_suite(
     first=0,
     last=None,
     skip=1,
+    descriptor_python_path=None,
 ):
+    """Run the external descriptor shape_tracker pipeline.
+
+    descriptor_python_path: full path to the Python executable in the descriptors
+    conda env (e.g. /home/.../envs/descriptors/bin/python).  When supplied the
+    interpreter is called directly, avoiding the need for ``conda`` on PATH inside
+    Ray workers.  Falls back to ``conda run -n <conda_env>`` when None.
+    """
     descriptors_root = Path(descriptors_root).resolve()
     output_dir = Path(output_dir).resolve()
     shape_tracker_path = descriptors_root / "shape_tracker.py"
@@ -101,14 +119,23 @@ def run_descriptor_suite(
 
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    cmd = [
-        "conda",
-        "run",
-        "--no-capture-output",
-        "-n",
-        conda_env,
-        "python",
-        str(shape_tracker_path),
+    if descriptor_python_path is not None:
+        cmd = [
+            str(descriptor_python_path),
+            str(shape_tracker_path),
+        ]
+    else:
+        cmd = [
+            "conda",
+            "run",
+            "--no-capture-output",
+            "-n",
+            conda_env,
+            "python",
+            str(shape_tracker_path),
+        ]
+
+    cmd += [
         "-t",
         str(Path(topology_path).resolve()),
         "-x",
@@ -141,7 +168,18 @@ def _latest_frame_results_csv(output_dir, descriptor_name):
     return csv_paths[-1]
 
 
-def load_descriptor_series(output_dir):
+def load_descriptor_series(output_dir, n_peptides=None, n_beads_per_peptide=None):
+    """Load per-frame descriptor CSVs and return normalised series in [0, 1].
+
+    When n_peptides and n_beads_per_peptide are supplied each raw count is
+    converted to an occupancy fraction using the per-descriptor unit flag:
+      * unit="bead"    → raw / (n_peptides * n_beads_per_peptide)
+      * unit="peptide" → raw / n_peptides
+    When either argument is None the raw counts are returned unchanged (backward
+    compatibility for callers that have not yet been updated).
+    """
+    n_beads = (n_peptides * n_beads_per_peptide) if (n_peptides is not None and n_beads_per_peptide is not None) else None
+
     descriptor_series = {}
     source_paths = {}
     for descriptor_name, descriptor_spec in DESCRIPTOR_SPECS.items():
@@ -151,9 +189,13 @@ def load_descriptor_series(output_dir):
         if not rows:
             raise ValueError(f"Descriptor CSV is empty for {descriptor_name}: {csv_path}")
         field_name = descriptor_spec["field"]
-        descriptor_series[descriptor_name] = onp.asarray(
-            [float(row[field_name]) for row in rows], dtype=onp.float64
-        )
+        raw = onp.asarray([float(row[field_name]) for row in rows], dtype=onp.float64)
+        if n_beads is not None:
+            unit = descriptor_spec.get("unit", "bead")
+            denom = float(n_peptides) if unit == "peptide" else float(n_beads)
+            descriptor_series[descriptor_name] = raw / denom
+        else:
+            descriptor_series[descriptor_name] = raw
         source_paths[descriptor_name] = str(csv_path)
     return descriptor_series, source_paths
 

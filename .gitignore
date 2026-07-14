@@ -4,15 +4,22 @@
 # Pycache
 __pycache__/
 
+# Local dev environment
+.venv/
+.vscode/
+
 # Output and reports (large, generated, user-specific)
 output/
-outputs_old/
+output_old/
 papers/
 reports/
 jax_martini_original/
 FF_self_assembly/targets/*
 FF_self_assembly_descriptors/targets/*
+FF_self_assembly_AP_TFI/targets/*
 AA_ref_sim/
+test/
+descriptor_plots_all/
 
 # Markdown notes (thesis-local, not for GitHub)
 *.md

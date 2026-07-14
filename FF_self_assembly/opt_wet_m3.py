@@ -108,7 +108,7 @@ def find_latest_checkpoint(iter_sim_dir, deffnm):
 
 
 def build_mdrun_command(gromacs_path, deffnm_path, checkpoint_path=None):
-    cmd = f"{gromacs_path} mdrun -v -deffnm {deffnm_path} -ntmpi 1 -cpnum"
+    cmd = f"mpirun -n 1 {gromacs_path} mdrun -v -deffnm {deffnm_path} -cpnum"
     if checkpoint_path is not None:
         cmd += f" -cpi {checkpoint_path}"
     return shlex.split(cmd)
@@ -1486,7 +1486,27 @@ def run(args):
         execute_commands(eq_grompp_cmds, "Equilibration binary creation")
         execute_commands(eq_mdrun_cmds, "Equilibration")
         execute_commands(prod_grompp_cmds, "Production binary creation")
-        execute_commands(prod_mdrun_cmds, "Production")
+        try:
+            execute_commands(prod_mdrun_cmds, "Production")
+        except RuntimeError as _prod_err:
+            if "failed with error code: 1" not in str(_prod_err):
+                raise
+            # On NFS filesystems (e.g. /ds/), GROMACS cannot atomically rename
+            # md.cpt → md_prev.cpt and exits with code 1 even after writing all
+            # trajectory frames.  Verify each xtc is non-empty before continuing.
+            def _xtc_ok(cmd_list):
+                if "-deffnm" not in cmd_list:
+                    return False
+                deffnm = Path(cmd_list[cmd_list.index("-deffnm") + 1])
+                xtc = deffnm.parent / (deffnm.name + ".xtc")
+                return xtc.exists() and xtc.stat().st_size > 0
+
+            if not all(_xtc_ok(cmd) for cmd in prod_mdrun_cmds):
+                raise
+            print(
+                "WARNING: production mdrun exited with code 1 but all trajectories are "
+                "non-empty. Likely NFS checkpoint-rename failure — continuing."
+            )
 
         end_sim = time.time()
         with open(iter_dir / "time.txt", "a+") as handle:

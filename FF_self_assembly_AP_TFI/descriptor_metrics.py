@@ -180,11 +180,23 @@ def load_descriptor_series(output_dir, n_peptides=None, n_beads_per_peptide=None
       * unit="peptide" → raw / n_peptides
     When either argument is None the raw counts are returned unchanged (backward
     compatibility for callers that have not yet been updated).
+
+    Reads and reindexes by the CSV's "Frame" column rather than raw row order.
+    Some descriptors (observed: ADI, at small system sizes / early-dispersed
+    reference trajectories) omit the CSV row entirely for a frame where no
+    aggregate meets their internal size gate, instead of writing a zero row like
+    TFI/SFI/VFI/FFI do. Reading positionally then silently misaligns that
+    descriptor's series against the (frame-complete) positions/energies arrays
+    and trips the caller's frame-count check. Reindexing onto the union of frame
+    indices seen across all five descriptors and filling any descriptor's
+    missing frames with 0.0 (physically correct: no qualifying aggregate) fixes
+    this without changing behavior when every descriptor already covers every
+    frame (the previously-validated 1200/1600-FF case).
     """
     n_beads = (n_peptides * n_beads_per_peptide) if (n_peptides is not None and n_beads_per_peptide is not None) else None
 
-    descriptor_series = {}
-    source_paths = {}
+    raw_by_descriptor = {}
+    all_frames = set()
     for descriptor_name, descriptor_spec in DESCRIPTOR_SPECS.items():
         csv_path = _latest_frame_results_csv(output_dir, descriptor_name)
         with open(csv_path, "r", newline="") as handle:
@@ -192,7 +204,16 @@ def load_descriptor_series(output_dir, n_peptides=None, n_beads_per_peptide=None
         if not rows:
             raise ValueError(f"Descriptor CSV is empty for {descriptor_name}: {csv_path}")
         field_name = descriptor_spec["field"]
-        raw = onp.asarray([float(row[field_name]) for row in rows], dtype=onp.float64)
+        frame_values = {int(row["Frame"]): float(row[field_name]) for row in rows}
+        raw_by_descriptor[descriptor_name] = (frame_values, csv_path)
+        all_frames.update(frame_values.keys())
+    frame_index = sorted(all_frames)
+
+    descriptor_series = {}
+    source_paths = {}
+    for descriptor_name, descriptor_spec in DESCRIPTOR_SPECS.items():
+        frame_values, csv_path = raw_by_descriptor[descriptor_name]
+        raw = onp.asarray([frame_values.get(frame, 0.0) for frame in frame_index], dtype=onp.float64)
         if n_beads is not None:
             unit = descriptor_spec.get("unit", "bead")
             denom = float(n_peptides) if unit == "peptide" else float(n_beads)

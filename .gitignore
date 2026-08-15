@@ -17,9 +17,15 @@ jax_martini_original/
 FF_self_assembly/targets/*
 FF_self_assembly_descriptors/targets/*
 FF_self_assembly_AP_TFI/targets/*
+FF_self_assembly_dimer_PMF/targets/*
 AA_ref_sim/
 test/
 descriptor_plots_all/
+
+# Pre-flight umbrella trajectories (368 MB, regenerable with preflight_dimer_pmf/run_pstar.sh).
+# The scripts, the JSON results and the figures are kept.
+preflight_dimer_pmf/pstar/*/
+preflight_dimer_pmf/*.npz
 
 # Markdown notes (thesis-local, not for GitHub)
 *.md

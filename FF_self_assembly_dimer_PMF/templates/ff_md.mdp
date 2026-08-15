@@ -1,0 +1,52 @@
+integrator               = md
+dt                       = 0.020
+nstcomm                  = 100
+comm-mode                = Linear
+
+nstxout                  = 0
+nstvout                  = 0
+nstfout                  = 0
+nstlog                   = 50000
+nstenergy                = SAMPLE_EVERY
+nstxout-compressed       = SAMPLE_EVERY
+compressed-x-precision   = 1000
+
+cutoff-scheme            = Verlet
+nstlist                  = 20
+ns_type                  = grid
+pbc                      = xyz
+verlet-buffer-tolerance  = 0.005
+
+coulombtype              = reaction-field
+rcoulomb                 = 1.1
+epsilon_r                = 15
+epsilon_rf               = 0
+vdw_type                 = cutoff
+vdw-modifier             = Potential-shift-verlet
+rvdw                     = 1.1
+
+tcoupl                   = v-rescale
+tau_t                    = 1.0 1.0
+tc-grps                  = solute solvent
+ref_t                    = TEMPERATURE TEMPERATURE
+
+Pcoupl                   = C-rescale
+Pcoupltype               = isotropic
+tau_p                    = 3.0
+compressibility          = 3e-4
+ref_p                    = 1.0
+
+gen_vel                  = no
+gen_temp                 = TEMPERATURE
+gen_seed                 = -1
+
+constraints              = none
+constraint_algorithm     = Lincs
+continuation             = yes
+lincs_order              = 8
+lincs_iter               = 2
+lincs_warnangle          = 30
+
+nsteps                   = N_PROD_STEPS
+
+PULL_BLOCK

@@ -30,7 +30,8 @@ import optax
 
 if __package__ in {None, ""}:
     # Unlike the descriptors fork (which imports via an absolute
-    # "FF_self_assembly_descriptors.<module>" package path), this fork adds ITS
+    # "FF_self_assembly_descriptors.<module>" package path -- that fork was
+    # removed 2026-08-19), this fork adds ITS
     # OWN directory to sys.path and imports its modules bare. This was originally
     # required because the directory was once named "FF_self_assembly_AP+TFI"
     # (a literal "+" cannot appear in a dotted package name); kept after the
@@ -2259,7 +2260,7 @@ def get_parser():
     parser.add_argument(
         "--descriptors-root",
         type=str,
-        default="/home/go34rit/Thesis/Descriptors",
+        default=str(Path(__file__).resolve().parent / "descriptors_vendor"),
         help="Root directory of the external descriptor workflow used to compute ADI/SFI/VFI/TFI/FFI frame series",
     )
     parser.add_argument(

@@ -9,7 +9,8 @@
 
 ## What this fork changes
 
-Base: a verbatim copy of `FF_self_assembly_descriptors/` (untouched — see root `rules.md` R4.1/R4.2,
+Base: a verbatim copy of `FF_self_assembly_descriptors/` (that fork was **deleted 2026-08-19**,
+see root `rules.md` R4.2,
 superseded here by the "leave the old forks unchanged" instruction). Same 3 trainable LJ-ε group
 scales (`aromatic_ff_ff`, `aromatic_water`, `backbone_water`), same DiffTRe engine. **The objective
 changes**: AP is demoted from primary target to a small-weight guardrail, and the loss gains a
@@ -72,10 +73,23 @@ Only the asphericity target needed correcting; the other two survive under the s
    --n-steps-per-sim 500000 --sample-every 50000`, i.e. `n_ref_states=10`), run-name
    `smoke-aptfi-ff50`. See `update.md` for the outcome recorded at the end of this run.
 
+## Descriptor toolkit — now vendored locally (2026-08-01)
+
+`descriptors_vendor/` bundles `shape_tracker.py` + the five `{adi,sfi,vfi,tfi,ffi}_analysis.py` scripts,
+byte-identical to `/ds/students/go34rit_ege_baris_acar/Thesis/Descriptors/` (`shape_tracker.py` only ever
+shells out to these five, resolving them relative to its own file location, so all six must be co-located
+— a bare copy of `shape_tracker.py` elsewhere cannot run). `--descriptors-root` now defaults to this
+fork's own `descriptors_vendor/` (`Path(__file__).resolve().parent / "descriptors_vendor"`) instead of the
+previously-stale, nonexistent `/home/go34rit/Thesis/Descriptors` default — the same class of issue as the
+two entries below, but this one is now fixed rather than merely flagged. `analyses/run_descriptor_subparams.sh`
+is unaffected: it already pointed at the correct external absolute path directly, bypassing `shape_tracker.py`
+entirely. See root [update.md](../update.md) and [code_changes.md](../code_changes.md), 2026-08-01 entries,
+for the full record.
+
 ## Known copy-artifact (not fixed, out of scope)
 
 `build_synthtube.py`'s hardcoded output paths still point at
-`FF_self_assembly_descriptors/targets/ff_synthtube_*` (inherited verbatim from the base fork). This
+`targets/ff_synthtube_*` (inherited verbatim from the since-deleted base fork). This
 script is not called by anything in Phases 0–7 and was left untouched to keep the diff focused (R4.5).
 If regenerating synthetic tube targets from this fork, redirect `OUT_DIR`/`OUT_DIR_AXIAL` first.
 
@@ -93,7 +107,7 @@ plan, expanding the trainable parameter space is explicitly deferred.
 
 ## Running
 
-Same CLI as `FF_self_assembly_descriptors/opt_wet_m3.py` (`--help` for the full flag list); point
+Same CLI as the base fork's `opt_wet_m3.py` (`--help` for the full flag list); point
 `--targets-dir` at this fork's `targets/ff_step3_50` (50-FF pre-screen, Tier 0+1) or
 `targets/ff_step0_1200` (Tier 2 promoted). Heavy production runs (50M-step references, 100 iterations)
 need explicit user sign-off (R5.3) — see `plan.md` Appendix A §A.7 Phase 8 for the intended

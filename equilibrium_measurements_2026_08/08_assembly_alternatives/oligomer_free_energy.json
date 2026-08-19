@@ -1,0 +1,308 @@
+{
+  "m21E_dispersed_N15": {
+    "n_molecules": 15,
+    "n_frames": 251,
+    "cutoff_nm": 0.6,
+    "skip_ns": 100.0,
+    "temperature_K": 303.0,
+    "sizes": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "dF_vs_monomer_kJ_per_mol": [
+      -0.0,
+      5.522711456814705,
+      10.549827896938547,
+      20.1398848470116
+    ],
+    "reversible": [
+      true,
+      true,
+      false,
+      false
+    ],
+    "n_reversible_sizes": 2,
+    "P_monomer": 0.8871595330739299,
+    "box_nm3": 2595.469485653581,
+    "mean_clusters_per_frame": {
+      "1": 11.808764940239044,
+      "2": 1.3187250996015936,
+      "3": 0.17928286852589642,
+      "4": 0.00398406374501992,
+      "5": 0.0,
+      "6": 0.0,
+      "7": 0.0,
+      "8": 0.0
+    },
+    "dG0_dimerisation_kJ_per_mol": -6.7853382466594505,
+    "dG0_reference": "standard state 1 mol/L; 2 M <-> D",
+    "largest_reversible_size": 2
+  },
+  "m21E_dispersed_N30": {
+    "n_molecules": 30,
+    "n_frames": 251,
+    "cutoff_nm": 0.6,
+    "skip_ns": 100.0,
+    "temperature_K": 303.0,
+    "sizes": [
+      1,
+      2,
+      9,
+      10,
+      11,
+      14,
+      15,
+      16,
+      17
+    ],
+    "dF_vs_monomer_kJ_per_mol": [
+      -0.0,
+      11.25310920858444,
+      9.146364468796943,
+      4.689032244341853,
+      8.124883450063537,
+      8.831043194004472,
+      5.247617828592453,
+      8.687045020966016,
+      8.421612152104405
+    ],
+    "reversible": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "n_reversible_sizes": 1,
+    "P_monomer": 0.6873102610807529,
+    "box_nm3": 2590.6155269273386,
+    "mean_clusters_per_frame": {
+      "1": 4.50996015936255,
+      "2": 0.05179282868525897,
+      "3": 0.0,
+      "4": 0.0,
+      "5": 0.0,
+      "6": 0.0,
+      "7": 0.0,
+      "8": 0.0
+    },
+    "dG0_dimerisation_kJ_per_mol": -3.4751690548365834,
+    "dG0_reference": "standard state 1 mol/L; 2 M <-> D",
+    "largest_reversible_size": 1
+  },
+  "m21E_dispersed_N60": {
+    "n_molecules": 60,
+    "n_frames": 251,
+    "cutoff_nm": 0.6,
+    "skip_ns": 100.0,
+    "temperature_K": 303.0,
+    "sizes": [
+      1,
+      2,
+      3,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27
+    ],
+    "dF_vs_monomer_kJ_per_mol": [
+      -0.0,
+      9.475524401507675,
+      17.778667463985713,
+      17.778667463985713,
+      14.28620079313383,
+      7.381251381118004,
+      9.772253103548541,
+      7.2622080306792,
+      7.185860303941386,
+      9.383904043864744,
+      10.108656360557282,
+      8.245225979042857,
+      6.835395900625655,
+      6.901696626317643,
+      8.894770257853594,
+      17.778667463985713,
+      7.075509137536325,
+      6.127055903694248,
+      7.340942006397935,
+      10.956324868072006
+    ],
+    "reversible": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "n_reversible_sizes": 1,
+    "P_monomer": 0.59783728115345,
+    "box_nm3": 2589.358529408914,
+    "mean_clusters_per_frame": {
+      "1": 4.625498007968128,
+      "2": 0.10756972111553785,
+      "3": 0.00398406374501992,
+      "4": 0.0,
+      "5": 0.0,
+      "6": 0.00398406374501992,
+      "7": 0.01593625498007968,
+      "8": 0.24701195219123506
+    },
+    "dG0_dimerisation_kJ_per_mol": -5.187804115684854,
+    "dG0_reference": "standard state 1 mol/L; 2 M <-> D",
+    "largest_reversible_size": 1
+  },
+  "m3_dispersed_N15": {
+    "n_molecules": 15,
+    "n_frames": 251,
+    "cutoff_nm": 0.6,
+    "skip_ns": 100.0,
+    "temperature_K": 303.0,
+    "sizes": [
+      1,
+      2,
+      3
+    ],
+    "dF_vs_monomer_kJ_per_mol": [
+      -0.0,
+      9.522244656852932,
+      17.856299544861706
+    ],
+    "reversible": [
+      true,
+      true,
+      false
+    ],
+    "n_reversible_sizes": 2,
+    "P_monomer": 0.9768833288006527,
+    "box_nm3": 2655.2149125600267,
+    "mean_clusters_per_frame": {
+      "1": 14.310756972111554,
+      "2": 0.32669322709163345,
+      "3": 0.01195219123505976,
+      "4": 0.0,
+      "5": 0.0,
+      "6": 0.0,
+      "7": 0.0,
+      "8": 0.0
+    },
+    "dG0_dimerisation_kJ_per_mol": -2.3590102672147393,
+    "dG0_reference": "standard state 1 mol/L; 2 M <-> D",
+    "largest_reversible_size": 2
+  },
+  "m3_dispersed_N30": {
+    "n_molecules": 30,
+    "n_frames": 251,
+    "cutoff_nm": 0.6,
+    "skip_ns": 100.0,
+    "temperature_K": 303.0,
+    "sizes": [
+      1,
+      2,
+      3
+    ],
+    "dF_vs_monomer_kJ_per_mol": [
+      -0.0,
+      8.136689954300456,
+      14.859870898466685
+    ],
+    "reversible": [
+      true,
+      true,
+      true
+    ],
+    "n_reversible_sizes": 3,
+    "P_monomer": 0.959407037960654,
+    "box_nm3": 2640.1557023521295,
+    "mean_clusters_per_frame": {
+      "1": 27.589641434262948,
+      "2": 1.091633466135458,
+      "3": 0.07569721115537849,
+      "4": 0.0,
+      "5": 0.0,
+      "6": 0.0,
+      "7": 0.0,
+      "8": 0.0
+    },
+    "dG0_dimerisation_kJ_per_mol": -2.076506408112221,
+    "dG0_reference": "standard state 1 mol/L; 2 M <-> D",
+    "largest_reversible_size": 3
+  },
+  "m3_dispersed_N60": {
+    "n_molecules": 60,
+    "n_frames": 251,
+    "cutoff_nm": 0.6,
+    "skip_ns": 100.0,
+    "temperature_K": 303.0,
+    "sizes": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "dF_vs_monomer_kJ_per_mol": [
+      -0.0,
+      6.435274635760825,
+      11.691978777075462,
+      16.656999484302837,
+      21.026949000849665
+    ],
+    "reversible": [
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    "n_reversible_sizes": 4,
+    "P_monomer": 0.9183006535947712,
+    "box_nm3": 2623.893231181535,
+    "mean_clusters_per_frame": {
+      "1": 50.37848605577689,
+      "2": 3.9163346613545817,
+      "3": 0.4860557768924303,
+      "4": 0.06772908366533864,
+      "5": 0.01195219123505976,
+      "6": 0.0,
+      "7": 0.0,
+      "8": 0.0
+    },
+    "dG0_dimerisation_kJ_per_mol": -2.245435979886991,
+    "dG0_reference": "standard state 1 mol/L; 2 M <-> D",
+    "largest_reversible_size": 4
+  }
+}

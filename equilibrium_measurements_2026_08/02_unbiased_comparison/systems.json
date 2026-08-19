@@ -1,0 +1,8 @@
+[
+ {"label":"m21E_1200","topology":"/ds/students/go34rit_ege_baris_acar/Thesis/EvalMARTINI3_ShortPeptides/simulations/FF_martini21E/step0_1.25/ff21E_1200_md.gro",
+  "trajectory":"/ds/students/go34rit_ege_baris_acar/Thesis/EvalMARTINI3_ShortPeptides/simulations/FF_martini21E/step0_1.25/ff21E_1200_md.xtc"},
+ {"label":"m21C_1200","topology":"/ds/students/go34rit_ege_baris_acar/Thesis/EvalMARTINI3_ShortPeptides/simulations/FF_martini21C/step0_1.25/ff21C_1200_md.part0002.gro",
+  "trajectory":"/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini/equilibrium_measurements_2026_08/D_unbiased_analysis/traj/ff21C_1200_full.xtc"},
+ {"label":"m3_1200","topology":"/ds/students/go34rit_ege_baris_acar/Thesis/EvalMARTINI3_ShortPeptides/simulations/FF_martini3/step0/ff1200_md.gro",
+  "trajectory":"/ds/students/go34rit_ege_baris_acar/Thesis/EvalMARTINI3_ShortPeptides/simulations/FF_martini3/step0/ff1200_md.xtc"}
+]

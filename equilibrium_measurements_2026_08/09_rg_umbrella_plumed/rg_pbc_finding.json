@@ -1,0 +1,49 @@
+{
+  "question": "Can the radius of gyration of all peptides be the assembly coordinate?",
+  "answer": "No. The assembled end can fit inside the box for the tightest cluster, but the dispersed end never does, so Rg cannot span the range you need to bias across.",
+  "box_nm": 13.7,
+  "half_box_nm": 6.85,
+  "source_frames": "final frame of each 200 ns concentration-scan run, N = 120 FF, 77.5 mM",
+  "measured_with": "PLUMED 2.10.1 GYRATION with WHOLEMOLECULES, via plumed driver, no bias",
+  "systems": [
+    {
+      "ff": "m21E",
+      "start": "seeded",
+      "rg_nm": 9.17,
+      "box_nm": 13.71
+    },
+    {
+      "ff": "m21E",
+      "start": "dispersed",
+      "rg_nm": 14.85,
+      "box_nm": 13.69
+    },
+    {
+      "ff": "m21C",
+      "start": "seeded",
+      "rg_nm": 5.45,
+      "box_nm": 13.73
+    },
+    {
+      "ff": "m21C",
+      "start": "dispersed",
+      "rg_nm": 9.0,
+      "box_nm": 13.69
+    },
+    {
+      "ff": "m3",
+      "start": "seeded",
+      "rg_nm": 24.18,
+      "box_nm": 13.79
+    },
+    {
+      "ff": "m3",
+      "start": "dispersed",
+      "rg_nm": 34.06,
+      "box_nm": 13.75
+    }
+  ],
+  "why": "The 120 FF molecules share no bonds, so WHOLEMOLECULES has no bond graph to walk and cannot join them across periodic images. GYRATION then reports the spread of the periodic images rather than the size of the aggregate.",
+  "consequence": "A restraint at a physical ~2.5 nm against an apparent 14.8 nm gave a bias energy of 6e5 kJ/mol and the system blew up on the first step.",
+  "resolution": "Use a PBC-safe coordinate instead: an intermolecular coordination number, which is a sum over pair distances and needs no unwrapping."
+}

@@ -12,7 +12,7 @@ Layout:
     - COM placed at distance R_COM from tube axis
   Z stacking at Z_STEP nm between rings.
 
-Output: FF_self_assembly_descriptors/targets/ff_synthtube_50/
+Output: FF_self_assembly_AP_TFI/targets/ff_synthtube_50/
   ff50_synthtube.gro   — 400 beads, dry, no water
   topol_50.top         — includes FF_cg.itp × 50, no water
   em.mdp               — steepest-descent EM, no constraints override
@@ -47,8 +47,8 @@ PADDING     = 1.5   # nm, minimum box padding from outermost bead
 REPO          = Path("/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini")
 SCAFFOLD      = REPO / "FF_self_assembly/targets/ff_step3_50_box5"
 MONO_GRO      = SCAFFOLD / "ff_monomer.gro"
-OUT_DIR       = REPO / "FF_self_assembly_descriptors/targets/ff_synthtube_50"
-OUT_DIR_AXIAL = REPO / "FF_self_assembly_descriptors/targets/ff_synthtube_50_axial"
+OUT_DIR       = REPO / "FF_self_assembly_AP_TFI/targets/ff_synthtube_50"
+OUT_DIR_AXIAL = REPO / "FF_self_assembly_AP_TFI/targets/ff_synthtube_50_axial"
 
 # ── Geometry helpers ─────────────────────────────────────────────────────────
 
@@ -390,7 +390,7 @@ def main():
 
         assert n_mol % n_per_ring == 0, f"n_mol={n_mol} must be divisible by n_per_ring={n_per_ring}"
         n_rings = n_mol // n_per_ring
-        out_dir = REPO / f"FF_self_assembly_descriptors/targets/ff_synthtube_{n_mol}{suffix}"
+        out_dir = REPO / f"FF_self_assembly_AP_TFI/targets/ff_synthtube_{n_mol}{suffix}"
         out_dir.mkdir(parents=True, exist_ok=True)
 
         print(f"\n=== Building radial FF nanotube ({n_rings}×{n_per_ring}={n_mol} peptides) ===")
@@ -415,7 +415,7 @@ def main():
     else:  # axial
         assert n_mol % N_COL == 0, f"n_mol={n_mol} must be divisible by N_COL={N_COL}"
         n_stack = n_mol // N_COL
-        out_dir = REPO / f"FF_self_assembly_descriptors/targets/ff_synthtube_{n_mol}_axial"
+        out_dir = REPO / f"FF_self_assembly_AP_TFI/targets/ff_synthtube_{n_mol}_axial"
         out_dir.mkdir(parents=True, exist_ok=True)
 
         print(f"\n=== Building axial π-stacking FF nanotube ({N_COL} cols × {n_stack} stack = {n_mol} peptides) ===")

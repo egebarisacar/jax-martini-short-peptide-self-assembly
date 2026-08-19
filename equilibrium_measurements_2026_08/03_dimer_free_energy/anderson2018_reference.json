@@ -1,0 +1,21 @@
+{
+  "source": "Anderson, Lake & McCullagh, J. Phys. Chem. B 2018, 122, 12331-12341",
+  "force_field": "ff14ipq, all-atom, explicit water",
+  "coordinate": "FF heavy-atom centre-of-mass separation",
+  "method": "umbrella sampling every 0.5 A, 15 ns per window, k = 20 kcal/(mol A^2), PMF by integrating the mean force",
+  "value_used_here": {
+    "where": "body text, paragraph immediately after Figure 2",
+    "quote": "The global minimum of the PMF is at 6.25 A with a depth of 7.0(+-0.5) kcal/mol",
+    "kcal_per_mol": 7.0, "err_kcal_per_mol": 0.5,
+    "kJ_per_mol": 29.29, "err_kJ_per_mol": 2.09,
+    "r_nm": 0.625
+  },
+  "DISCREPANCY": {
+    "note": "The caption of the SAME figure gives a different depth for the same well, with no uncertainty.",
+    "caption_quote": "The PMF has a global well at 6.25 A with a depth of 6.31 kcal/mol and a shoulder at 9.75 A with a depth of 1.03 kcal/mol",
+    "caption_kcal_per_mol": 6.31, "caption_kJ_per_mol": 26.40,
+    "difference_kJ_per_mol": 2.89,
+    "same_pattern_for_the_shoulder": {"body": "1.2(+-0.4) kcal/mol", "caption": "1.03 kcal/mol"},
+    "choice": "The body-text value is used because it is the only one carrying an uncertainty. The caption value is 2.9 kJ/mol lower, which is comparable to the quoted error bar, so the true spread on this reference is wider than +-2.1."
+  }
+}

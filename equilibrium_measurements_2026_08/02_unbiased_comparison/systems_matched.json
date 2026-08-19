@@ -1,0 +1,6 @@
+[
+ {"label":"m21E_agg80","topology":"/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini/equilibrium_measurements_2026_08/D_unbiased_analysis/../C_assembly_pmf/m21E_r/windows/w5p00/umb.gro",
+  "trajectory":"/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini/equilibrium_measurements_2026_08/D_unbiased_analysis/../C_assembly_pmf/m21E_r/windows/w5p00/umb.xtc"},
+ {"label":"m3_agg80","topology":"/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini/equilibrium_measurements_2026_08/D_unbiased_analysis/../C_assembly_pmf/m3_r/windows/w5p00/umb.gro",
+  "trajectory":"/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini/equilibrium_measurements_2026_08/D_unbiased_analysis/../C_assembly_pmf/m3_r/windows/w5p00/umb.xtc"}
+]

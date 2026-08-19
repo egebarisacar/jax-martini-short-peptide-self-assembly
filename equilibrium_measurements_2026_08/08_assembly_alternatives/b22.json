@@ -1,0 +1,44 @@
+{
+  "temperature_K": 300.0,
+  "kT_kJ_per_mol": 2.4943387854,
+  "integration_range_nm": [
+    0.48,
+    1.52
+  ],
+  "note": "w(r) below r_lo is treated as a hard core; above r_hi it is zero by construction (that is the reference plateau).",
+  "force_fields": {
+    "m21E": {
+      "B22_nm3": -16.902444378689797,
+      "B22_err_nm3": 0.34842430853095496,
+      "hard_core_contribution_nm3": 0.23314126148600048,
+      "attractive_contribution_nm3": -17.135585640175798,
+      "B2_hard_sphere_nm3": 0.23314126148600048,
+      "B22_over_B2HS": -72.49872575517803,
+      "B22_over_B2HS_err": 1.4944772380065248,
+      "r_core_nm": 0.48104626035270004,
+      "attractive": true
+    },
+    "m21C": {
+      "B22_nm3": -15.821737521168092,
+      "B22_err_nm3": 0.35855460699288505,
+      "hard_core_contribution_nm3": 0.24582845856061222,
+      "attractive_contribution_nm3": -16.067565979728705,
+      "B2_hard_sphere_nm3": 0.24582845856061222,
+      "B22_over_B2HS": -64.3608865052011,
+      "B22_over_B2HS_err": 1.4585561374476859,
+      "r_core_nm": 0.48961853275425,
+      "attractive": true
+    },
+    "m3": {
+      "B22_nm3": 0.3782100939053672,
+      "B22_err_nm3": 0.03899850178120098,
+      "hard_core_contribution_nm3": 0.2629552535115972,
+      "attractive_contribution_nm3": 0.11525484039377001,
+      "B2_hard_sphere_nm3": 0.2629552535115972,
+      "B22_over_B2HS": 1.4383059051097713,
+      "B22_over_B2HS_err": 0.1483085097574634,
+      "r_core_nm": 0.5007347666737,
+      "attractive": false
+    }
+  }
+}

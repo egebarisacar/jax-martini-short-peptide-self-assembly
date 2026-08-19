@@ -3,8 +3,8 @@
 # jax-martini_self_assembly_environment.sh
 #
 # Replicates the "jax-martini-gpu" conda environment used for the FF
-# self-assembly optimization work (FF_self_assembly / FF_self_assembly_descriptors
-# / FF_self_assembly_AP_TFI, and the descriptor suite they call out to). Run this
+# self-assembly optimization work (FF_self_assembly / FF_self_assembly_AP_TFI /
+# FF_self_assembly_PMF, and the descriptor suite they call out to). Run this
 # once on a new server before using 400FF_ap_tfi_optimization.sh there.
 #
 # What this script DOES reproduce (exactly, via a pinned pip freeze captured

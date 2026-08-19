@@ -1,0 +1,21 @@
+{
+  "label": "m3_r",
+  "reference_window_nm": [
+    4.0,
+    5.0
+  ],
+  "reference_flatness_kJ": 0.0868445796367546,
+  "trusted_range_nm": [
+    2.705834,
+    4.998983
+  ],
+  "edge_bins_trimmed": 5,
+  "kT_kJ_per_mol": 2.519282173254,
+  "w_min_r_nm": 2.705834,
+  "w_min_depth_kJ_per_mol": 4.662937312911664,
+  "w_min_depth_kT": 1.850899181685884,
+  "w_min_err_kJ_per_mol": 0.1303886,
+  "G_at_w_min_kJ_per_mol": 2.10868395890411,
+  "minimum_at_inner_edge": true,
+  "note": "minimum sits at the inner edge of the trusted range, so the depth is a LOWER BOUND -- the well bottom was not bracketed"
+}

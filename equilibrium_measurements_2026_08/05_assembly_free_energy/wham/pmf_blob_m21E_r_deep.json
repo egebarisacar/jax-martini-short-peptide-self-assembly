@@ -1,0 +1,21 @@
+{
+  "label": "blob_m21E_r_deep",
+  "reference_window_nm": [
+    4.0,
+    5.0
+  ],
+  "reference_flatness_kJ": 0.14959903254385745,
+  "trusted_range_nm": [
+    1.709149,
+    4.987842
+  ],
+  "edge_bins_trimmed": 5,
+  "kT_kJ_per_mol": 2.519282173254,
+  "w_min_r_nm": 1.916422,
+  "w_min_depth_kJ_per_mol": 20.519640893023805,
+  "w_min_depth_kT": 8.145034768582457,
+  "w_min_err_kJ_per_mol": null,
+  "G_at_w_min_kJ_per_mol": 16.231345566037735,
+  "minimum_at_inner_edge": false,
+  "note": "minimum is bracketed inside the trusted range"
+}

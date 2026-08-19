@@ -43,10 +43,10 @@ import numpy as np
 from pathlib import Path
 
 REPO = Path("/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini")
-sys.path.insert(0, str(REPO / "FF_self_assembly_descriptors"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_synthtube as bst  # noqa: E402
 
-OUT_ROOT = REPO / "FF_self_assembly_descriptors" / "targets"
+OUT_ROOT = REPO / "FF_self_assembly_AP_TFI" / "targets"
 
 # (label, shell radii [nm], n_per_ring per shell, n_rings, z_step [nm])
 # n=10/shell chosen (not more) to keep angular_uniformity's post-EM margin safe (see update.md

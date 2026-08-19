@@ -17,7 +17,7 @@ descriptor_plots_all/**/last_frame_tables/last_frame_summary.csv:
       (compute_shape_anisotropy, perform_cylindrical_analysis, is_hollow_tube)
   - sphericity                <- Descriptors/vfi_analysis.py (compute_sphericity)
   - size-weighted-mean reduction over size-gated clusters
-      <- FF_self_assembly_descriptors/analyses/plot_descriptor_subparams.py
+      <- FF_self_assembly_AP_TFI/analyses/plot_descriptor_subparams.py
          (_per_frame_reductions)
 
 See plan_FF_self_assembly_AP_TFI.md SS6-SS8 for the design rationale, including

@@ -7,7 +7,6 @@ jax.config.update("jax_enable_x64", True)
 from jax_md import space, smap
 import jax.numpy as jnp
 
-from FF_self_assembly_descriptors import utils
 
 
 def get_mapped_bond_fn(bonds, bond_type_idxs, bond_type_ks, bond_type_lengths):

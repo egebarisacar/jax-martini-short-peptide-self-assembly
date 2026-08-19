@@ -1,0 +1,14 @@
+{
+  "question": "Where does the 0.60 nm contact cutoff come from, and does the answer depend on it?",
+  "origin": "Conventional Martini contact criterion. A Martini bead has sigma ~ 0.47 nm, so 0.60 nm is ~1.28 sigma -- just beyond direct bead contact. It is NOT taken from the radial distribution functions of these runs.",
+  "rdf_first_minimum_nm": {"sidechain": {"m21E": 0.835, "m21C": 0.825, "m3": 0.785},
+                           "backbone":  {"m21E": 1.145, "m21C": 1.135, "m3": 0.665}},
+  "note_on_rdf": "0.60 nm is therefore TIGHTER than a first-minimum criterion would give. It also sits at a different place relative to each force field's own structure: Martini 3's backbone shell ends at 0.665 nm, Martini 2.1's at ~1.14 nm.",
+  "sensitivity_test": {
+    "observable": "largest-cluster fraction, mean over the last 15 frames of the 200 ns run, N = 120 FF",
+    "m21E_dispersed": {"0.50": 0.564, "0.60": 0.564, "0.70": 0.564, "0.80": 0.564},
+    "m21C_dispersed": {"0.50": 0.924, "0.60": 0.925, "0.70": 0.925, "0.80": 0.925},
+    "m3_dispersed":   {"0.50": 0.034, "0.60": 0.038, "0.70": 0.044, "0.80": 0.056}
+  },
+  "conclusion": "For the force fields that aggregate the answer does not move at all between 0.50 and 0.80 nm -- the clusters are dense, so the connectivity graph is the same at any sensible cutoff. For Martini 3 the number rises from 0.034 to 0.056, a 60 % relative change, but it stays near zero either way. No conclusion in this campaign depends on the cutoff."
+}

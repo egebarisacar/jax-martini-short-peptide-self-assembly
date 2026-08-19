@@ -1,0 +1,215 @@
+{
+  "run_dir": "../../output/phase8-ff50-prescreen-3Msteps-100iter",
+  "fixed_sasa0_nm2": 199.954,
+  "n_resample_iterations": 28,
+  "series": [
+    {
+      "iteration": 0,
+      "numerator_used": 198.73,
+      "tail_mean_sasa": 189.9096,
+      "ap_as_reported": 1.0464452560586721,
+      "ap_fixed_numerator": 1.0528904278667324
+    },
+    {
+      "iteration": 1,
+      "numerator_used": 186.701,
+      "tail_mean_sasa": 177.7336,
+      "ap_as_reported": 1.0504541628594706,
+      "ap_fixed_numerator": 1.125020817673192
+    },
+    {
+      "iteration": 3,
+      "numerator_used": 186.029,
+      "tail_mean_sasa": 162.09539999999998,
+      "ap_as_reported": 1.1476513213823465,
+      "ap_fixed_numerator": 1.2335575222985973
+    },
+    {
+      "iteration": 4,
+      "numerator_used": 155.967,
+      "tail_mean_sasa": 170.42700000000002,
+      "ap_as_reported": 0.9151542889330916,
+      "ap_fixed_numerator": 1.1732530643618675
+    },
+    {
+      "iteration": 5,
+      "numerator_used": 161.145,
+      "tail_mean_sasa": 149.8214,
+      "ap_as_reported": 1.075580658036836,
+      "ap_fixed_numerator": 1.3346157491519903
+    },
+    {
+      "iteration": 10,
+      "numerator_used": 157.24,
+      "tail_mean_sasa": 143.7038,
+      "ap_as_reported": 1.0941951430651105,
+      "ap_fixed_numerator": 1.3914315418242247
+    },
+    {
+      "iteration": 14,
+      "numerator_used": 150.718,
+      "tail_mean_sasa": 155.9366,
+      "ap_as_reported": 0.9665338349046984,
+      "ap_fixed_numerator": 1.2822775410006375
+    },
+    {
+      "iteration": 15,
+      "numerator_used": 116.799,
+      "tail_mean_sasa": 129.7794,
+      "ap_as_reported": 0.8999810447574884,
+      "ap_fixed_numerator": 1.5407221793289227
+    },
+    {
+      "iteration": 16,
+      "numerator_used": 113.983,
+      "tail_mean_sasa": 122.43740000000001,
+      "ap_as_reported": 0.9309492034296709,
+      "ap_fixed_numerator": 1.6331121046346948
+    },
+    {
+      "iteration": 18,
+      "numerator_used": 111.266,
+      "tail_mean_sasa": 105.15460000000002,
+      "ap_as_reported": 1.0581182373381668,
+      "ap_fixed_numerator": 1.9015240417442507
+    },
+    {
+      "iteration": 21,
+      "numerator_used": 109.266,
+      "tail_mean_sasa": 104.5002,
+      "ap_as_reported": 1.0456056543432453,
+      "ap_fixed_numerator": 1.9134317446282398
+    },
+    {
+      "iteration": 24,
+      "numerator_used": 111.066,
+      "tail_mean_sasa": 105.4176,
+      "ap_as_reported": 1.053581185684364,
+      "ap_fixed_numerator": 1.8967800443189753
+    },
+    {
+      "iteration": 29,
+      "numerator_used": 120.181,
+      "tail_mean_sasa": 96.29379999999999,
+      "ap_as_reported": 1.2480658152445954,
+      "ap_fixed_numerator": 2.0764992138642366
+    },
+    {
+      "iteration": 31,
+      "numerator_used": 100.079,
+      "tail_mean_sasa": 90.9068,
+      "ap_as_reported": 1.1008967425979133,
+      "ap_fixed_numerator": 2.199549428645602
+    },
+    {
+      "iteration": 36,
+      "numerator_used": 85.293,
+      "tail_mean_sasa": 89.0656,
+      "ap_as_reported": 0.9576424567958898,
+      "ap_fixed_numerator": 2.2450194014299574
+    },
+    {
+      "iteration": 40,
+      "numerator_used": 87.615,
+      "tail_mean_sasa": 88.1864,
+      "ap_as_reported": 0.9935205428501446,
+      "ap_fixed_numerator": 2.2674017762376057
+    },
+    {
+      "iteration": 43,
+      "numerator_used": 83.594,
+      "tail_mean_sasa": 88.76460000000002,
+      "ap_as_reported": 0.9417493009600671,
+      "ap_fixed_numerator": 2.2526322430338217
+    },
+    {
+      "iteration": 48,
+      "numerator_used": 86.361,
+      "tail_mean_sasa": 83.95060000000001,
+      "ap_as_reported": 1.0287121235583783,
+      "ap_fixed_numerator": 2.3818054903717183
+    },
+    {
+      "iteration": 52,
+      "numerator_used": 76.512,
+      "tail_mean_sasa": 85.051,
+      "ap_as_reported": 0.8996014156212155,
+      "ap_fixed_numerator": 2.3509894063561863
+    },
+    {
+      "iteration": 57,
+      "numerator_used": 74.475,
+      "tail_mean_sasa": 87.8658,
+      "ap_as_reported": 0.847599407277917,
+      "ap_fixed_numerator": 2.275674949752919
+    },
+    {
+      "iteration": 62,
+      "numerator_used": 84.437,
+      "tail_mean_sasa": 78.05720000000001,
+      "ap_as_reported": 1.081732370620519,
+      "ap_fixed_numerator": 2.5616342887011063
+    },
+    {
+      "iteration": 66,
+      "numerator_used": 76.461,
+      "tail_mean_sasa": 81.61200000000002,
+      "ap_as_reported": 0.9368842817232758,
+      "ap_fixed_numerator": 2.450056364260157
+    },
+    {
+      "iteration": 70,
+      "numerator_used": 86.256,
+      "tail_mean_sasa": 81.92200000000001,
+      "ap_as_reported": 1.0529039818363808,
+      "ap_fixed_numerator": 2.440785137081614
+    },
+    {
+      "iteration": 75,
+      "numerator_used": 84.955,
+      "tail_mean_sasa": 80.9262,
+      "ap_as_reported": 1.049783630023404,
+      "ap_fixed_numerator": 2.470819091962801
+    },
+    {
+      "iteration": 80,
+      "numerator_used": 82.545,
+      "tail_mean_sasa": 81.5526,
+      "ap_as_reported": 1.012168833366441,
+      "ap_fixed_numerator": 2.4518408977764046
+    },
+    {
+      "iteration": 85,
+      "numerator_used": 84.333,
+      "tail_mean_sasa": 80.32260000000001,
+      "ap_as_reported": 1.049928662667792,
+      "ap_fixed_numerator": 2.489386548742197
+    },
+    {
+      "iteration": 90,
+      "numerator_used": 77.689,
+      "tail_mean_sasa": 78.5646,
+      "ap_as_reported": 0.9888550314009108,
+      "ap_fixed_numerator": 2.5450902823918153
+    },
+    {
+      "iteration": 95,
+      "numerator_used": 75.385,
+      "tail_mean_sasa": 77.25840000000001,
+      "ap_as_reported": 0.9757515040435732,
+      "ap_fixed_numerator": 2.5881198678719723
+    }
+  ],
+  "summary": {
+    "numerator_first": 198.73,
+    "numerator_last": 75.385,
+    "numerator_fold_decrease": 2.6362008357100217,
+    "tail_sasa_first": 189.9096,
+    "tail_sasa_last": 77.25840000000001,
+    "tail_sasa_fold_decrease": 2.458109409462272,
+    "ap_reported_first": 1.0464452560586721,
+    "ap_reported_last": 0.9757515040435732,
+    "ap_fixed_first": 1.0528904278667324,
+    "ap_fixed_last": 2.5881198678719723
+  }
+}

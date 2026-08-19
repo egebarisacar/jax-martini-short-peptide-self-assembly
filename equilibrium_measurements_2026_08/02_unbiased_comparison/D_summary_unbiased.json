@@ -1,0 +1,92 @@
+[
+  {
+    "label": "m21E_1200",
+    "n_molecules": 1200,
+    "n_frames_analysed": 20,
+    "contact_cutoff_nm": 0.65,
+    "bond_BB_BB_nm": {
+      "mean": 0.34472905652432445,
+      "std": 0.03826417251235173,
+      "median": 0.3439177133869278
+    },
+    "bond_BB_SC1_nm": {
+      "mean": 0.3049277770351497,
+      "std": 0.0173831994461033,
+      "median": 0.3047420211658989
+    },
+    "rdf_sidechain_first_peak_nm": 0.625,
+    "rdf_sidechain_first_min_nm": 0.8350000000000002,
+    "rdf_backbone_first_peak_nm": 0.515,
+    "rdf_backbone_first_min_nm": 1.145,
+    "contacts": {
+      "SC_SC": 784368,
+      "SC_BB": 208488,
+      "BB_BB": 76233,
+      "total": 1069089,
+      "f_SC_SC": 0.7336788611612317,
+      "f_SC_BB": 0.1950146339547035,
+      "f_BB_BB": 0.07130650488406484,
+      "contacts_per_molecule": 44.545375
+    }
+  },
+  {
+    "label": "m21C_1200",
+    "n_molecules": 1200,
+    "n_frames_analysed": 20,
+    "contact_cutoff_nm": 0.65,
+    "bond_BB_BB_nm": {
+      "mean": 0.34519199881539414,
+      "std": 0.05417969459767872,
+      "median": 0.34182576435760026
+    },
+    "bond_BB_SC1_nm": {
+      "mean": 0.3053384746734422,
+      "std": 0.017491333256945754,
+      "median": 0.30516411464313176
+    },
+    "rdf_sidechain_first_peak_nm": 0.625,
+    "rdf_sidechain_first_min_nm": 0.825,
+    "rdf_backbone_first_peak_nm": 0.515,
+    "rdf_backbone_first_min_nm": 1.1350000000000002,
+    "contacts": {
+      "SC_SC": 792337,
+      "SC_BB": 210849,
+      "BB_BB": 77490,
+      "total": 1080676,
+      "f_SC_SC": 0.733186449962801,
+      "f_SC_BB": 0.19510843212951892,
+      "f_BB_BB": 0.07170511790768001,
+      "contacts_per_molecule": 45.028166666666664
+    }
+  },
+  {
+    "label": "m3_1200",
+    "n_molecules": 1200,
+    "n_frames_analysed": 20,
+    "contact_cutoff_nm": 0.65,
+    "bond_BB_BB_nm": {
+      "mean": 0.3442214568248287,
+      "std": 0.025495010196900227,
+      "median": 0.34415424645834614
+    },
+    "bond_BB_SC1_nm": {
+      "mean": 0.32147439758444857,
+      "std": 0.018357811498657468,
+      "median": 0.32145290092736345
+    },
+    "rdf_sidechain_first_peak_nm": 0.545,
+    "rdf_sidechain_first_min_nm": 0.785,
+    "rdf_backbone_first_peak_nm": 0.525,
+    "rdf_backbone_first_min_nm": 0.665,
+    "contacts": {
+      "SC_SC": 39881,
+      "SC_BB": 11122,
+      "BB_BB": 1920,
+      "total": 52923,
+      "f_SC_SC": 0.7535665022768928,
+      "f_SC_BB": 0.2101543752243826,
+      "f_BB_BB": 0.03627912249872456,
+      "contacts_per_molecule": 2.205125
+    }
+  }
+]

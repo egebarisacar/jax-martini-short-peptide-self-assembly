@@ -1,0 +1,38 @@
+[
+  {
+    "ff": "m21E",
+    "start": "seeded",
+    "rg_nm": 9.17,
+    "box_nm": 13.71
+  },
+  {
+    "ff": "m21E",
+    "start": "dispersed",
+    "rg_nm": 14.85,
+    "box_nm": 13.69
+  },
+  {
+    "ff": "m21C",
+    "start": "seeded",
+    "rg_nm": 5.45,
+    "box_nm": 13.73
+  },
+  {
+    "ff": "m21C",
+    "start": "dispersed",
+    "rg_nm": 9.0,
+    "box_nm": 13.69
+  },
+  {
+    "ff": "m3",
+    "start": "seeded",
+    "rg_nm": 24.18,
+    "box_nm": 13.79
+  },
+  {
+    "ff": "m3",
+    "start": "dispersed",
+    "rg_nm": 34.06,
+    "box_nm": 13.75
+  }
+]

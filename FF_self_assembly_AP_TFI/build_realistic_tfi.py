@@ -50,10 +50,10 @@ from scipy import sparse
 from scipy.spatial import cKDTree
 
 REPO = Path("/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini")
-sys.path.insert(0, str(REPO / "FF_self_assembly_descriptors"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_synthtube as bst  # noqa: E402
 
-OUT_ROOT = REPO / "FF_self_assembly_descriptors" / "targets"
+OUT_ROOT = REPO / "FF_self_assembly_AP_TFI" / "targets"
 
 SIMDIR = "/ds/students/go34rit_ege_baris_acar/Thesis/EvalMARTINI3_ShortPeptides/simulations"
 SYSTEMS = {

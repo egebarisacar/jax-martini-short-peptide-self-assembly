@@ -1,0 +1,21 @@
+{
+  "label": "m21C",
+  "reference_window_nm": [
+    1.6,
+    2.2
+  ],
+  "reference_flatness_kJ": 0.05894073438422256,
+  "trusted_range_nm": [
+    0.3558699,
+    2.143764
+  ],
+  "edge_bins_trimmed": 5,
+  "kT_kJ_per_mol": 2.519282173254,
+  "w_min_r_nm": 0.5695176,
+  "w_min_depth_kJ_per_mol": 7.412491456458772,
+  "w_min_depth_kT": 2.9423029842205084,
+  "w_min_err_kJ_per_mol": 0.4316644,
+  "G_at_w_min_kJ_per_mol": 1.3581712962962982,
+  "minimum_at_inner_edge": false,
+  "note": "minimum is bracketed inside the trusted range"
+}

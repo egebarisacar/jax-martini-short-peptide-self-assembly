@@ -44,3 +44,4 @@ phase0_preflight/**
 !README.md
 # Analysis frame caches (regenerated on demand)
 **/.identifiability_*cache*.npz
+FF_self_assembly_PMF/mdout.mdp

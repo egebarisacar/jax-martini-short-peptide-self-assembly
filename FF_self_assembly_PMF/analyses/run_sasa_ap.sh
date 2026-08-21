@@ -130,11 +130,19 @@ lines = [
     f"AP raw  = SASA(first) / SASA(last)              = {ap_raw:.4f}",
     f"AP tail = SASA(first) / mean(SASA, last {n_tail})     = {ap_tail:.4f}",
     "",
-    "Reference bands from this project's own measurements (context.md / "
-    "plan_FF_PMF.md):",
-    "  AP ~ 1.0                          -> no aggregation (stock Martini 3's own failure mode)",
-    "  AP in [3.3, 3.8]                  -> Sasselli & Coluzza's tube-forming band",
-    "  AP > ~4.0, high radial_std        -> collapsed solid blob, not a tube",
+    "Reference bands, from Sasselli & Coluzza 2024 (JCTC 20, 224-238) Screening",
+    "Step 2's own phase diagram (Fig. 2/3), NOT a proven AP boundary -- their own",
+    "data overlaps across these bands (solid/non-tube sets start at AP 2.5; their",
+    "combined tube-compatible class, including bilayers/vesicles, reaches AP~4,",
+    "and their h-bead variants reach AP~5 while still tube-compatible). 3.3-3.8 is",
+    "only where the subset that specifically formed genuine tubes clustered:",
+    "  AP ~ 1.0            -> no aggregation (stock Martini 3's own failure mode)",
+    "  AP in [3.3, 3.8]    -> where Sasselli & Coluzza's actual tubes clustered",
+    "  AP > ~4.0            -> 'often' (their word) solid/non-hollow in their screen;",
+    "                          this project's own runs (n=8, all AP 4.36-5.00) have",
+    "                          all been TFI-hollow failures too, but none of this",
+    "                          project's own optimized parameter sets has yet landed",
+    "                          below AP 4.0, so that boundary is untested here.",
 ]
 out_path.write_text("\n".join(lines) + "\n")
 print("\n".join(lines))

@@ -26,7 +26,15 @@ SIM_LABEL="$3"
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FORK="$(dirname "$SELF_DIR")"
-TEMPLATE_TEST="$FORK/output/phase8-dimer_80mer-4p-200iter-WITHDRAWN/test"
+# 2026-08-19: the original template, phase8-dimer_80mer-4p-200iter-WITHDRAWN,
+# was deleted (important.md Q52.8, the whole 21 GB run withdrawn) -- this
+# script silently pointed at a directory that no longer existed until caught
+# while setting up phase13f's test. Retargeted to phase13c's test/, a stable,
+# already-verified 800-FF test directory with byte-identical inputs (see the
+# comment below this template covers). The old template's embedded label
+# ("phase13c" in this one, was the withdrawn run's own name before) is
+# still swapped for $SIM_LABEL two blocks down.
+TEMPLATE_TEST="$FORK/output/phase13c-dimer-split_4to8p-50iter/test"
 
 cd "$FORK"
 TEST_DIR="$RUN_DIR/test"
@@ -72,7 +80,7 @@ awk -v label="${SIM_LABEL}-800FF" '
 
 echo "=== Writing run_test.sh (GPU $GPU_ID) ==="
 sed -e "s/CUDA_VISIBLE_DEVICES=[0-9]*/CUDA_VISIBLE_DEVICES=$GPU_ID/" \
-    -e "s/phase8-dimer_80mer-4p-200iter-WITHDRAWN/${SIM_LABEL}/g" \
+    -e "s/phase13c/${SIM_LABEL}/g" \
     "$TEMPLATE_TEST/run_test.sh" > "$TEST_DIR/run_test.sh"
 chmod +x "$TEST_DIR/run_test.sh"
 

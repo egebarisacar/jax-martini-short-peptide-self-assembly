@@ -165,11 +165,21 @@ GROUP_PAIR_SPECS = GROUP_PAIR_SPECS_LUMPED
 GROUP_PARENT = GROUP_PARENT_LUMPED
 
 
-def configure_group_scheme(scheme_name):
+def configure_group_scheme(scheme_name, include_water_water=False):
     """Deliberate module-level global rebinding (plan SS15.4.1) -- the ONLY
     function that should ever reassign GROUP_ORDER/GROUP_INITIAL_SCALE_ATTRS/
     GROUP_PAIR_SPECS/GROUP_PARENT. Call this exactly once, as the first thing
     run() does, before ray.init() and before any target/mask/parameter setup.
+
+    include_water_water (2026-08-21, plan_FF_PMF.md sec29 items 5-6, important.md
+    Q67/Q69): opt-in, split-scheme-only 10th group, "water_water" -- same-pool
+    pair exactly like backbone_backbone (("water", "water", False)). Deliberately
+    NOT baked into GROUP_ORDER_SPLIT itself so every split-scheme run before and
+    after this flag exists stays byte-identical unless explicitly requested --
+    same guarantee configure_group_scheme's own docstring already makes for
+    "lumped" vs "split". Raises if requested under "lumped": water_water was
+    reopened for the split-scheme water-water campaigns specifically (Q67), not
+    as a general-purpose addition to every scheme.
 
     Why global rebinding rather than threading a "scheme" argument through
     every function: every existing function already reads GROUP_ORDER (and,
@@ -190,15 +200,29 @@ def configure_group_scheme(scheme_name):
     """
     global GROUP_ORDER, GROUP_INITIAL_SCALE_ATTRS, GROUP_PAIR_SPECS, GROUP_PARENT
     if scheme_name == "lumped":
+        if include_water_water:
+            raise ValueError(
+                "--include-water-water requires --group-scheme split (water_water was reopened "
+                "for the split-scheme water-water campaigns specifically, important.md Q67 -- "
+                "not a general addition to every scheme)"
+            )
         GROUP_ORDER = GROUP_ORDER_LUMPED
         GROUP_INITIAL_SCALE_ATTRS = GROUP_INITIAL_SCALE_ATTRS_LUMPED
         GROUP_PAIR_SPECS = GROUP_PAIR_SPECS_LUMPED
         GROUP_PARENT = GROUP_PARENT_LUMPED
     elif scheme_name == "split":
-        GROUP_ORDER = GROUP_ORDER_SPLIT
-        GROUP_INITIAL_SCALE_ATTRS = GROUP_INITIAL_SCALE_ATTRS_SPLIT
-        GROUP_PAIR_SPECS = GROUP_PAIR_SPECS_SPLIT
-        GROUP_PARENT = GROUP_PARENT_SPLIT
+        if include_water_water:
+            # Additive copies, never mutate the *_SPLIT module globals themselves
+            # (plan_FF_PMF.md sec29's own byte-identical-unless-requested guarantee).
+            GROUP_ORDER = GROUP_ORDER_SPLIT + ["water_water"]
+            GROUP_INITIAL_SCALE_ATTRS = {**GROUP_INITIAL_SCALE_ATTRS_SPLIT, "water_water": "initial_water_water_scale"}
+            GROUP_PAIR_SPECS = {**GROUP_PAIR_SPECS_SPLIT, "water_water": ("water", "water", False)}
+            GROUP_PARENT = {**GROUP_PARENT_SPLIT, "water_water": "water_water"}  # not split, own parent
+        else:
+            GROUP_ORDER = GROUP_ORDER_SPLIT
+            GROUP_INITIAL_SCALE_ATTRS = GROUP_INITIAL_SCALE_ATTRS_SPLIT
+            GROUP_PAIR_SPECS = GROUP_PAIR_SPECS_SPLIT
+            GROUP_PARENT = GROUP_PARENT_SPLIT
     else:
         raise ValueError(f"Unknown --group-scheme: {scheme_name!r} (expected 'lumped' or 'split')")
 
@@ -250,6 +274,15 @@ def compute_drift_lambda_defaults(args):
         "aromatic_water": args.get("drift_lambda_water", 0.50),
         "backbone_water": args.get("drift_lambda_water", 0.50),
         "backbone_backbone": args.get("drift_lambda_backbone_backbone", 0.20),
+        # water_water (2026-08-21, --include-water-water, plan sec29 items 5-6):
+        # its own parent (not split), so needs its own entry here regardless of
+        # whether this run actually uses it -- a plain dict lookup, unused if
+        # "water_water" is absent from the active GROUP_ORDER. Defaults to the
+        # same 0.50 as the other water groups: no basis yet for a different
+        # prior strength, and Q67 found no observable constrains this parameter
+        # at all, so a strong-ish default regularizer toward its stock value is
+        # the conservative choice.
+        "water_water": args.get("drift_lambda_water_water", 0.50),
     }
     normalize = args.get("drift_split_normalize", True)
 
@@ -888,6 +921,12 @@ def load_selected_reference_data(analysis_topology, trajectory_path, args, pepti
 
     selection_info = {
         "aromatic_indices": get_local_indices(system_atoms, aromatic_atoms),
+        # Aligned element-wise with aromatic_indices (get_local_indices
+        # iterates aromatic_atoms in aromatic_atoms's OWN order, same order
+        # aromatic_atoms.names comes in) -- lets compute_contact_share_series
+        # split the aromatic pool into SC1 / SC2,SC3 by NAME without ever
+        # touching S_ring_indices/T_ring_indices (2026-08-20 extension).
+        "aromatic_names": onp.asarray(aromatic_atoms.names),
         "backbone_indices": get_local_indices(system_atoms, backbone_atoms),
         "peptide_indices": get_local_indices(system_atoms, peptide_atoms),
         "water_indices": get_local_indices(system_atoms, water_atoms),
@@ -1268,6 +1307,26 @@ def compute_contact_share_series(positions, box_dimensions, selection_info, args
     Classification follows the campaign's own definition (RESULTS.md Task
     D-matched): any intermolecular bead pair within 0.65 nm, SC-SC / SC-BB /
     BB-BB. NOT the same cutoff as the LJ group energies (1.1 nm).
+
+    2026-08-20 extension (analyses/contact_share_analysis.py, code_changes.md
+    same date): also returns the SAME six site-pair counts that engine
+    computes (SC1_SC1, SC1_SC23, SC23_SC23, SC1_BB, SC23_BB, BB_BB) as a
+    second diagnostic, at weight zero exactly like sc_sc/sc_bb/bb_bb above --
+    these are DIAGNOSTICS ONLY, never read by loss_fn. sc_sc/sc_bb/bb_bb and
+    sc_bb_share are computed by the ORIGINAL, UNCHANGED code above (still the
+    only thing loss_fn's caller ever touches) so they stay byte-identical;
+    the six-pair split is a set of ADDITIONAL, independent capped_distance
+    calls below, not a refactor of the original ones -- this avoids even the
+    hypothetical risk of the sub-pool-vs-whole-pool capped_distance floating
+    point difference (compute_group_base_energies's own docstring, Part XIII)
+    ever flipping a boundary-case inclusion and silently moving the logged
+    sc_bb_share. The SC1 / SC2,SC3 pools are built FROM ATOM NAMES
+    (selection_info["aromatic_names"], aligned with aromatic_indices by
+    load_selected_reference_data) -- NOT from selection_info["S_ring_indices"]/
+    ["T_ring_indices"], which are only populated when the active
+    GROUP_PAIR_SPECS references them (see the comment at this module's
+    POOL_SELECTION_KEY, ~line 145), so a --group-scheme lumped run would
+    silently log nothing for this diagnostic if it relied on those.
     """
     from MDAnalysis.lib.distances import capped_distance
 
@@ -1293,20 +1352,46 @@ def compute_contact_share_series(positions, box_dimensions, selection_info, args
             keep &= left_idx < right_idx
         return int(keep.sum())
 
+    aromatic_names = onp.asarray(selection_info["aromatic_names"])
+    s_ring_indices = aromatic_indices[aromatic_names == "SC1"]
+    t_ring_indices = aromatic_indices[(aromatic_names == "SC2") | (aromatic_names == "SC3")]
+    six_pair_pools = {
+        "SC1_SC1":   (s_ring_indices, s_ring_indices, True),
+        "SC1_SC23":  (s_ring_indices, t_ring_indices, False),
+        "SC23_SC23": (t_ring_indices, t_ring_indices, True),
+        "SC1_BB":    (s_ring_indices, backbone_indices, False),
+        "SC23_BB":   (t_ring_indices, backbone_indices, False),
+        "BB_BB":     (backbone_indices, backbone_indices, True),
+    }
+
     sc_sc, sc_bb, bb_bb = [], [], []
+    six_pair_series = {token: [] for token in six_pair_pools}
     for frame_idx in range(positions.shape[0]):
         frame_positions = onp.asarray(positions[frame_idx], dtype=onp.float64)
         box = onp.asarray(box_dimensions[frame_idx], dtype=onp.float64)
         sc_sc.append(intermolecular_pair_count(aromatic_indices, aromatic_indices, self_pair=True))
         sc_bb.append(intermolecular_pair_count(aromatic_indices, backbone_indices, self_pair=False))
         bb_bb.append(intermolecular_pair_count(backbone_indices, backbone_indices, self_pair=True))
+        for token, (left_pool, right_pool, self_pair) in six_pair_pools.items():
+            six_pair_series[token].append(intermolecular_pair_count(left_pool, right_pool, self_pair))
 
     sc_sc = onp.asarray(sc_sc, dtype=onp.float64)
     sc_bb = onp.asarray(sc_bb, dtype=onp.float64)
     bb_bb = onp.asarray(bb_bb, dtype=onp.float64)
     total = sc_sc + sc_bb + bb_bb
     share = onp.where(total > 0, sc_bb / onp.maximum(total, 1.0), 0.0)
-    return {"sc_sc": sc_sc, "sc_bb": sc_bb, "bb_bb": bb_bb, "sc_bb_share": share}
+
+    six_pair_series = {token: onp.asarray(v, dtype=onp.float64) for token, v in six_pair_series.items()}
+    six_pair_total = sum(six_pair_series.values())
+    six_pair_share = {
+        token: onp.where(six_pair_total > 0, counts / onp.maximum(six_pair_total, 1.0), 0.0)
+        for token, counts in six_pair_series.items()
+    }
+
+    return {
+        "sc_sc": sc_sc, "sc_bb": sc_bb, "bb_bb": bb_bb, "sc_bb_share": share,
+        "six_pair_counts": six_pair_series, "six_pair_share": six_pair_share,
+    }
 
 
 def merge_group_masks(group_masks_by_system):
@@ -1602,7 +1687,7 @@ def run(args):
     # -- so every module-level consumer of GROUP_ORDER/GROUP_PAIR_SPECS/
     # GROUP_PARENT (in this process and in every Ray worker) sees the
     # requested scheme (plan SS15.4.1, configure_group_scheme's docstring).
-    configure_group_scheme(args.get("group_scheme", "lumped"))
+    configure_group_scheme(args.get("group_scheme", "lumped"), args.get("include_water_water", False))
 
     ray_num_cpus = args["ray_num_cpus"]
     ray_num_gpus = args["ray_num_gpus"]
@@ -1712,6 +1797,10 @@ def run(args):
     drift_loss_path = log_dir / "drift_loss.txt"
     bounds_hit_path = log_dir / "bounds_hit.txt"
     contact_share_path = log_dir / "contact_share.txt"
+    # 2026-08-20 extension: the six-pair diagnostic breakdown, same shape as
+    # contact_share_path, value {window: {pair: share}} instead of
+    # {window: share}. contact_share_path itself is left untouched.
+    contact_share_by_pair_path = log_dir / "contact_share_by_pair.txt"
     optimizer_iteration_timing_path = log_dir / "optimizer_iteration_timing.csv"
     total_timing_summary_path = log_dir / "total_timing_summary.txt"
 
@@ -2523,6 +2612,12 @@ def run(args):
             "r0": float(window_meta["r0"]),
             "n_frames": n_frames,
             "contact_share": jnp.asarray(contact_share_series["sc_bb_share"], dtype=jnp.float64),
+            # Six-pair diagnostic (2026-08-20 extension), weight 0 like the
+            # line above -- see compute_contact_share_series's docstring.
+            "six_pair_share": {
+                token: jnp.asarray(series, dtype=jnp.float64)
+                for token, series in contact_share_series["six_pair_share"].items()
+            },
         }
 
     target_info_ref = ray.put(target_info) if use_ray else None
@@ -2783,6 +2878,7 @@ def run(args):
                 mu_list, var_list, nk_list, centres_list = [], [], [], []
                 window_n_eff = {}
                 window_contact_share = {}
+                window_six_pair_share = {}
                 for window in windows:
                     window_name = window["name"]
                     msim_info = all_msim_info[system_name][system_temp][window_name]
@@ -2804,6 +2900,15 @@ def run(args):
                     # SC<->BB contact share (weight 0, plan SS3.4/SS7.3 item 8):
                     # computed and logged every iteration, never in the loss.
                     window_contact_share[window_name] = jnp.dot(weights, msim_info["contact_share"])
+
+                    # Six-pair diagnostic (2026-08-20 extension): same
+                    # weight-0 reweighting, one more dict level deep. Never
+                    # read by loss_fn's return value below -- see
+                    # compute_contact_share_series's docstring.
+                    window_six_pair_share[window_name] = {
+                        token: jnp.dot(weights, series)
+                        for token, series in msim_info["six_pair_share"].items()
+                    }
 
                 n_effs[system_name][system_temp] = window_n_eff
 
@@ -2843,6 +2948,7 @@ def run(args):
                     "var": var_stack,
                     "residual_rms": residual_rms,
                     "contact_share": window_contact_share,
+                    "six_pair_share": window_six_pair_share,
                 }
                 curr_losses[system_name][system_temp] = {
                     "pmf_loss": resid_loss,
@@ -3103,6 +3209,16 @@ def run(args):
                     handle.write(
                         f"- {system_name}, {system_temp}K: "
                         f"{pprint.pformat({w: float(v) for w, v in pmf_values['contact_share'].items()})}\n"
+                    )
+        with open(contact_share_by_pair_path, "a") as handle:
+            # Six-pair diagnostic (2026-08-20 extension), same weight-zero
+            # status as contact_share_path above -- never part of the loss.
+            handle.write(f"\nIteration {iter_idx}:\n")
+            for system_name, system_pmf_values in curr_pmf_values.items():
+                for system_temp, pmf_values in system_pmf_values.items():
+                    handle.write(
+                        f"- {system_name}, {system_temp}K: "
+                        f"{pprint.pformat({w: {p: float(s) for p, s in pair_shares.items()} for w, pair_shares in pmf_values['six_pair_share'].items()})}\n"
                     )
 
         # --freeze-groups (plan SS5.1b): zero the gradient for frozen groups
@@ -3430,6 +3546,24 @@ def get_parser():
         help="Initial scale for the T_ring<->water LJ epsilon group (split scheme; parent aromatic_water)",
     )
     parser.add_argument(
+        "--include-water-water",
+        action="store_true",
+        default=False,
+        help=(
+            "Opt-in 10th trainable group, split scheme only: water<->water LJ epsilon. Reopened "
+            "2026-08-21 after a direct freezing test cleared the freezing-boundary objection that "
+            "previously closed it permanently (important.md Q67); the other four objections "
+            "(energy-scale dominance, ~20x reweighting cost, zero loss sensitivity, degeneracy) "
+            "still predict a weak, expensive parameter -- plan_FF_PMF.md sec29 items 5-6"
+        ),
+    )
+    parser.add_argument(
+        "--initial-water-water-scale",
+        type=float,
+        default=1.0,
+        help="Initial scale for the water<->water LJ epsilon group (only used with --include-water-water)",
+    )
+    parser.add_argument(
         "--lj-cutoff-nm",
         type=float,
         default=1.1,
@@ -3486,6 +3620,14 @@ def get_parser():
             "(Q35.8); regularize like aromatic_aromatic, not the low-friction aromatic_backbone "
             "channel"
         ),
+    )
+    parser.add_argument(
+        "--drift-lambda-water-water",
+        type=float,
+        default=0.50,
+        help="Drift-regularizer weight for water_water (only used with --include-water-water); "
+             "defaults to the same 0.50 as the other water groups -- Q67 found no observable "
+             "constrains this parameter, so a strong-ish prior toward stock is the conservative choice",
     )
     parser.add_argument(
         "--drift-split-normalize",

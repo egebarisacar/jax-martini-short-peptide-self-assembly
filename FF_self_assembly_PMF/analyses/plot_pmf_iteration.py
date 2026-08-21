@@ -19,8 +19,35 @@ a "_<System>" filename suffix; figures about the shared trainable parameters
 Tier A (the story): pmf_evolution, pmf_depth_band, parameter_plane,
 residual_profile.
 Tier B (diagnostics): loss_components, neff_per_window, mean_force,
-window_quality, gradients, contact_and_b22, wall_time.
+window_quality, gradients, b22, contact_share, wall_time.
+Plus (2026-08-20 extension, request 1/3/4/8): per-system
+contact_share_sidechain_backbone_<System>.png (the legacy pooled figure,
+renamed; still reads log/contact_share.txt only),
+contact_share_sidechain_sidechain_<System>.png, contact_share_all_pairs_<System>.png
+and six contact_share_<pair>_<System>.png fine-pair figures, sourced from
+log/contact_share_by_pair.txt (dense, every iteration) with a
+contact_share_pooled_<System>.csv fallback (sparse, resample iterations
+only, written separately by contact_share_analysis.py) for any run started
+before that log file existed. contact_and_b22_FFdimer.png no longer exists;
+b22_FFdimer.png is its B22-only replacement.
 Plus: iteration_summary.csv.
+
+This file has never actually run under a bare `python3`: it already does
+`import opt_wet_m3 as _m` (line ~73, for GROUP_ORDER/GROUP_PAIR_SPECS), and
+opt_wet_m3.py imports MDAnalysis/jax/ray/optax at ITS module level --
+measured 2026-08-20, `python3 -c "import plot_pmf_iteration"` raises
+`ModuleNotFoundError: No module named 'MDAnalysis'` under a plain
+interpreter. In practice this file always runs under
+`/home/go34rit/miniconda3/envs/jax-martini-gpu/bin/python3`, because
+opt_wet_m3.py's own run() sets `FF_PLOT_PYTHON=sys.executable` before
+invoking plot_pmf_overview.sh (opt_wet_m3.py lines ~1903/1963/2023);
+plot_pmf_overview.sh's bare `python3` default only matters for a human
+running it manually outside that environment, which was already broken
+before this file existed. None of that changes the design choice actually
+worth keeping: all NEW trajectory work (the six-pair contact counting) lives
+in contact_share_analysis.py, and this file only reads the text logs and
+CSVs that other tools already wrote -- so it adds no NEW dependency beyond
+the one it already had.
 
 Degrades gracefully on a run with only one or two iterations, and on a run
 whose targets/.../reference/*.npz is missing (pass --no-target, or it is
@@ -56,6 +83,14 @@ _FORK_DIR = Path(__file__).resolve().parent.parent
 if str(_FORK_DIR) not in sys.path:
     sys.path.insert(0, str(_FORK_DIR))
 import opt_wet_m3 as _m
+
+# The six-pair contact-share classification (2026-08-20 extension) --
+# contact_share_common.py imports nothing beyond
+# the standard library, so pulling it in here does not add an MDAnalysis
+# dependency this file must otherwise stay free of (all trajectory work
+# lives in contact_share_analysis.py; this file only ever reads text logs
+# and CSVs).
+import contact_share_common as csc
 
 GROUP_ORDER_LUMPED = _m.GROUP_ORDER_LUMPED
 GROUP_LABELS_LUMPED = {
@@ -93,7 +128,7 @@ GROUP_LABELS_SPLIT = {
 GROUP_COLORS_SPLIT = {
     "S_ring_S_ring": "#fdba74",     # ring<->ring family (orange)
     "S_ring_T_ring": "#fb923c",
-    "T_ring_T_ring": "#c2410c",
+    "T_ring_T_ring": "black",       # was #c2410c, too close to T_ring_backbone's #b91c1c to tell apart (2026-08-19 user report)
     "S_ring_backbone": "#fca5a5",   # ring<->backbone family (red)
     "T_ring_backbone": "#b91c1c",
     "S_ring_water": "#93c5fd",      # water family (blue)
@@ -337,30 +372,52 @@ def parse_contact_share(path):
     share}\\n[- system2, tempK: {...}\\n]" (the dict value can wrap across
     lines, unlike parse_iteration_blocks's scalar/list values, so it needs
     its own brace scan) -> {iteration_index: {(system, temp): {window_name:
-    share}}}."""
+    share}}}.
+
+    2026-08-19 fix: the previous version's outer re.finditer pattern was
+    anchored to "Iteration N:\\n- ..." as one literal match, so it could
+    only ever find the FIRST "- system, tempK:" line following each
+    Iteration header -- exactly one match per iteration, however many
+    systems were actually logged that iteration. A single-system (dimer-only)
+    run has exactly one such line, so this never showed up there. A joint
+    dimer+80mer run has two, and per parse_iteration_blocks's own docstring
+    FF80mer is always written first (alphabetical glob() order); its line
+    silently absorbed the only match, and FFdimer's line -- right after it,
+    not preceded by its own "Iteration N:" header -- was never reached. That
+    is why contact_and_b22_FFdimer.png's left panel (FFdimer's own pooled
+    contact share) was empty for every joint dimer+80mer run: not a data
+    problem, this parser. Fixed by first locating every "Iteration N:"
+    header's span, then scanning *within* each span for every "- system,
+    tempK:" line it contains, matching parse_iteration_blocks's own
+    multi-system handling."""
     if not path.exists():
         return {}
     text = path.read_text()
     out = {}
-    for m in re.finditer(r"Iteration (\d+):\s*\n- (\S+), (\d+)K: ", text):
-        iter_idx = int(m.group(1))
-        system_name, temp_str = m.group(2), m.group(3)
-        rest = text[m.end():]
-        depth = 0
-        start = None
-        for idx, ch in enumerate(rest):
-            if ch == "{":
-                if depth == 0:
-                    start = idx
-                depth += 1
-            elif ch == "}":
-                depth -= 1
-                if depth == 0 and start is not None:
-                    try:
-                        out.setdefault(iter_idx, {})[(system_name, temp_str)] = ast.literal_eval(rest[start:idx + 1])
-                    except (ValueError, SyntaxError):
-                        pass
-                    break
+    iter_headers = list(re.finditer(r"Iteration (\d+):\s*\n", text))
+    for h_idx, header in enumerate(iter_headers):
+        iter_idx = int(header.group(1))
+        block_start = header.end()
+        block_end = iter_headers[h_idx + 1].start() if h_idx + 1 < len(iter_headers) else len(text)
+        block = text[block_start:block_end]
+        for m in re.finditer(r"^- (\S+), (\d+)K: ", block, re.MULTILINE):
+            system_name, temp_str = m.group(1), m.group(2)
+            rest = block[m.end():]
+            depth = 0
+            start = None
+            for idx, ch in enumerate(rest):
+                if ch == "{":
+                    if depth == 0:
+                        start = idx
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                    if depth == 0 and start is not None:
+                        try:
+                            out.setdefault(iter_idx, {})[(system_name, temp_str)] = ast.literal_eval(rest[start:idx + 1])
+                        except (ValueError, SyntaxError):
+                            pass
+                        break
     return out
 
 
@@ -822,6 +879,36 @@ def plot_nb_params(overview_dir, log):
     plt.close(fig)
 
 
+def plot_nb_params_table(overview_dir, log, params, run_dir):
+    """nb_params_table_final.{csv,png} (2026-08-20 extension, task section
+    5.3) -- the FINAL sigma/epsilon table (stock Martini 3, this run's own
+    optimized set, Martini 2.1-E) for every nonbonded term this run
+    trained, sitting next to plot_nb_params's own MULTIPLIER TRAJECTORY
+    figure above. Delegates entirely to analyses/nb_params_table.py, which
+    already re-reads log/group_scales.txt and log/params.txt itself (a
+    self-contained, independently-testable module, not fed through the
+    `log`/`params` dicts this function receives) -- see that file's own
+    module docstring for the full design.
+
+    Reads only text files (group_scales.txt, params.txt, two shipped .itp
+    files) -- no new GROMACS call, no MDAnalysis -- so unlike the
+    contact-share ref_traj path this needs no gating and is safe to call on
+    every per-iteration hook (task section 5.4's own instruction).
+    force=True: the run's own group_scales.txt grows every iteration, so a
+    cache keyed on "the output file already exists" would freeze this
+    table at its iteration-0 content forever.
+    """
+    try:
+        import nb_params_table as nbt
+    except ImportError as exc:
+        print(f"WARNING: nb_params_table.py could not be imported ({exc}) -- skipping its table")
+        return
+    try:
+        nbt.generate_run_outputs(run_dir, overview_dir=overview_dir, force=True)
+    except Exception as exc:
+        print(f"WARNING: nb_params_table.py failed for {run_dir} ({exc}) -- skipping its table")
+
+
 # Split-scheme parameter_plane axes and reference points (plan SS15.6.3,
 # SS15.8 table): the two channels every published tube-forming route moves
 # the most. Values are the exact per-pair multipliers report Part XIII
@@ -1211,46 +1298,56 @@ def plot_contact_share_reference_lines(ax, cfg):
     """Overlay the M2.1-E / stock-Martini-3 contact-share reference numbers
     (external_context.contact_share_m21e/stockm3 -- context only, never a
     residual, see the target YAML's own note) if this system's target YAML
-    carries them. Returns True if anything was drawn (so callers can decide
-    whether a legend is worth showing)."""
+    carries them. The axes plot PERCENT (0-100, section 4); the label shows
+    both units so traceability to the recorded fraction survives, e.g.
+    "Martini 2.1-E 26.90 % (0.2690)". Returns True if anything was drawn (so
+    callers can decide whether a legend is worth showing)."""
     ec = cfg.get("external_context", {}) or {}
     drawn = False
     if "contact_share_m21e" in ec:
-        ax.axhline(float(ec["contact_share_m21e"]), color="#16a34a", linestyle="--",
-                   linewidth=1.2, label=f"Martini 2.1-E {float(ec['contact_share_m21e']):.4f}")
+        frac = float(ec["contact_share_m21e"])
+        ax.axhline(frac * 100, color="#16a34a", linestyle="--",
+                   linewidth=1.2, label=f"Martini 2.1-E {frac * 100:.2f} % ({frac:.4f})")
         drawn = True
     if "contact_share_stockm3" in ec:
-        ax.axhline(float(ec["contact_share_stockm3"]), color="#94a3b8", linestyle=":",
-                   linewidth=1.2, label=f"stock Martini 3 {float(ec['contact_share_stockm3']):.4f}")
+        frac = float(ec["contact_share_stockm3"])
+        ax.axhline(frac * 100, color="#94a3b8", linestyle=":",
+                   linewidth=1.2, label=f"stock Martini 3 {frac * 100:.2f} % ({frac:.4f})")
         drawn = True
     return drawn
 
 
 def plot_contact_share(overview_dir, system, temp, cfg, contact_blocks):
-    """SC<->BB contact share (weight 0 everywhere -- plan SS3.4/SS7.3 item 8)
+    """The LEGACY pooled sidechain<->backbone contact share (weight 0
+    everywhere -- plan SS3.4/SS7.3 item 8), read from log/contact_share.txt
     -- per system, using THAT system's own fit range to decide which windows
     count as "bound" (Phase 8's own bug: pooling FF80mer's w2p70..w5p00
     windows against the dimer's [0.45,1.45] filter kept zero windows, so the
-    panel was silently empty)."""
+    panel was silently empty). This is the SAME quantity as the
+    "sidechain_backbone" rollup of the new six-pair classification
+    (contact_share_common.py's ROLLUP_MEMBERS) -- kept reading this log file
+    rather than the new one so every number already recorded under this
+    filename's old name survives unchanged (2026-08-20 rename, see
+    code_changes.md same date). Units: percent (section 4)."""
     contact = select_system(contact_blocks, system, temp)
     fit_lo, fit_hi = cfg["fit_lo"], cfg["fit_hi"]
 
-    fig, ax = plt.subplots(figsize=(7.6, 4.6))
+    fig, ax = plt.subplots(figsize=(8.6, 4.8))
     if contact:
         iters = sorted(contact.keys())
         pooled = []
         for i in iters:
             vals = [v for name, v in contact[i].items() if fit_lo <= window_name_to_r0(name) <= fit_hi]
-            pooled.append(sum(vals) / len(vals) if vals else float("nan"))
+            pooled.append(100.0 * sum(vals) / len(vals) if vals else float("nan"))
         ax.plot(iters, pooled, marker="o", markersize=4, color="tab:blue", label="this run")
     drawn_ref = plot_contact_share_reference_lines(ax, cfg)
     if drawn_ref:
         ax.legend(frameon=False, fontsize=8)
     ax.set_xlabel("iteration")
-    ax.set_ylabel("SC<->BB contact share (weight 0)")
-    ax.set_title(f"{system}: pooled contact share, windows in [{fit_lo:.2f}, {fit_hi:.2f}] nm")
-    fig.tight_layout()
-    fig.savefig(overview_dir / f"contact_share_{system}.png", dpi=180)
+    ax.set_ylabel("sidechain<->backbone contact share (%)\n(intermolecular peptide-peptide pairs within 0.65 nm, weight 0)")
+    ax.set_title(f"{system}: pooled sidechain<->backbone contact share, windows in [{fit_lo:.2f}, {fit_hi:.2f}] nm")
+    fig.tight_layout(rect=[0.02, 0, 1, 1])
+    fig.savefig(overview_dir / f"contact_share_sidechain_backbone_{system}.png", dpi=180)
     plt.close(fig)
 
 
@@ -1258,8 +1355,8 @@ def b22_from_target(w_target, r_fit, kT, fit_lo, fit_hi):
     """Plain-numpy transcription of observables/pmf.py::b22_from_pmf (this
     script deliberately never imports jax/observables.pmf -- bare-import
     isolation, see find_window_root's docstring), applied to the TARGET
-    curve instead of theta's own w(r), so plot_contact_and_b22_dimer can
-    draw the target's own B22 as a reference line."""
+    curve instead of theta's own w(r), so plot_b22 can draw the target's own
+    B22 as a reference line."""
     grid = onp.asarray(r_fit, dtype=float)
     w_target = onp.asarray(w_target, dtype=float)
     mask = (grid >= fit_lo) & (grid <= fit_hi)
@@ -1271,50 +1368,141 @@ def b22_from_target(w_target, r_fit, kT, fit_lo, fit_hi):
     return -2.0 * onp.pi * trapz
 
 
-def plot_contact_and_b22_dimer(overview_dir, cfg, contact_blocks, b22_blocks, gen_temp=303.0):
+def plot_b22(overview_dir, cfg, b22_blocks, gen_temp=303.0):
     """B22 is DIMER-ONLY -- it is the second virial coefficient of the
     biased pair-distance profile, which is meaningless integrated over the
     80-mer's puller-vs-aggregate separation coordinate (Phase 8's own bug:
-    -1000 to -33000 nm^3 numbers came from exactly this). This function
-    keeps the combined contact+B22 figure, filename-suffixed, for the dimer
-    only; other systems get contact_share_<System>.png alone (above)."""
-    contact = select_system(contact_blocks, DIMER_SYSTEM_NAME, "303")
+    -1000 to -33000 nm^3 numbers came from exactly this). Split off from the
+    combined contact_and_b22_FFdimer.png (2026-08-20, request 3/8) so the
+    contact-share half can be produced by the shared plot_contact_share
+    instead of a dimer-only duplicate of the same pooling logic; this
+    function keeps only the B22 half."""
     b22 = select_system(b22_blocks, DIMER_SYSTEM_NAME, "303")
     fit_lo, fit_hi = cfg["fit_lo"], cfg["fit_hi"]
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.4, 4.6))
-    if contact:
-        iters = sorted(contact.keys())
-        pooled = []
-        for i in iters:
-            vals = [v for name, v in contact[i].items() if fit_lo <= window_name_to_r0(name) <= fit_hi]
-            pooled.append(sum(vals) / len(vals) if vals else float("nan"))
-        ax1.plot(iters, pooled, marker="o", markersize=4, color="tab:blue", label="this run")
-    drawn_ref = plot_contact_share_reference_lines(ax1, cfg)
-    ax1.set_xlabel("iteration")
-    ax1.set_ylabel("SC<->BB contact share (weight 0)")
-    ax1.set_title(f"FFdimer: pooled contact share, windows in [{fit_lo:.2f}, {fit_hi:.2f}] nm")
-    if drawn_ref:
-        ax1.legend(frameon=False, fontsize=8)
-
+    fig, ax = plt.subplots(figsize=(7.6, 4.6))
     if b22:
-        iters2 = sorted(b22.keys())
-        ax2.plot(iters2, [b22[i] for i in iters2], marker="o", markersize=4, color="tab:purple", label="this run")
-    ax2.axhline(0.0, color="tab:red", linestyle="--", linewidth=1.2, label="B22 = 0 (repulsion <-> attraction)")
+        iters = sorted(b22.keys())
+        ax.plot(iters, [b22[i] for i in iters], marker="o", markersize=4, color="tab:purple", label="this run")
+    ax.axhline(0.0, color="tab:red", linestyle="--", linewidth=1.2, label="B22 = 0 (repulsion <-> attraction)")
     reference = cfg.get("reference")
     if reference is not None:
         kT = float(gen_temp) * 0.0083144621
         target_b22 = b22_from_target(reference["w_target"], reference["r_fit"], kT, fit_lo, fit_hi)
         if target_b22 is not None:
-            ax2.axhline(target_b22, color="#16a34a", linestyle="--", linewidth=1.2,
-                        label=f"target B22 = {target_b22:.1f} nm^3")
-    ax2.set_xlabel("iteration")
-    ax2.set_ylabel("B22 (nm^3)")
-    ax2.set_title("FFdimer: second virial coefficient (weight 0)")
-    ax2.legend(frameon=False, fontsize=8)
+            ax.axhline(target_b22, color="#16a34a", linestyle="--", linewidth=1.2,
+                       label=f"target B22 = {target_b22:.1f} nm^3")
+    ax.set_xlabel("iteration")
+    ax.set_ylabel("second virial coefficient B22 (nm^3)")
+    ax.set_title("FFdimer: second virial coefficient of the biased pair-distance profile (weight 0)")
+    ax.legend(frameon=False, fontsize=8)
     fig.tight_layout()
-    fig.savefig(overview_dir / "contact_and_b22_FFdimer.png", dpi=180)
+    fig.savefig(overview_dir / "b22_FFdimer.png", dpi=180)
     plt.close(fig)
+
+
+# ----------------------------------------------------------------------
+# Per-pair contact-share figures (2026-08-20 extension, request 1/4/8).
+# Reads log/contact_share_by_pair.txt when present (opt_wet_m3.py writes it
+# every iteration, reweighted -- so this source is DENSE, one point per
+# optimizer iteration, not just resample iterations); falls back to
+# contact_share_pooled_<System>.csv (contact_share_analysis.py's own output,
+# recomputed from trajectories, valid ONLY at resample iterations) when the
+# log file does not exist (every run started before this date). Never
+# triggers ref_traj recomputation itself -- section 5.4/5.3's ONLY-the-log-path
+# rule; the CSV fallback just READS a file another script may have written.
+# ----------------------------------------------------------------------
+
+def pooled_series_from_log_by_pair(by_pair_blocks, system, temp, cfg, token):
+    """{iteration: pooled_share_fraction} for one fine pair or rollup token,
+    pooled (unweighted mean, same as plot_contact_share's own pooling) over
+    windows in [fit_lo, fit_hi] -- applied to log/contact_share_by_pair.txt's
+    {iteration: {window: {pair: share}}} shape (parse_contact_share's brace
+    scanner already handles the extra nesting level correctly -- it matches
+    balanced braces generically, not a fixed schema)."""
+    per_iter_window_maps = select_system(by_pair_blocks, system, temp)  # {iter: {window: {pair: share}}}
+    fit_lo, fit_hi = cfg["fit_lo"], cfg["fit_hi"]
+    out = {}
+    for iter_idx, window_map in per_iter_window_maps.items():
+        vals = [
+            csc.get_pair_or_rollup_share(window_map, window_name, token)
+            for window_name in window_map
+            if fit_lo <= window_name_to_r0(window_name) <= fit_hi
+        ]
+        if vals:
+            out[iter_idx] = sum(vals) / len(vals)
+    return out
+
+
+def per_pair_pooled_series(run_dir, overview_dir, by_pair_blocks, system, temp, cfg, token):
+    """Picks the source: log/contact_share_by_pair.txt (dense, every
+    iteration) if it has any data for this (system, temp); otherwise
+    contact_share_pooled_<System>.csv (sparse, resample iterations only).
+    Returns (series, source_description_for_the_caption)."""
+    log_series = pooled_series_from_log_by_pair(by_pair_blocks, system, temp, cfg, token)
+    if log_series:
+        return log_series, "every optimizer iteration (log/contact_share_by_pair.txt, DiffTRe-reweighted)"
+    csv_path = overview_dir / f"contact_share_pooled_{system}.csv"
+    pooled = csc.load_pooled_csv(csv_path)
+    csv_series = pooled.get(token, {})
+    return csv_series, "resample iterations only (contact_share_pooled_{}.csv); between resamples the parameters move but these frames do not".format(system)
+
+
+def plot_per_pair_contact_share_figures(overview_dir, run_dir, system, temp, cfg, log):
+    """Writes contact_share_sidechain_sidechain_<System>.png,
+    contact_share_all_pairs_<System>.png and the six
+    contact_share_<pair>_<System>.png fine-pair figures (section 4.1)."""
+    by_pair_blocks = log.get("contact_share_by_pair_blocks", {})
+
+    def finish(fig, ax, out_name, ylabel, title):
+        ax.set_xlabel("optimizer iteration")
+        ax.set_ylabel(ylabel)
+        ax.set_title(title)
+        fig.tight_layout()
+        fig.savefig(overview_dir / out_name, dpi=180)
+        plt.close(fig)
+
+    # contact_share_sidechain_sidechain_<System>.png
+    series, _ = per_pair_pooled_series(run_dir, overview_dir, by_pair_blocks, system, temp, cfg, "sidechain_sidechain")
+    if series:
+        iters = sorted(series.keys())
+        fig, ax = plt.subplots(figsize=(7.6, 4.6))
+        ax.plot(iters, [series[i] * 100 for i in iters], marker="o", markersize=4, color="tab:orange")
+        finish(fig, ax, f"contact_share_sidechain_sidechain_{system}.png",
+               "sidechain<->sidechain contact share (%)\n(intermolecular peptide-peptide pairs within 0.65 nm)",
+               f"{system}: pooled ring/ring contact share ({csc.ROLLUP_WORDS['sidechain_sidechain']})")
+
+    # contact_share_all_pairs_<System>.png
+    all_series = {}
+    for token in csc.PAIR_TOKENS:
+        series, _ = per_pair_pooled_series(run_dir, overview_dir, by_pair_blocks, system, temp, cfg, token)
+        if series:
+            all_series[token] = series
+    if all_series:
+        fig, ax = plt.subplots(figsize=(8.6, 5.0))
+        for token, series in all_series.items():
+            iters = sorted(series.keys())
+            ax.plot(iters, [series[i] * 100 for i in iters], marker="o", markersize=3,
+                    label=f"{token} ({csc.PAIR_WORDS[token]})", linewidth=1.1)
+        ax.set_xlabel("optimizer iteration")
+        ax.set_ylabel("contact share (%)\n(intermolecular peptide-peptide pairs within 0.65 nm)")
+        ax.set_title(f"{system}: all six bead-pair contact shares, pooled over fit-range windows")
+        ax.legend(frameon=False, fontsize=7, loc="center left", bbox_to_anchor=(1.0, 0.5))
+        fig.tight_layout()
+        fig.savefig(overview_dir / f"contact_share_all_pairs_{system}.png", dpi=180, bbox_inches="tight")
+        plt.close(fig)
+
+    # contact_share_<pair>_<System>.png x6
+    for token in csc.PAIR_TOKENS:
+        series, _ = per_pair_pooled_series(run_dir, overview_dir, by_pair_blocks, system, temp, cfg, token)
+        if not series:
+            continue
+        iters = sorted(series.keys())
+        fig, ax = plt.subplots(figsize=(7.6, 4.6))
+        ax.plot(iters, [series[i] * 100 for i in iters], marker="o", markersize=4, color="tab:blue")
+        finish(fig, ax, f"contact_share_{token}_{system}.png",
+               f"{token} contact share (%)\n(intermolecular peptide-peptide pairs within 0.65 nm)",
+               f"{system}: pooled {token} contact share ({csc.PAIR_WORDS[token]})")
 
 
 def plot_wall_time(overview_dir, log):
@@ -1769,6 +1957,12 @@ def load_all_logs(log_dir):
         "window_means_blocks": parse_iteration_blocks(log_dir / "window_means.txt"),
         "window_vars_blocks": parse_iteration_blocks(log_dir / "window_vars.txt"),
         "contact_share_blocks": parse_contact_share(log_dir / "contact_share.txt"),
+        # 2026-08-20 extension: {window: {pair: share}} instead of
+        # {window: share} -- parse_contact_share's brace scanner handles the
+        # extra nesting level unchanged (see pooled_series_from_log_by_pair).
+        # Absent for every run started before this date -- {} then, and
+        # plot_per_pair_contact_share_figures falls back to the CSV.
+        "contact_share_by_pair_blocks": parse_contact_share(log_dir / "contact_share_by_pair.txt"),
     }
 
 
@@ -1868,13 +2062,13 @@ def main():
                         float(params.get("gen_temp", 303)))
         plot_window_quality(overview_dir, system, temp, cfg, log["window_means_blocks"], log["window_vars_blocks"],
                              float(params.get("gen_temp", 303)))
+        plot_contact_share(overview_dir, system, temp, cfg, log["contact_share_blocks"])
         if system == DIMER_SYSTEM_NAME:
-            plot_contact_and_b22_dimer(overview_dir, cfg, log["contact_share_blocks"], log["b22_blocks"],
-                                        float(params.get("gen_temp", 303)))
-        else:
-            plot_contact_share(overview_dir, system, temp, cfg, log["contact_share_blocks"])
+            plot_b22(overview_dir, cfg, log["b22_blocks"], float(params.get("gen_temp", 303)))
+        plot_per_pair_contact_share_figures(overview_dir, run_dir, system, temp, cfg, log)
 
     plot_nb_params(overview_dir, log)
+    plot_nb_params_table(overview_dir, log, params, run_dir)
     plot_parameter_plane(overview_dir, log, params, landscape, len(pairs))
     plot_loss_components(overview_dir, log, pairs)
     plot_gradients(overview_dir, log, params)

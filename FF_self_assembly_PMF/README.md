@@ -130,6 +130,45 @@ measured ≈38× faster end to end (one resample round: 1166 s → 30.5 s). Full
 `code_changes.md` 2026-08-09 (night), `report.pdf` §10.4. **If this file is ever edited to reintroduce
 a bare `mpirun -n 1` ahead of a concurrent-window launch, that is the regression to look for first.**
 
+## A sixth fix, found 2026-08-20: `mdrun -pin on` without `-pinoffset` (177× slowdown)
+
+**Never launch `gmx_mpi mdrun -pin on` without also giving it a `-pinoffset`.** GROMACS always begins
+pinning at logical CPU 0. Two jobs launched with `-ntomp 16 -pin on` therefore take the same sixteen
+cores, whichever GPU each was given. Their OpenMP compute threads busy-wait at every barrier, so the
+two jobs do not share the cores gracefully. They collapse.
+
+Measured 2026-08-20 on this machine, with two identical 400-molecule reaction-field runs
+(`phase0_preflight/gpu_bench2/ff400/ff400.tpr`, 39 863 beads), `-ntomp 8`, one on physical GPU 2 and
+one on physical GPU 3:
+
+| configuration | job A (steps/s) | job B (steps/s) | GPU 2 / GPU 3 utilization |
+|---|---|---|---|
+| one job alone | 2351.1 | — | 68 % |
+| both pinned to the same 8 cores | **13.3** | **13.3** | **0 % / 0 %** |
+| each given its own `-pinoffset` | 2366.6 | 2340.0 | 68 % / 68 % |
+| both with `-pin off`, sharing 16 cores | 2230.0 | 2228.3 | 64 % / 65 % |
+
+Both GPUs read 0 % utilization during the collapse, which is why four earlier investigations looked
+at the GPUs and found nothing. The bottleneck is the CPU cores.
+
+**The fix used here: drop `-pin on`.** `opt_wet_m3.py` already calls `gmx_mpi mdrun -pin off`, which
+is why 26 concurrent window processes ran together without trouble on 2026-08-17 while two pinned
+held-out tests collapsed each other. Dropping the flag costs at most 4 % on a single job, measured on
+the same system. If pinning is wanted for speed, every concurrent job needs its own `-pinoffset`, and
+the offsets must be checked with `taskset -pc` against the compute threads. Most of an `mdrun`
+process's threads are CUDA and MPI helpers carrying the full `0-63` mask; only the `-ntomp` compute
+threads carry a single-CPU mask, and reading the helper threads by mistake is what hid this bug.
+
+`-pin inherit` is not available on this build. GROMACS 2025.3 accepts only `auto`, `on` and `off`.
+
+Full record, including the reproduction script and the reason the all-atom Particle-Mesh-Ewald runs
+never showed the problem: `important.md` Q56, `update.md` 2026-08-20 (cont. 3).
+
+**Still carrying `-pin on` with no offset:** every `output/*/test/run_test.sh` (13 copies), and outside
+this fork
+`test/realistic{1200,1600}_defaultMartini3/run_segments.sh` and
+`FF_self_assembly_AP_TFI/build_step0_target.py`.
+
 ## Validation gates run this session
 
 | Gate | Result |

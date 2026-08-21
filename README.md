@@ -5,8 +5,15 @@ Gradient-based force-field optimization for **diphenylalanine (FF) self-assembly
 [JAX-Martini lipid optimizer](https://chemrxiv.org/engage/chemrxiv/article-details/67d8f0b9fa469535b9a94bf3)
 (Ramirez-Echemendia *et al.*, ChemRxiv 2025).
 
-> Last reviewed **2026-08-19**. Diphenylalanine is written **FF** throughout, after the
+> Last reviewed **2026-08-21**. Diphenylalanine is written **FF** throughout, after the
 > single-letter code for phenylalanine. Aggregation propensity is written **AP**.
+>
+> ⚠️ **Before quoting any shape-descriptor number** (asphericity, angular uniformity, hollowness,
+> eigenvalue ratio, tube fraction, largest cluster size), read
+> [reports/project_evaluation.pdf](reports/project_evaluation.pdf) and `important.md` Q79. A review on
+> 2026-08-21 found that the descriptor suite applies no periodic-image treatment, which changes the
+> verdict for four force fields, and that two of the six tube criteria do not measure what their names
+> say. The free-energy results are unaffected.
 
 ---
 
@@ -142,7 +149,8 @@ well were still settling when sampling stopped.
 | [equilibrium_measurements_2026_08/README.md](equilibrium_measurements_2026_08/README.md) | **The campaign that drove the pivot, and what it measured.** 266 umbrella windows and 48 unbiased runs across three force fields. Martini 3 dissolves a preformed FF aggregate in 5 ns, so its failure is thermodynamic rather than kinetic. Three independent free-energy routes agree on a gap of about 16 kJ/mol. |
 | [HANDOFF-sampling-problem-2026-07-31.md](equilibrium_measurements_2026_08/HANDOFF-sampling-problem-2026-07-31.md) | The equilibrium and sampling objection to the original optimizer, what was verified against the code and the papers, and what turned out to be wrong. |
 | [FINDINGS-2026-08-01-m21-vs-m3-reachability.md](equilibrium_measurements_2026_08/FINDINGS-2026-08-01-m21-vs-m3-reachability.md) | Whether the published tube-forming parameter sets are reachable inside an ε-only search space. Exactly one is, and only with a fourth parameter group. |
-| [plan_FF_PMF.md](plan_FF_PMF.md) | The free-energy fork's plan, Phases 1 to 14. |
+| [plan_FF_PMF.md](plan_FF_PMF.md) | The free-energy fork's plan, Phases 1 to 14, and the live task queue in section 29. |
+| [reports/project_evaluation.pdf](reports/project_evaluation.pdf) | **A full review of the project, 21 August 2026.** Four faults in how aggregate shape is measured, each re-measured from the trajectories on disk; the corrected comparison tables; a shape measure that is defined in a periodic box; and a ranked plan. Read this before quoting any shape descriptor. |
 | [PHASE_MAP.md](PHASE_MAP.md) | Which phase lives in which folder, plus every rename this repository has been through. |
 
 ---
@@ -171,6 +179,27 @@ gmx --version    # confirm it is callable
 
 Umbrella-sampling work in `FF_self_assembly_PMF/` uses a real-MPI build, invoked as `gmx_mpi`.
 Note that a real-MPI build rejects the `-ntmpi` flag.
+
+#### ⚠️ Thread pinning: read this before running two simulations at once
+
+**Never pass `-pin on` to `mdrun` without also passing a `-pinoffset` that no other running job is
+using. When in doubt, use `-pin off`.**
+
+GROMACS always begins pinning at logical CPU 0, so two jobs launched with `-pin on` and no offset take
+the same cores no matter which GPU each was given. Their OpenMP threads busy-wait rather than yield, so
+the two jobs collapse instead of sharing. Measured on the development machine: two jobs on **different
+physical GPUs**, pinned to the same eight cores, ran at **13.3 steps/s each against 2351.1 steps/s for
+one job alone**, with both GPUs reading 0 % utilization. Giving each job its own `-pinoffset` restored
+full speed, and so did dropping the flag.
+
+The safe form:
+```bash
+CUDA_VISIBLE_DEVICES=<gpu> gmx_mpi mdrun -deffnm md -ntomp <N> -pin off -gpu_id 0 -v
+```
+
+`-pin off` costs at most 4 % on a single job. The symptom to recognise is both jobs slowing to the same
+rate while every GPU reads 0 % utilization, which looks like GPU contention and is not. Full record:
+`important.md` Q56 and `rules.md` R5.5.
 
 ### 3. Run: aggregation propensity only
 

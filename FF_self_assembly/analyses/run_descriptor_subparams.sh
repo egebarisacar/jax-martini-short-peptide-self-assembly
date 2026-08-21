@@ -15,7 +15,14 @@
 #
 # Environment overrides:
 #   DESCRIPTOR_PYTHON   path to python (default: jax-martini-gpu env)
-#   DESCRIPTORS_DIR     path to Descriptors repo (default: auto-detected)
+#   DESCRIPTORS_DIR     path to the 5 descriptor scripts.
+#                       WARNING: this fork has no bundled descriptors_vendor/, so the
+#                       default below is the EXTERNAL clone, which does not carry this
+#                       repo's own fixes -- notably the size-axis unit labels that say
+#                       whether a size is in beads or peptides (important.md Q81). This
+#                       fork has never produced descriptor output. If it ever needs to,
+#                       point DESCRIPTORS_DIR at ../../FF_self_assembly_PMF/descriptors_vendor
+#                       or vendor a copy here first.
 #   PEPTIDE_LENGTH      beads per peptide for SFI (default: 8)
 
 set -euo pipefail

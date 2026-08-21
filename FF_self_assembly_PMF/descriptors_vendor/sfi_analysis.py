@@ -231,7 +231,7 @@ def plot_largest_sheet_size_per_frame(frame_records, output_dir):
     plt.figure(figsize=(10, 6))
     plt.plot(frames, largest_sizes, marker='o', linestyle='-')
     plt.xlabel('Frame')
-    plt.ylabel('Largest Sheet Size')
+    plt.ylabel('Largest sheet size (peptides)')
     plt.title('Largest Sheet Size per Frame')
     plt.grid(True)
     plt.tight_layout()

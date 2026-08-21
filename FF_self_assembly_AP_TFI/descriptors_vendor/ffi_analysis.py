@@ -445,7 +445,7 @@ def plot_largest_fiber_size_per_frame(frame_results, output_dir):
     plt.figure(figsize=(10, 6))
     plt.plot(frames, largest_sizes, marker='o', linestyle='-')
     plt.xlabel('Frame')
-    plt.ylabel('Largest Fiber Size')
+    plt.ylabel('Largest fiber size (beads)')
     plt.title('Largest Fiber Size per Frame')
     plt.grid(True)
     plt.tight_layout()
@@ -500,7 +500,7 @@ def plot_tracked_fibers(tracked_fibers, output_dir):
         plt.plot(frames, sizes, marker='o', linestyle='-', label=f'Fiber {fiber_id}')
 
     plt.xlabel('Frame')
-    plt.ylabel('Fiber Size')
+    plt.ylabel('Fiber size (beads)')
     plt.title('Tracked Fibers Over Time')
     plt.legend()
     plt.grid(True, linestyle='--', alpha=0.5)

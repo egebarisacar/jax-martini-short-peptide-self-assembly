@@ -251,17 +251,32 @@ def _plot_subparam(red_df, subparam_col, desc, thr_spec, sim_label, out_path):
     plt.close(fig)
 
 
+# What each descriptor's own `size` column counts. SFI clusters PEPTIDES
+# (`size_peptides`, one entry per molecule); ADI/TFI/VFI/FFI count BEADS
+# (`n_atoms`). Every axis label that shows a size or a size-derived fraction
+# must say which, because the two differ by the beads per molecule -- 8 for
+# diphenylalanine -- and the descriptor CSVs do not make it obvious
+# (important.md Q66.10, Q81).
+SIZE_UNIT = {'ADI': 'beads', 'SFI': 'peptides', 'TFI': 'beads',
+             'VFI': 'beads', 'FFI': 'beads'}
+
+
 def _plot_diagnostics(red_df, desc, sim_label, out_dir):
     """
     Emit <ABBR>_frame_diagnostics.csv + <ABBR>_n_aggregates.png +
     <ABBR>_dominant_fraction.png. Called once per descriptor.
+
+    `dominant_fraction` is largest/total in whatever unit this descriptor's own
+    size column uses, so the y-axis label is built from SIZE_UNIT rather than
+    hardcoded -- it used to read "beads" for SFI too, where it is peptides.
     """
+    unit = SIZE_UNIT.get(desc, 'beads')
     diag_df = red_df[['Frame', 'n_aggregates', 'dominant_fraction']].copy()
     diag_df.to_csv(os.path.join(out_dir, f'{desc}_frame_diagnostics.csv'), index=False)
 
     for col, ylabel, color in [
         ('n_aggregates',    'Number of gated aggregates',               'darkorange'),
-        ('dominant_fraction', 'Dominant fraction (largest/total beads)', 'goldenrod'),
+        ('dominant_fraction', f'Dominant fraction (largest/total {unit})', 'goldenrod'),
     ]:
         fig, ax = plt.subplots(figsize=(9, 4))
         ax.plot(diag_df['Frame'], diag_df[col], color=color, lw=1.5)

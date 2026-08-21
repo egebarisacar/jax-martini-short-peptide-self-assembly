@@ -478,7 +478,7 @@ def plot_cluster_size_distribution(cluster_size_distribution, output_dir):
     plt.figure()
     plt.plot(frames, max_cluster_sizes, label='Max Cluster Size')
     plt.xlabel('Frame')
-    plt.ylabel('Cluster Size')
+    plt.ylabel('Largest cluster size (beads)')
     plt.title('Cluster Size Distribution Over Time')
     plt.legend()
     timestamp = datetime.now().strftime("%m%d_%H%M")

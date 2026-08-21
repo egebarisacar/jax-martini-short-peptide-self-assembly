@@ -626,7 +626,7 @@ def plot_largest_vesicle_size_per_frame(frame_records, output_dir):
     plt.figure(figsize=(10, 6))
     plt.plot(frames, largest_sizes, marker='o', linestyle='-')
     plt.xlabel('Frame')
-    plt.ylabel('Largest Vesicle Size')
+    plt.ylabel('Largest vesicle size (beads)')
     plt.title('Largest Vesicle Size per Frame')
     plt.grid(True)
     plt.tight_layout()

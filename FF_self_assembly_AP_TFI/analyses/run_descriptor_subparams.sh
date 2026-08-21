@@ -15,7 +15,12 @@
 #
 # Environment overrides:
 #   DESCRIPTOR_PYTHON   path to python (default: jax-martini-gpu env)
-#   DESCRIPTORS_DIR     path to Descriptors repo (default: auto-detected)
+#   DESCRIPTORS_DIR     path to the 5 descriptor scripts (default: this fork's own
+#                       bundled ../descriptors_vendor). Repointed here 2026-08-21:
+#                       it used to default to the external clone at
+#                       /ds/students/.../Thesis/Descriptors, which does NOT carry this
+#                       repo's own fixes -- including the size-axis unit labels
+#                       (important.md Q81). Set DESCRIPTORS_DIR explicitly to override.
 #   PEPTIDE_LENGTH      beads per peptide for SFI (default: 8)
 
 set -euo pipefail
@@ -24,7 +29,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 DESCRIPTOR_PYTHON="${DESCRIPTOR_PYTHON:-/home/go34rit/miniconda3/envs/jax-martini-gpu/bin/python}"
-DESCRIPTORS_DIR="${DESCRIPTORS_DIR:-/ds/students/go34rit_ege_baris_acar/Thesis/Descriptors}"
+DESCRIPTORS_DIR="${DESCRIPTORS_DIR:-$SCRIPT_DIR/../descriptors_vendor}"
 PEPTIDE_LENGTH="${PEPTIDE_LENGTH:-8}"
 
 cyan='\033[1;36m'

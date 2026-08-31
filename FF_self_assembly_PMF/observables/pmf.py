@@ -11,7 +11,7 @@ The moment/force/integration formulas (reweighted_moments, umbrella_integration_
 are transcribed verbatim from the already-validated numpy implementation in
 phase0_preflight/analyse_pstar.py::umbrella_integration -- do not re-derive them
 (plan SS9 Phase 1). The Phase-1 exactness test checks this transcription reproduces
-phase0_preflight/pstar/pstar_results.json["m21E"]["w"] to < 0.01 kJ/mol.
+PMF_prework/pstar_beadswap_validation/preflight/pstar_results.json["m21E"]["w"] to < 0.01 kJ/mol.
 """
 import jax
 

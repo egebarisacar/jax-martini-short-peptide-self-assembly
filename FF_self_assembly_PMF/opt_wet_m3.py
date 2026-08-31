@@ -254,6 +254,99 @@ def expand_freeze_group_names(raw_names):
     return expanded
 
 
+def parse_pmf_gamma_boost(spec):
+    """Parse --pmf-gamma-boost into {system_name: (lo, hi, factor)}.
+
+    Format: SYSTEM:LO:HI:FACTOR, comma-separated for several systems, LO/HI in NANOMETRES.
+
+    ⚑ THE SYSTEM NAME IS REQUIRED, and the first version of this flag omitted it. A joint
+    run fits a dimer curve over 0.45-1.45 nm AND an 80-mer curve over 2.80-4.90 nm through
+    the same code path, so a bare "0.75:1.05:3" written for the dimer selects no point in
+    the 80-mer grid and the run died at setup -- on exactly the dimer+80mer configuration
+    the flag was built for.
+    """
+    out = {}
+    if not spec:
+        return out
+    for part in str(spec).split(","):
+        part = part.strip()
+        if not part:
+            continue
+        fields = part.split(":")
+        if len(fields) != 4:
+            raise ValueError(
+                f"--pmf-gamma-boost entry {part!r} must be SYSTEM:LO:HI:FACTOR "
+                "(LO and HI in nm), e.g. FFdimer:0.75:1.05:3"
+            )
+        name = fields[0].strip()
+        try:
+            lo, hi, factor = (float(v) for v in fields[1:])
+        except ValueError:
+            raise ValueError(f"--pmf-gamma-boost entry {part!r}: LO, HI and FACTOR must be numbers")
+        if not name:
+            raise ValueError(f"--pmf-gamma-boost entry {part!r}: system name is empty")
+        if hi < lo:
+            raise ValueError(f"--pmf-gamma-boost entry {part!r}: HI ({hi}) is below LO ({lo})")
+        if factor <= 0:
+            raise ValueError(f"--pmf-gamma-boost entry {part!r}: FACTOR must be positive")
+        if name in out:
+            raise ValueError(f"--pmf-gamma-boost names {name!r} more than once")
+        out[name] = (lo, hi, factor)
+    return out
+
+
+def resolve_pmf_gamma(grid_fit, dimer_block, args, system_name):
+    """Per-point weights for the PMF residual: gamma_m in L = sum_m gamma_m * huber(r_m).
+
+    Uniform by default, byte-identical to the hardcoded behaviour every run before
+    2026-08-28 used. Two ways to change it, in priority order:
+
+      1. a `gamma` LIST in that system's target YAML, one weight per fit point;
+      2. --pmf-gamma-boost "SYSTEM:LO:HI:FACTOR", which touches only the named system and
+         leaves every other system uniform.
+
+    Either way the result is renormalised to sum to 1, so the drift term keeps the same
+    relative strength. Without that, boosting a region would silently rescale the whole
+    PMF term against the drift prior.
+
+    WHY THIS EXISTS. Measured 2026-08-28: although gamma is uniform, the dimer well region
+    (4.5-7.0 A, 6 of 21 points) absorbs 68-94 % of the Huber residual, because the errors
+    concentrate where the curve is steep. The shoulder gets 5-15 %.
+    """
+    n = len(grid_fit)
+    uniform = onp.full((n,), 1.0 / n, dtype=float)
+
+    yaml_gamma = dimer_block.get("gamma", "uniform")
+    if isinstance(yaml_gamma, (list, tuple)):
+        if len(yaml_gamma) != n:
+            raise ValueError(
+                f"{system_name}: gamma list has {len(yaml_gamma)} entries but its fit grid has "
+                f"{n} points; give one weight per fit point, or the string 'uniform'"
+            )
+        w = onp.asarray([float(v) for v in yaml_gamma], dtype=float)
+        if onp.any(w < 0) or w.sum() <= 0:
+            raise ValueError(f"{system_name}: gamma list must be non-negative and not all zero")
+        return jnp.asarray(w / w.sum(), dtype=jnp.float64), f"yaml list, {n} entries"
+
+    boosts = parse_pmf_gamma_boost((args or {}).get("pmf_gamma_boost", ""))
+    if system_name not in boosts:
+        return jnp.asarray(uniform, dtype=jnp.float64), "uniform"
+
+    lo, hi, factor = boosts[system_name]
+    g = onp.asarray(grid_fit, dtype=float)
+    mask = (g >= lo - 1e-9) & (g <= hi + 1e-9)
+    if not mask.any():
+        raise ValueError(
+            f"--pmf-gamma-boost selects no fit point for {system_name}: its fit grid runs "
+            f"{g.min():.3f}-{g.max():.3f} nm and the boost asks for {lo:.3f}-{hi:.3f} nm"
+        )
+    w = uniform.copy()
+    w[mask] *= factor
+    return (jnp.asarray(w / w.sum(), dtype=jnp.float64),
+            f"{system_name}: boost x{factor:g} over {lo:.3f}-{hi:.3f} nm "
+            f"({int(mask.sum())} of {n} points)")
+
+
 def compute_drift_lambda_defaults(args):
     """Per-group drift-lambda CLI defaults for the ACTIVE GROUP_ORDER.
 
@@ -373,7 +466,7 @@ NONBONDED_FILE_NAME = "martini_v3.0.0.itp"
 # 72/54/36/36 g/mol, normalized to BB=1): pull-group-weights = 1/m_i so
 # GROMACS's mass-weighted COM machinery collapses to a plain geometric
 # centroid (plan_FF_PMF.md SS6.2/SS9(b)). Verified byte-identical to
-# phase0_preflight/pstar/stock/windows/w0p60/umb.mdp.
+# PMF_prework/pstar_beadswap_validation/preflight/stock/windows/w0p60/umb.mdp.
 FF_M3_PULL_WEIGHTS = "1.000000 1.333333 2.000000 2.000000 1.000000 1.333333 2.000000 2.000000"
 
 
@@ -386,6 +479,111 @@ def expand_pull_weights(n_molecules, per_molecule_weights=FF_M3_PULL_WEIGHTS):
     unaffected."""
     return " ".join([per_molecule_weights] * int(n_molecules))
 
+
+def read_atomtype_masses(matrix_path):
+    """{bead type: mass} from an interaction matrix's [ atomtypes ] block."""
+    masses, in_block = {}, False
+    for line in Path(matrix_path).read_text(errors="ignore").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("["):
+            in_block = stripped.replace(" ", "").lower().startswith("[atomtypes]")
+            continue
+        if not in_block or not stripped or stripped.startswith(";"):
+            continue
+        fields = stripped.split()
+        if len(fields) >= 2:
+            try:
+                masses[fields[0]] = float(fields[1])
+            except ValueError:
+                pass
+    return masses
+
+
+def first_molecule_bead_types(itp_path):
+    """The bead types of ONE molecule, from the first [ atoms ] block of a
+    peptide topology. Phase 8's `FF_split.itp` carries two moleculetypes
+    (`FF_pull` and `FF_agg`) whose atom lists are identical, so the first is
+    representative; a topology where they differ would need a per-group call
+    and is not one this project has."""
+    types, in_block = [], False
+    for line in Path(itp_path).read_text(errors="ignore").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("["):
+            if in_block:
+                break
+            in_block = stripped.replace(" ", "").lower().startswith("[atoms]")
+            continue
+        if not in_block or not stripped or stripped.startswith(";"):
+            continue
+        fields = stripped.split()
+        if len(fields) >= 6 and fields[0].isdigit():
+            types.append(fields[1])
+    return types
+
+
+def geometric_centre_pull_weights(peptide_itp_path, matrix_path):
+    """The `pull-group-weights` string that makes GROMACS's mass-weighted
+    centre collapse to a plain geometric centroid, DERIVED FROM THIS TARGET'S
+    OWN TOPOLOGY rather than assumed.
+
+    ⚑ WHY THIS EXISTS. GROMACS computes a pull group's centre as
+    sum(w_i m_i x_i) / sum(w_i m_i), so w_i proportional to 1/m_i is what turns
+    it into an unweighted centroid -- and `compute_pull_coordinate` below
+    computes exactly that unweighted centroid, on the stated assumption that it
+    is "the same quantity GROMACS's pull-group-weights = 1/m_i biases".
+
+    That assumption is a property of the TOPOLOGY, not of the code.
+    `FF_M3_PULL_WEIGHTS` is 1/m for the stock Martini 3 masses 72/54/36/36. A
+    bead-swapped topology turns the two outer ring beads from Tiny (36 g/mol)
+    into Small (54 g/mol), so the stock string is no longer 1/m, the restrained
+    coordinate is no longer the geometric centre, and umbrella integration then
+    subtracts a bias force that was never applied. **Nothing raises.** Measured
+    2026-08-24 on the nine `pstar-*` runs: the two coordinates differ by up to
+    0.044 nm, which is 0.9 of a window width, and the reported well depth of
+    SC4/SC4-Q4 came out at 0.06 kJ/mol against a true 5.6 (important.md Q99).
+
+    Both paths are the ones the target's own YAML declares (`peptide_itp` and
+    the interaction matrix beside it), so this reads what the run will actually
+    grompp rather than guessing at a directory layout.
+
+    Returns None when either file cannot be read or a bead type is missing from
+    the matrix, so the caller can fall back to the stock constant with a loud
+    warning rather than crash a target that is laid out differently.
+    """
+    peptide_itp_path, matrix_path = Path(peptide_itp_path), Path(matrix_path)
+    if not peptide_itp_path.exists() or not matrix_path.exists():
+        return None
+    types = first_molecule_bead_types(peptide_itp_path)
+    if not types:
+        return None
+    masses = read_atomtype_masses(matrix_path)
+    try:
+        m = [masses[bead_type] for bead_type in types]
+    except KeyError:
+        return None
+    if min(m) <= 0:
+        return None
+    return " ".join(f"{m[0] / mass:.6f}" for mass in m)
+
+
+def resolve_pull_weights(peptide_itp_path, matrix_path, label=""):
+    """geometric_centre_pull_weights with the stock constant as a fallback, and
+    a printed line whenever the topology is not stock, so the choice reaches the
+    run log instead of staying implicit. For every target that existed before
+    2026-08-24 the derived string equals `FF_M3_PULL_WEIGHTS` exactly, so this
+    changes nothing that has already run."""
+    derived = geometric_centre_pull_weights(peptide_itp_path, matrix_path)
+    if derived is None:
+        print(f"[pull-weights] {label}: could not derive weights from "
+              f"{peptide_itp_path} and {matrix_path} -- falling back to the stock "
+              f"Martini 3 weights. VERIFY THIS IS A STOCK-BEAD TOPOLOGY.", flush=True)
+        return FF_M3_PULL_WEIGHTS
+    if derived != FF_M3_PULL_WEIGHTS:
+        print(f"[pull-weights] {label}: this topology is NOT stock Martini 3 beads. "
+              f"Geometric-centre weights derived from its own masses: {derived} "
+              f"(the stock string would be {FF_M3_PULL_WEIGHTS}).", flush=True)
+    return derived
+
 # 2026-08-09 (plan_FF_PMF.md Phase 4b.1, report.pdf SS10.4): bare
 # "mpirun -n 1" pins every independent launch to the same core by default.
 # Measured: an identical eq.tpr took 277s wall inside the optimizer running
@@ -393,7 +591,7 @@ def expand_pull_weights(n_molecules, per_molecule_weights=FF_M3_PULL_WEIGHTS):
 # physics (8 concurrent windows: 15.5s/window with bare mpirun -n 1 vs
 # 0.3s/window calling gmx_mpi directly). Kept False (call gmx_mpi directly
 # with -pin off, no mpirun) to match the already-validated
-# equilibrium_measurements_2026_08/03_dimer_free_energy/run_dimer_pmf.py::mdrun_cmd. A
+# PMF_prework/03_dimer_free_energy/run_dimer_pmf.py::mdrun_cmd. A
 # module-level constant so this cannot silently regress back to mpirun.
 MDRUN_USE_MPIRUN_WRAPPER = False
 
@@ -1414,6 +1612,27 @@ def apply_group_scales_to_epsilons(base_epsilons, group_masks, group_scales):
 
 
 def choose_optimizer(optimizer_type, learning_rate):
+    # 'lm' never reaches here: run() builds no optax transformation for it and takes
+    # its own lm_step() branch instead (the Gauss-Newton step needs the residual
+    # JACOBIAN, which optax's (grads, state, params) interface cannot carry).
+    # Guarded explicitly so a future caller that forgets gets a clear error rather
+    # than a silent fallback to some other rule.
+    if optimizer_type == "lm":
+        raise ValueError(
+            "optimizer_type 'lm' is handled by run()'s own lm_step(), not by optax; "
+            "choose_optimizer must not be called for it."
+        )
+    if optimizer_type == "sgd":
+        # Plain gradient descent: the ONLY rule on this list under which the
+        # gradient's own magnitude sets the step size. Every other entry
+        # divides the gradient by an accumulated norm (adam/rmsprop/adagrad/
+        # yogi, per coordinate; lamb/lars/fromage, per layer), which is what
+        # makes every trained group move by nearly the same amount whatever
+        # the loss asked for -- measured across all sixteen finished runs,
+        # important.md Q88 and reports/parameter_weighting.pdf. Added
+        # 2026-08-22 so the comparison can be run inside the real loop; the
+        # default is unchanged, so no existing run is affected.
+        return optax.sgd(learning_rate=learning_rate)
     if optimizer_type == "adam":
         return optax.adam(learning_rate=learning_rate)
     if optimizer_type == "rmsprop":
@@ -1447,7 +1666,7 @@ def parse_include_filenames(topology_path):
 
 def format_window_name(centre):
     """0.30 -> "w0p30", 1.05 -> "w1p05" -- matches the frozen-bank naming in
-    phase0_preflight/pstar/*/windows/_frames/.
+    PMF_prework/pstar_beadswap_validation/preflight/*/windows/_frames/.
     """
     return "w" + f"{centre:.2f}".replace(".", "p")
 
@@ -1572,6 +1791,14 @@ def load_ff_targets(targets_dir, args):
                     "and the window/plateau bounds evenly."
                 )
 
+            # The geometric-centre pull weights come from THIS target's own
+            # topology, not from a constant (see geometric_centre_pull_weights).
+            # A per-target YAML override wins over both.
+            per_molecule_pull_weights = dimer_block.get("pull_group_weights") or \
+                resolve_pull_weights(peptide_itp_path,
+                                     template_dir / NONBONDED_FILE_NAME,
+                                     label=f"{system_name} {temp_key}")
+
             reference_path = resolve_path(template_dir, dimer_block["reference"])
             if not reference_path.exists():
                 raise ValueError(f"Missing Dimer reference curve: {reference_path}")
@@ -1599,7 +1826,7 @@ def load_ff_targets(targets_dir, args):
             # Phase 8's 11x-slower 80-mer forced the dimer down to its own
             # 2.5 ns / 126-frame length too (measured: dimer depth
             # resample-to-resample scatter 1.53 kJ/mol there vs 0.13 in
-            # phase6c-dimer-4p-200iter's own 20 ns / 1001-frame windows).
+            # dimer-4p-200iter-adagrad's (formerly phase6c-dimer-4p-200iter) own 20 ns / 1001-frame windows).
             system_n_eq_steps = int(dimer_block.get("n_eq_steps_per_sim", args.get("n_eq_steps_per_sim", 100000)))
             system_n_steps = int(dimer_block.get("n_steps_per_sim", args.get("n_steps_per_sim", 1000000)))
             system_sample_every = int(dimer_block.get("sample_every", args.get("sample_every", 1000)))
@@ -1626,7 +1853,7 @@ def load_ff_targets(targets_dir, args):
                     "plateau_lo": float(plateau_lo),
                     "plateau_hi": float(plateau_hi),
                     "huber_delta": float(dimer_block.get("huber_delta", 3.0)),
-                    "gamma": jnp.full((len(grid_fit),), 1.0 / len(grid_fit), dtype=jnp.float64),
+                    "gamma": resolve_pmf_gamma(grid_fit, dimer_block, args, system_name)[0],
                     "w_target": reference_data["w_target"],
                     "tolerance": reference_data["tolerance"],
                     "reference_label": dimer_block.get("reference_label", "martini21E"),
@@ -1641,12 +1868,14 @@ def load_ff_targets(targets_dir, args):
                     "pull_group1_name": dimer_block.get("pull_group1_name", "molA"),
                     "pull_group1_n_molecules": int(dimer_block.get("pull_group1_n_molecules", 1)),
                     "pull_group1_weights": expand_pull_weights(
-                        dimer_block.get("pull_group1_n_molecules", 1)
+                        dimer_block.get("pull_group1_n_molecules", 1),
+                        per_molecule_pull_weights,
                     ),
                     "pull_group2_name": dimer_block.get("pull_group2_name", "molB"),
                     "pull_group2_n_molecules": int(dimer_block.get("pull_group2_n_molecules", 1)),
                     "pull_group2_weights": expand_pull_weights(
-                        dimer_block.get("pull_group2_n_molecules", 1)
+                        dimer_block.get("pull_group2_n_molecules", 1),
+                        per_molecule_pull_weights,
                     ),
                     "pull_group1_pbcatom": dimer_block.get("pull_group1_pbcatom"),
                     "pull_group2_pbcatom": dimer_block.get("pull_group2_pbcatom"),
@@ -1678,6 +1907,18 @@ def load_ff_targets(targets_dir, args):
 
     for system_name in system_temps:
         system_temps[system_name] = sorted(system_temps[system_name])
+
+    # A --pmf-gamma-boost naming a system that does not exist would otherwise do nothing at
+    # all, silently: resolve_pmf_gamma leaves every system it does not name uniform, so a
+    # typo produces a run that looks fine and trains the weights it was meant to change.
+    # Fail here instead, where the real system names are known.
+    named = set(parse_pmf_gamma_boost((args or {}).get("pmf_gamma_boost", "")))
+    unknown = sorted(named - set(system_temps))
+    if unknown:
+        raise ValueError(
+            f"--pmf-gamma-boost names system(s) {unknown} that this target does not define. "
+            f"Known systems: {sorted(system_temps)}"
+        )
 
     return target_info, system_temps, sim_specs, n_dimer_targets
 
@@ -1762,6 +2003,10 @@ def run(args):
     output_dir = Path(args["output_dir"])
     run_dir = output_dir / run_name
     analysis_dir = run_dir / "analysis"
+    # Per-iteration Tier-C output (analysis/iterations/iterN/) sits alongside the
+    # cross-iteration analysis/overview/ (2026-08-24 reorg -- analysis/ used to hold
+    # iterN folders flat, sibling to overview/; see update.md 2026-08-24 cont. 8).
+    iterations_dir = analysis_dir / "iterations"
     ref_traj_dir = run_dir / "ref_traj"
     log_dir = run_dir / "log"
     obj_dir = run_dir / "obj"
@@ -1796,11 +2041,17 @@ def run(args):
     pmf_residual_rms_path = log_dir / "pmf_residual_rms.txt"
     drift_loss_path = log_dir / "drift_loss.txt"
     bounds_hit_path = log_dir / "bounds_hit.txt"
+    # Written only by --optimizer-type lm; every other rule leaves this file absent.
+    lm_log_path = log_dir / "lm_steps.txt"
     contact_share_path = log_dir / "contact_share.txt"
     # 2026-08-20 extension: the six-pair diagnostic breakdown, same shape as
     # contact_share_path, value {window: {pair: share}} instead of
     # {window: share}. contact_share_path itself is left untouched.
     contact_share_by_pair_path = log_dir / "contact_share_by_pair.txt"
+    # Raw six-pair COUNTS (2026-08-23). Same format as contact_share_by_pair.txt,
+    # same weight-zero status; the two are read side by side by
+    # analyses/plot_pmf_iteration.py to draw the share and the count figures.
+    contact_count_by_pair_path = log_dir / "contact_count_by_pair.txt"
     optimizer_iteration_timing_path = log_dir / "optimizer_iteration_timing.csv"
     total_timing_summary_path = log_dir / "total_timing_summary.txt"
 
@@ -1955,7 +2206,7 @@ def run(args):
         if not analysis_dir.exists():
             return analyzed_iters
 
-        for iter_dir in analysis_dir.glob("iter*"):
+        for iter_dir in iterations_dir.glob("iter*"):
             if not iter_dir.is_dir():
                 continue
             iter_suffix = iter_dir.name.replace("iter", "", 1)
@@ -1969,7 +2220,7 @@ def run(args):
 
     def run_incremental_iteration_analysis(reference_iter_idx):
         iter_label = f"iter{reference_iter_idx}"
-        summary_dir = analysis_dir / iter_label / "summary"
+        summary_dir = iterations_dir / iter_label / "summary"
         summary_dir.mkdir(parents=True, exist_ok=True)
         runner_log_path = summary_dir / "analysis_runner.log"
 
@@ -2032,7 +2283,7 @@ def run(args):
 
     def run_iteration_plotting(reference_iter_idx):
         iter_label = f"iter{reference_iter_idx}"
-        summary_dir = analysis_dir / iter_label / "summary"
+        summary_dir = iterations_dir / iter_label / "summary"
         summary_dir.mkdir(parents=True, exist_ok=True)
         runner_log_path = summary_dir / "plot_runner.log"
 
@@ -2161,7 +2412,7 @@ def run(args):
         max_approx_triggers,
         analysis_result,
     ):
-        summary_dir = analysis_dir / f"iter{iter_idx}" / "summary"
+        summary_dir = iterations_dir / f"iter{iter_idx}" / "summary"
         summary_dir.mkdir(parents=True, exist_ok=True)
         summary_path = summary_dir / "workflow_summary.txt"
 
@@ -2618,6 +2869,16 @@ def run(args):
                 token: jnp.asarray(series, dtype=jnp.float64)
                 for token, series in contact_share_series["six_pair_share"].items()
             },
+            # Raw per-frame COUNTS for the same six pairs (2026-08-23). Same
+            # weight-zero status as the shares above; compute_contact_share_series
+            # already returned these, they were simply never carried out of it.
+            # A share cannot be turned back into a count -- the six shares sum to
+            # 1 by construction, so the denominator is lost -- which is why the
+            # count has to be logged in its own right.
+            "six_pair_counts": {
+                token: jnp.asarray(series, dtype=jnp.float64)
+                for token, series in contact_share_series["six_pair_counts"].items()
+            },
         }
 
     target_info_ref = ray.put(target_info) if use_ray else None
@@ -2879,6 +3140,7 @@ def run(args):
                 window_n_eff = {}
                 window_contact_share = {}
                 window_six_pair_share = {}
+                window_six_pair_count = {}
                 for window in windows:
                     window_name = window["name"]
                     msim_info = all_msim_info[system_name][system_temp][window_name]
@@ -2908,6 +3170,15 @@ def run(args):
                     window_six_pair_share[window_name] = {
                         token: jnp.dot(weights, series)
                         for token, series in msim_info["six_pair_share"].items()
+                    }
+                    # The same reweighting on the raw counts (2026-08-23), so the
+                    # count log and the share log describe the same ensemble. At a
+                    # resample iteration the weights are uniform, so the logged
+                    # count is a plain frame mean and count/total reproduces the
+                    # logged share exactly -- that identity is the check.
+                    window_six_pair_count[window_name] = {
+                        token: jnp.dot(weights, series)
+                        for token, series in msim_info["six_pair_counts"].items()
                     }
 
                 n_effs[system_name][system_temp] = window_n_eff
@@ -2949,6 +3220,7 @@ def run(args):
                     "residual_rms": residual_rms,
                     "contact_share": window_contact_share,
                     "six_pair_share": window_six_pair_share,
+                    "six_pair_count": window_six_pair_count,
                 }
                 curr_losses[system_name][system_temp] = {
                     "pmf_loss": resid_loss,
@@ -2967,6 +3239,216 @@ def run(args):
 
     grad_fn = value_and_grad(loss_fn, has_aux=True)
 
+    # ------------------------------------------------------------------ Levenberg-Marquardt
+    # Added 2026-08-27 (important.md Q105, reports/architecture_review/ T1). ONLY reached
+    # when --optimizer-type lm; every other rule takes the untouched optax path below and
+    # is byte-for-byte unaffected. loss_fn itself is NOT modified.
+    #
+    # The loss is a nonlinear least-squares problem:
+    #     F(theta) = sum_m c_m * huber_delta(r_m(theta))  +  sum_g lambda_g * theta_g^2
+    #     r_m      = (w_theta(r_m) - w_target(r_m)) / s_m        (the 21-point residual)
+    #     c_m      = system weight * gamma_m
+    #     L        = sqrt(F)          -- monotone in F, so minimising either is the same
+    # Gauss-Newton uses the residual JACOBIAN J = d r / d theta, which the optax
+    # (grads, state, params) interface cannot carry. Hence a separate branch.
+    #
+    # Robust weighting: beyond the Huber knee the second derivative is 0, which would make
+    # the curvature matrix singular early (11 of 21 points start beyond 3 tolerance units at
+    # stock Martini 3). The iteratively-reweighted-least-squares weight h'(r)/r =
+    # min(1, delta/|r|) is used instead: 1 inside the knee, decaying outside, never zero.
+    def lm_residual_parts(params_subset, all_msim_info_local):
+        """The residual vector and its per-element coefficient, stacked over systems.
+
+        Mirrors loss_fn's own arithmetic exactly. lm_check_consistency() below proves
+        the two agree at runtime rather than trusting that they do.
+        """
+        params_full = get_full_params(params_subset)
+        group_scale_vector = jnp.asarray(
+            [params_full["group_scales"][group_name] for group_name in GROUP_ORDER],
+            dtype=jnp.float64,
+        )
+        residual_chunks, coeff_chunks = [], []
+        for system_name in systems:
+            for system_temp in system_temps[system_name]:
+                dimer_target = target_info[system_name][system_temp]["Dimer"]
+                kT = get_kt(system_temp)
+                beta = 1.0 / kT
+                mu_list, var_list, nk_list, centres_list = [], [], [], []
+                for window in dimer_target["windows"]:
+                    msim_info = all_msim_info_local[system_name][system_temp][window["name"]]
+                    calc_selected = jnp.dot(msim_info["base_group_energies"], group_scale_vector)
+                    calc_energies = calc_selected + msim_info["ref_energy_corrections"]
+                    diffs = calc_energies - msim_info["ref_energies"]
+                    boltzmann = jnp.exp(-beta * (diffs - jnp.min(diffs)))
+                    weights = pmf_obs.normalize_weights(boltzmann)
+                    mu_k, var_k = pmf_obs.reweighted_moments(msim_info["r_values"], weights)
+                    mu_list.append(mu_k)
+                    var_list.append(var_k)
+                    nk_list.append(float(msim_info["n_frames"]))
+                    centres_list.append(msim_info["r0"])
+                w_theta_wide = pmf_obs.umbrella_integration_pmf(
+                    jnp.stack(mu_list), jnp.stack(var_list),
+                    jnp.asarray(nk_list, dtype=jnp.float64),
+                    jnp.asarray(centres_list, dtype=jnp.float64),
+                    dimer_target["grid_wide"], dimer_target["umbrella_k"], kT,
+                    dimer_target["plateau_lo"], dimer_target["plateau_hi"],
+                    jacobian=dimer_target.get("jacobian", "radial"),
+                )
+                w_theta = w_theta_wide[dimer_target["fit_grid_mask"]]
+                residual_chunks.append((w_theta - dimer_target["w_target"]) / dimer_target["tolerance"])
+                coeff_chunks.append(dimer_target["weight"] * dimer_target["gamma"])
+        return jnp.concatenate(residual_chunks), jnp.concatenate(coeff_chunks)
+
+    # The residual vector's length is fixed by the targets, not by the parameters, so it
+    # can be computed from the target metadata alone. A shape check is not redundant with
+    # the value check below: a wrong-but-lucky value can agree to 1e-8, a wrong length
+    # cannot. Computed once, here, so lm_step() does not re-derive it every iteration.
+    lm_expected_n_residuals = sum(
+        int(target_info[system_name][system_temp]["Dimer"]["fit_grid_mask"].sum())
+        for system_name in systems
+        for system_temp in system_temps[system_name]
+    )
+
+    lm_drift_lambda_vec = jnp.asarray(
+        [target_info[systems[0]][system_temps[systems[0]][0]]["Drift"][g] for g in GROUP_ORDER],
+        dtype=jnp.float64,
+    )
+    lm_huber_delta = float(
+        target_info[systems[0]][system_temps[systems[0]][0]]["Dimer"]["huber_delta"]
+    )
+    # NOT jitted over the reference data. loss_fn is wrapped in value_and_grad, which
+    # traces only its FIRST argument, so all_msim_info stays concrete Python there and
+    # `float(msim_info["n_frames"])` works. Tracing that argument raises
+    # ConcretizationTypeError -- caught by the 2026-08-27 smoke test. Closing over msim
+    # per call reproduces loss_fn's own tracing behaviour exactly.
+    def lm_residual_only(th, msim):
+        return lm_residual_parts(th, msim)
+
+    def lm_residual_jac(th, msim):
+        # jax.jacrev over a dict-shaped argument returns a dict-shaped pytree. Differentiate
+        # with respect to the bare log-scale VECTOR so the result is a plain (n_residuals,
+        # n_groups) matrix, which is what the normal equations below expect.
+        def residual_of_vector(vector):
+            return lm_residual_parts({"lj_groups": {"log_scales": vector}}, msim)[0]
+        return jax.jacrev(residual_of_vector)(th["lj_groups"]["log_scales"])
+
+    def lm_objective_from_residual(residual, coeff, log_scales):
+        """F = sum c*huber(r) + sum lambda*theta^2, i.e. loss_fn's own total_loss squared."""
+        return (float(jnp.sum(coeff * pmf_obs.huber(residual, lm_huber_delta)))
+                + float(jnp.sum(lm_drift_lambda_vec * log_scales ** 2)))
+
+    def lm_check_consistency(params_subset, all_msim_info_local, reference_total_loss):
+        """Gate: the duplicated residual arithmetic must reproduce loss_fn's own value.
+
+        Runs once, on the first Levenberg-Marquardt iteration. If the two ever drift
+        apart the run stops here instead of optimising a subtly different objective.
+        """
+        residual, coeff = lm_residual_only(params_subset, all_msim_info_local)
+        rebuilt = onp.sqrt(lm_objective_from_residual(
+            residual, coeff, params_subset["lj_groups"]["log_scales"]))
+        gap = abs(rebuilt - float(reference_total_loss))
+        if gap > 1e-8:
+            raise RuntimeError(
+                "Levenberg-Marquardt consistency gate FAILED: the residual vector rebuilds "
+                f"the loss as {rebuilt:.12f} but loss_fn reports {float(reference_total_loss):.12f} "
+                f"(difference {gap:.3e}). lm_residual_parts() has drifted from loss_fn; fix it "
+                "before trusting any lm run."
+            )
+        return rebuilt, gap
+
+    def lm_step(params_subset, lm_state, all_msim_info_local, current_total_loss):
+        """One damped Gauss-Newton step. Returns (new_params, new_state, record)."""
+        log_scales = params_subset["lj_groups"]["log_scales"]
+        residual, coeff = lm_residual_only(params_subset, all_msim_info_local)
+        jacobian = onp.asarray(lm_residual_jac(params_subset, all_msim_info_local))
+        residual_np = onp.asarray(residual)
+        coeff_np = onp.asarray(coeff)
+        theta_np = onp.asarray(log_scales)
+        lam_np = onp.asarray(lm_drift_lambda_vec)
+        mask_np = onp.asarray(trainable_mask)
+
+        # Huber first derivative and the IRLS curvature weight
+        abs_r = onp.abs(residual_np)
+        huber_grad = onp.where(abs_r <= lm_huber_delta, residual_np,
+                               lm_huber_delta * onp.sign(residual_np))
+        irls_w = onp.where(abs_r <= lm_huber_delta, 1.0, lm_huber_delta / onp.maximum(abs_r, 1e-30))
+
+        gradient = jacobian.T @ (coeff_np * huber_grad) + 2.0 * lam_np * theta_np
+        hessian = (jacobian.T * (coeff_np * irls_w)) @ jacobian + 2.0 * onp.diag(lam_np)
+        # frozen groups: no step, and no influence on the others' curvature
+        gradient = gradient * mask_np
+        hessian = hessian * onp.outer(mask_np, mask_np)
+        # Frozen groups: unit diagonal so the linear solve stays non-singular. Their
+        # gradient and off-diagonal couplings are already zeroed by the mask above, so the
+        # solved step for them is exactly 0.
+        frozen_idx = onp.where(mask_np == 0.0)[0]
+        hessian[frozen_idx, frozen_idx] = 1.0
+
+        base_objective = lm_objective_from_residual(residual, coeff, log_scales)
+
+        # Consistency gate, EVERY iteration, at zero extra cost (2026-08-27).
+        # lm_check_consistency() runs once at iteration 0 and proves the duplicated
+        # residual arithmetic reproduces loss_fn AT THE STARTING POINT ONLY. Two
+        # implementations can agree at theta_0 and diverge later -- the bounds-clipping
+        # branch, for one, is never exercised at iteration 0. Everything needed to
+        # check it at every visited point is already in hand here: `residual` was just
+        # computed for the Gauss-Newton step, and `current_total_loss` is loss_fn's own
+        # value at these same parameters (passed in, previously unused). So this costs
+        # one square root and one subtraction, and turns a one-off check into an
+        # invariant. Shape first: a wrong length cannot pass by luck, a wrong value can.
+        if residual_np.shape != (lm_expected_n_residuals,) or coeff_np.shape != residual_np.shape:
+            raise RuntimeError(
+                "Levenberg-Marquardt consistency gate FAILED (shape): lm_residual_parts() "
+                f"returned residual {residual_np.shape} / coefficient {coeff_np.shape}, but the "
+                f"targets declare {lm_expected_n_residuals} fit points. lm_residual_parts() has "
+                "drifted from loss_fn; fix it before trusting any lm run."
+            )
+        gate_rebuilt = float(onp.sqrt(base_objective))
+        gate_gap = abs(gate_rebuilt - float(current_total_loss))
+        if gate_gap > 1e-8:
+            raise RuntimeError(
+                "Levenberg-Marquardt consistency gate FAILED (value): the residual vector "
+                f"rebuilds the loss as {gate_rebuilt:.12f} but loss_fn reports "
+                f"{float(current_total_loss):.12f} (difference {gate_gap:.3e}). The two agreed at "
+                "iteration 0 and have since diverged, so this is a path-dependent disagreement -- "
+                "lm_residual_parts() must be fixed before any lm result is trusted."
+            )
+
+        diagonal = onp.maximum(onp.diag(hessian).copy(), 1e-12)
+        mu = float(lm_state["mu"])
+        record = {"accepted": False, "attempts": 0, "mu_before": mu,
+                  "objective_before": base_objective, "objective_after": base_objective,
+                  "step_norm": 0.0, "rescaled": False, "gate_gap": gate_gap}
+
+        for attempt in range(1, int(args["lm_max_attempts"]) + 1):
+            record["attempts"] = attempt
+            try:
+                step = -onp.linalg.solve(hessian + mu * onp.diag(diagonal), gradient)
+            except onp.linalg.LinAlgError:
+                mu *= float(args["lm_damping_up"])
+                continue
+            step = step * mask_np
+            step_norm = float(onp.linalg.norm(step))
+            if step_norm > float(args["lm_max_step"]) and step_norm > 0.0:
+                step = step * (float(args["lm_max_step"]) / step_norm)
+                record["rescaled"] = True
+                step_norm = float(onp.linalg.norm(step))
+            candidate_log = onp.clip(theta_np + step, log_scale_lo, log_scale_hi)
+            candidate = {"lj_groups": {"log_scales": jnp.asarray(candidate_log, dtype=jnp.float64)}}
+            cand_residual, cand_coeff = lm_residual_only(candidate, all_msim_info_local)
+            cand_objective = lm_objective_from_residual(
+                cand_residual, cand_coeff, candidate["lj_groups"]["log_scales"])
+            if cand_objective < base_objective:
+                record.update(accepted=True, objective_after=cand_objective,
+                              step_norm=step_norm, mu_after=max(mu * float(args["lm_damping_down"]), 1e-9))
+                return candidate, {"mu": record["mu_after"]}, record
+            mu *= float(args["lm_damping_up"])
+
+        # every trial made the loss worse: keep the parameters, raise the damping
+        record["mu_after"] = mu
+        return params_subset, {"mu": mu}, record
+
+
     if continue_opt:
         with open(loss_path, "r") as handle:
             last_iter_completed = len(handle.readlines()) - 1
@@ -2977,7 +3459,7 @@ def run(args):
             rt_iter = int(rt_dir.stem.split("iter")[1])
             if rt_iter > last_iter_completed:
                 shutil.rmtree(rt_dir)
-        for analysis_iter_dir in analysis_dir.glob("iter*"):
+        for analysis_iter_dir in iterations_dir.glob("iter*"):
             if not analysis_iter_dir.is_dir():
                 continue
             iter_suffix = analysis_iter_dir.stem.replace("iter", "", 1)
@@ -2992,10 +3474,22 @@ def run(args):
         first_iter_i = 0
 
     params = deepcopy(init_params)
-    optimizer = choose_optimizer(optimizer_type, learning_rate)
+    # 'lm' builds no optax transformation: its state is a single damping scalar and its
+    # step is taken by lm_step() above. Every other rule is constructed exactly as before.
+    use_lm = optimizer_type == "lm"
+    optimizer = None if use_lm else choose_optimizer(optimizer_type, learning_rate)
+    lm_consistency_checked = False
     if continue_opt:
         with open(last_dir / "opt_state.pkl", "rb") as handle:
             opt_state = pickle.load(handle)
+        if use_lm and not (isinstance(opt_state, dict) and "mu" in opt_state):
+            raise ValueError(
+                "--continue-opt with --optimizer-type lm, but obj/last/opt_state.pkl does not "
+                "hold a Levenberg-Marquardt state ({'mu': float}). That checkpoint belongs to a "
+                "different optimizer; resuming across rules is not supported."
+            )
+    elif use_lm:
+        opt_state = {"mu": float(args["lm_damping_init"])}
     else:
         opt_state = optimizer.init(params)
 
@@ -3220,14 +3714,43 @@ def run(args):
                         f"- {system_name}, {system_temp}K: "
                         f"{pprint.pformat({w: {p: float(s) for p, s in pair_shares.items()} for w, pair_shares in pmf_values['six_pair_share'].items()})}\n"
                     )
+        with open(contact_count_by_pair_path, "a") as handle:
+            # Six-pair raw counts (2026-08-23), identical structure to
+            # contact_share_by_pair_path above. Weight zero, never in the loss.
+            handle.write(f"\nIteration {iter_idx}:\n")
+            for system_name, system_pmf_values in curr_pmf_values.items():
+                for system_temp, pmf_values in system_pmf_values.items():
+                    handle.write(
+                        f"- {system_name}, {system_temp}K: "
+                        f"{pprint.pformat({w: {p: float(c) for p, c in pair_counts.items()} for w, pair_counts in pmf_values['six_pair_count'].items()})}\n"
+                    )
 
         # --freeze-groups (plan SS5.1b): zero the gradient for frozen groups
         # so Adagrad's accumulator stays at 0 and the scale never moves.
         grads = {"lj_groups": {"log_scales": grads["lj_groups"]["log_scales"] * trainable_mask}}
 
         update_start = time.time()
-        updates, opt_state = optimizer.update(grads, opt_state, params)
-        params = optax.apply_updates(params, updates)
+        if use_lm:
+            # Gate the duplicated residual arithmetic against loss_fn itself, once.
+            if not lm_consistency_checked:
+                rebuilt, gap = lm_check_consistency(params, all_msim_info, curr_total_loss)
+                print(f"[lm] consistency gate passed: residual vector rebuilds the loss as "
+                      f"{rebuilt:.10f} against loss_fn's {float(curr_total_loss):.10f} "
+                      f"(difference {gap:.2e})", flush=True)
+                lm_consistency_checked = True
+            params, opt_state, lm_record = lm_step(params, opt_state, all_msim_info, curr_total_loss)
+            with open(lm_log_path, "a") as handle:
+                handle.write(
+                    f"Iteration {iter_idx}: accepted={lm_record['accepted']} "
+                    f"attempts={lm_record['attempts']} mu {lm_record['mu_before']:.4g} -> "
+                    f"{lm_record.get('mu_after', lm_record['mu_before']):.4g} "
+                    f"F {lm_record['objective_before']:.6f} -> {lm_record['objective_after']:.6f} "
+                    f"step_norm={lm_record['step_norm']:.6f} rescaled={lm_record['rescaled']} "
+                    f"gate_gap={lm_record['gate_gap']:.3e}\n"
+                )
+        else:
+            updates, opt_state = optimizer.update(grads, opt_state, params)
+            params = optax.apply_updates(params, updates)
 
         # Hard bounds s_g in [scale_lo, scale_hi] (plan SS5.2/SS8.2): project
         # after the step and log every group that hit a bound.
@@ -3358,8 +3881,34 @@ def get_parser():
         "--optimizer-type",
         type=str,
         default="adagrad",
-        choices=["adam", "rmsprop", "lamb", "adagrad", "lbfgs", "lars", "fromage", "yogi"],
-        help="Type of optimizer",
+        choices=["adam", "rmsprop", "lamb", "adagrad", "lbfgs", "lars", "fromage", "yogi", "sgd", "lm"],
+        help="Type of optimizer. 'lm' is Levenberg-Marquardt (added 2026-08-27, "
+             "important.md Q104/Q105): a damped Gauss-Newton step on the 21-point "
+             "residual vector, with its own trust region. It does NOT go through "
+             "optax -- see the lm_step() closure in run().",
+    )
+    parser.add_argument(
+        "--lm-damping-init", type=float, default=1e-2,
+        help="Levenberg-Marquardt initial damping mu (ignored by every other rule). "
+             "Large mu = short gradient-like step, small mu = full Newton step.",
+    )
+    parser.add_argument(
+        "--lm-damping-up", type=float, default=3.0,
+        help="Factor mu is multiplied by when a trial step does NOT reduce the loss.",
+    )
+    parser.add_argument(
+        "--lm-damping-down", type=float, default=0.5,
+        help="Factor mu is multiplied by when a trial step IS accepted.",
+    )
+    parser.add_argument(
+        "--lm-max-attempts", type=int, default=6,
+        help="Trial steps per iteration before Levenberg-Marquardt gives up and only raises mu.",
+    )
+    parser.add_argument(
+        "--lm-max-step", type=float, default=0.05,
+        help="Hard cap on the Euclidean norm of one Levenberg-Marquardt step in log space. "
+             "A step larger than this is rescaled. Protects the reweighting: the effective "
+             "sample size collapses on a too-large step and the DiffTRe identity fails with it.",
     )
     parser.add_argument(
         "--min-neff-factor",
@@ -3417,6 +3966,19 @@ def get_parser():
         default=0,
         help="Optional number of GPUs per ray worker -- a ~1000-bead window is CPU-bound (plan SS8.3)",
     )
+    parser.add_argument(
+        "--pmf-gamma-boost", type=str, default="",
+        help="Reweight part of one system's PMF residual: SYSTEM:LO:HI:FACTOR, with LO "
+             "and HI in NM, comma-separated for several systems. Multiplies the per-point "
+             "weight of every fit point in [LO, HI] by FACTOR, then renormalises so the "
+             "weights still sum to 1. Systems not named are left uniform. Empty (the "
+             "default) is uniform everywhere, byte-identical to every run before "
+             "2026-08-28. The SYSTEM name is required because a joint run fits a dimer "
+             "curve over 0.45-1.45 nm and an 80-mer curve over 2.80-4.90 nm through the "
+             "same code. Example: --pmf-gamma-boost FFdimer:0.75:1.05:3 weights the "
+             "7.5-10.5 A dimer shoulder three times as heavily as the rest, which "
+             "otherwise contributes 5-15 %% of the residual against a 33 %% share of "
+             "the points.")
     parser.add_argument("--output-dir", type=str, default="output/", help="Directory for output")
 
     parser.add_argument(

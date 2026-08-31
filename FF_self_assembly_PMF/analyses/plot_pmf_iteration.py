@@ -20,6 +20,12 @@ Tier A (the story): pmf_evolution, pmf_depth_band, parameter_plane,
 residual_profile.
 Tier B (diagnostics): loss_components, neff_per_window, mean_force,
 window_quality, gradients, b22, contact_share, wall_time.
+Plus (2026-08-22, important.md Q88): update_rule_weighting.png and its
+update_rule_weighting.csv -- four panels answering, for THIS run, whether the
+loss or the update rule decided how far each group moved. Reads only
+log/grads.txt, log/group_scales.txt and log/params.txt. Skips itself, with a
+printed reason, on a run too short to have a step distribution or whose logged
+group set cannot be lined up with the active GROUP_ORDER.
 Plus (2026-08-20 extension, request 1/3/4/8): per-system
 contact_share_sidechain_backbone_<System>.png (the legacy pooled figure,
 renamed; still reads log/contact_share.txt only),
@@ -124,6 +130,7 @@ GROUP_LABELS_SPLIT = {
     "T_ring_water": "T_ring<->water",
     "backbone_backbone": "backbone<->backbone",
     "backbone_water": "backbone<->water",
+    "water_water": "water<->water",
 }
 GROUP_COLORS_SPLIT = {
     "S_ring_S_ring": "#fdba74",     # ring<->ring family (orange)
@@ -135,12 +142,14 @@ GROUP_COLORS_SPLIT = {
     "T_ring_water": "#1d4ed8",
     "backbone_backbone": "tab:purple",
     "backbone_water": "tab:green",
+    "water_water": "#ec4899",       # 10th group, opt-in via --include-water-water (2026-08-21) -- pink, user request
 }
 GROUP_LINESTYLES_SPLIT = {
     "S_ring_S_ring": "-", "S_ring_T_ring": "-", "T_ring_T_ring": "--",
     "S_ring_backbone": "-", "T_ring_backbone": "--",
     "S_ring_water": "-", "T_ring_water": "--",
     "backbone_backbone": "-", "backbone_water": "-",
+    "water_water": "-",
 }
 
 # Module-level "active scheme" globals, rebound once by configure_group_display()
@@ -149,10 +158,18 @@ GROUP_LINESTYLES_SPLIT = {
 # below already reads these three names from module scope, so this is the
 # only call site that needs to know which scheme is active. Default to
 # lumped so this file still works if ever imported without main() running.
+# ACTIVE_SCHEME is the string form ("lumped"/"split"), tracked separately from
+# GROUP_ORDER itself: once --include-water-water appends a 10th entry (below),
+# GROUP_ORDER is a freshly-built list and `GROUP_ORDER is GROUP_ORDER_SPLIT`
+# would silently go False even though the split scheme is still active, which
+# would corrupt every split-vs-lumped display decision in this file (titles,
+# figsize, which reference line to draw). Every such check reads ACTIVE_SCHEME
+# instead, never object identity against GROUP_ORDER_SPLIT/GROUP_ORDER_LUMPED.
 GROUP_ORDER = GROUP_ORDER_LUMPED
 GROUP_LABELS = GROUP_LABELS_LUMPED
 GROUP_COLORS = GROUP_COLORS_LUMPED
 GROUP_LINESTYLES = GROUP_LINESTYLES_LUMPED
+ACTIVE_SCHEME = "lumped"
 
 
 def detect_group_scheme(params):
@@ -162,16 +179,34 @@ def detect_group_scheme(params):
     return params.get("group_scheme", "lumped")
 
 
-def configure_group_display(scheme):
-    global GROUP_ORDER, GROUP_LABELS, GROUP_COLORS, GROUP_LINESTYLES
-    _m.configure_group_scheme(scheme)  # keeps _m.GROUP_ORDER/_m.GROUP_PARENT in sync too
+def detect_include_water_water(params):
+    """include_water_water is only logged in params.txt from 2026-08-21
+    onward (the --include-water-water flag's own addition date); absence
+    means False, not an error -- same "absence means the pre-existing
+    default" convention as detect_group_scheme above. Mirrors
+    rebuild_optimized_itp.py's read_include_water_water() (important.md
+    Q85), which fixed the identical gap in the held-out-test rebuild path;
+    this is the same gap in the per-iteration plotting path, found
+    2026-08-22 when water_water was missing from nb_params.png/gradients.png
+    on a live --include-water-water run (phase21)."""
+    return params.get("include_water_water", "False").strip() == "True"
+
+
+def configure_group_display(scheme, include_water_water=False):
+    global GROUP_ORDER, GROUP_LABELS, GROUP_COLORS, GROUP_LINESTYLES, ACTIVE_SCHEME
+    _m.configure_group_scheme(scheme, include_water_water)  # keeps _m.GROUP_ORDER/_m.GROUP_PARENT in sync too
+    ACTIVE_SCHEME = scheme
     if scheme == "lumped":
         GROUP_ORDER = GROUP_ORDER_LUMPED
         GROUP_LABELS = GROUP_LABELS_LUMPED
         GROUP_COLORS = GROUP_COLORS_LUMPED
         GROUP_LINESTYLES = GROUP_LINESTYLES_LUMPED
     elif scheme == "split":
-        GROUP_ORDER = GROUP_ORDER_SPLIT
+        # Additive, same convention as opt_wet_m3.configure_group_scheme's own
+        # GROUP_ORDER_SPLIT + ["water_water"]: never mutates GROUP_ORDER_SPLIT
+        # itself, so a non-water-water split run's GROUP_ORDER stays the same
+        # 9-element list object it always was.
+        GROUP_ORDER = GROUP_ORDER_SPLIT + ["water_water"] if include_water_water else GROUP_ORDER_SPLIT
         GROUP_LABELS = GROUP_LABELS_SPLIT
         GROUP_COLORS = GROUP_COLORS_SPLIT
         GROUP_LINESTYLES = GROUP_LINESTYLES_SPLIT
@@ -189,7 +224,6 @@ def configure_group_display(scheme):
 # generation.  This is a REPORTING criterion only: it has never entered the
 # loss, which fits the full 21-point Martini 2.1-E curve.
 SUCCESS_BAND_LO, SUCCESS_BAND_HI = 5.50, 7.24  # kJ/mol
-REACHABILITY_POINT = (1.000, 1.393)  # (aromatic_aromatic, aromatic_backbone), plan SS5.1b/SS9 Phase 1
 DIMER_SYSTEM_NAME = "FFdimer"  # B22/success-band are physically meaningful for this system only
 
 
@@ -429,12 +463,22 @@ def window_name_to_r0(name):
 
 
 def fork_root_of(run_dir):
-    """run_dir sits at <fork_root>/output/<run_name>. Resolve to an absolute
-    path first -- a relative run_dir's ".parent" chain gets stuck at "."
-    instead of climbing further (Path(".").parent == Path(".")), so any
-    caller needing to go one directory beyond fork_root must start here
-    rather than chaining more ".parent" onto a possibly-relative run_dir."""
-    return run_dir.resolve().parent.parent
+    """The fork a run's targets/ live under is the fork whose optimizer
+    produced the run -- this script's own location (_FORK_DIR), not
+    anything derived from run_dir. Used to assume run_dir sits at
+    "<fork_root>/output/<run_name>" and climb ".parent.parent" from there,
+    which broke silently (2026-08-24) the moment a run's own output
+    directory was relocated outside output/ entirely: the 9 pstar-* runs
+    moved to PMF_prework/pstar_beadswap_validation/optimizer_runs/<name>
+    during that day's reorg, a sibling tree with no path back up to
+    FF_self_assembly_PMF at all, so ".parent.parent" (and even an
+    upward directory search from run_dir) silently landed on the wrong
+    directory -- no error, just an empty system config, a "target
+    reference found for 0/N" print, and a downstream KeyError in
+    generate_tier_c. run_dir is accepted for signature compatibility with
+    every existing call site but is intentionally unused now."""
+    del run_dir
+    return _FORK_DIR
 
 
 def load_system_configs(run_dir, params, no_target):
@@ -533,20 +577,6 @@ def load_system_configs(run_dir, params, no_target):
                 "external_context": dimer_block.get("external_context", {}) or {},
             }
     return configs
-
-
-def load_loss_landscape(run_dir):
-    """phase0_preflight/preflight_loss_landscape.json -- a pre-existing,
-    already-computed 25x25 re-weighting scan (plan SS8.6), not a new
-    computation. Returns None if the file is not found (repo layout differs
-    or the file has not been generated). This scan was computed for the
-    DIMER alone -- plot_parameter_plane only overlays it when the run has
-    exactly one system, and always says so in the title."""
-    repo_root = fork_root_of(run_dir).parent
-    path = repo_root / "phase0_preflight" / "preflight_loss_landscape.json"
-    if not path.exists():
-        return None
-    return json.loads(path.read_text())
 
 
 def trainable_mask_from_params(params):
@@ -845,10 +875,7 @@ def plot_nb_params(overview_dir, log):
     --group-scheme split (2026-08-16, plan SS15.6): draws whichever
     GROUP_ORDER is active (5 lumped or 9 split lines) -- module-level
     GROUP_ORDER/GROUP_LABELS/GROUP_COLORS/GROUP_LINESTYLES are already set
-    by configure_group_display() before this runs. Under split, the
-    REACHABILITY_POINT line (an aromatic_aromatic/aromatic_backbone-specific
-    number) is skipped -- see plot_parameter_plane for its split-scheme
-    equivalent, plotted per-pair there instead of as one global line here.
+    by configure_group_display() before this runs.
     """
     scales = log["group_scales"]
     if not scales:
@@ -864,16 +891,13 @@ def plot_nb_params(overview_dir, log):
             label=GROUP_LABELS[group_name], marker="o", markersize=2.5,
         )
     ax.axhline(1.0, color="#94a3b8", linestyle=":", linewidth=1.1, label="scale = 1.0 (Martini 3 base)")
-    if GROUP_ORDER is GROUP_ORDER_LUMPED:
-        ax.axhline(REACHABILITY_POINT[1], color="#dc2626", linestyle="--", linewidth=1.1,
-                   label=f"ring-backbone reachability = {REACHABILITY_POINT[1]}")
     ax.set_xlabel("Iteration")
     ax.set_ylabel("LJ ε scale factor  (relative to Martini 3 base)")
     title = "Non-bonded LJ ε group scales over iterations\n(>1 = stronger interaction, <1 = weaker)"
-    if GROUP_ORDER is GROUP_ORDER_SPLIT:
+    if ACTIVE_SCHEME == "split":
         title += "\nS_ring = Small ring bead (SC4, attached to backbone); T_ring = Tiny ring beads (TC5, outer); dashed = T_ half"
     ax.set_title(title)
-    ax.legend(frameon=False, fontsize=8 if GROUP_ORDER is GROUP_ORDER_SPLIT else 10)
+    ax.legend(frameon=False, fontsize=8 if ACTIVE_SCHEME == "split" else 10)
     fig.tight_layout()
     fig.savefig(overview_dir / "nb_params.png", dpi=220)
     plt.close(fig)
@@ -907,87 +931,6 @@ def plot_nb_params_table(overview_dir, log, params, run_dir):
         nbt.generate_run_outputs(run_dir, overview_dir=overview_dir, force=True)
     except Exception as exc:
         print(f"WARNING: nb_params_table.py failed for {run_dir} ({exc}) -- skipping its table")
-
-
-# Split-scheme parameter_plane axes and reference points (plan SS15.6.3,
-# SS15.8 table): the two channels every published tube-forming route moves
-# the most. Values are the exact per-pair multipliers report Part XIII
-# SS13.3 tabulated for each published bead swap -- reachability_split's own
-# markers, not the lumped scheme's single REACHABILITY_POINT.
-SPLIT_PLANE_X_GROUP, SPLIT_PLANE_Y_GROUP = "T_ring_T_ring", "T_ring_backbone"
-SPLIT_PLANE_REFERENCE_POINTS = {
-    "SC4/SC4-Q4 (best, 0.58)": (1.556, 1.826),
-    "SC3/TC3-Q3 (eps-reachable)": (1.000, 1.387),
-}
-
-
-def plot_parameter_plane(overview_dir, log, params, landscape, n_systems):
-    """--group-scheme split (2026-08-16, plan SS15.6.3): plots
-    T_ring_T_ring against T_ring_backbone instead of aromatic_aromatic
-    against aromatic_backbone -- the two channels every published
-    tube-forming route moves the most (report Part XIII SS13.3) -- and
-    marks where the published routes' own per-pair values fall on that
-    plane. The dimer-only loss-landscape contour (computed only for the
-    original lumped aa/ab plane) is lumped-scheme-only; never drawn under
-    split, regardless of n_systems, since it would describe the wrong axes
-    entirely."""
-    scales = log["group_scales"]
-    if not scales:
-        return
-    iters = sorted(scales.keys())
-    is_split = GROUP_ORDER is GROUP_ORDER_SPLIT
-    x_group, y_group = (SPLIT_PLANE_X_GROUP, SPLIT_PLANE_Y_GROUP) if is_split else ("aromatic_aromatic", "aromatic_backbone")
-    xs = [scales[i].get(x_group) for i in iters]
-    ys = [scales[i].get(y_group) for i in iters]
-    scale_lo = float(params.get("scale_lo", 0.70))
-    scale_hi = float(params.get("scale_hi", 1.60))
-
-    fig, ax = plt.subplots(figsize=(9.6, 6.8))
-    # phase0_preflight/preflight_loss_landscape.json is a DIMER-ONLY
-    # re-weighting scan over the LUMPED aa/ab plane -- its contours describe
-    # only that plane's loss surface, so they are physically wrong to show
-    # under a split-scheme trajectory (different axes entirely) or when more
-    # than one system pulls the shared trajectory. Omit rather than mislabel.
-    if landscape is not None and n_systems <= 1 and not is_split:
-        aa = onp.asarray(landscape["aa"])
-        ab = onp.asarray(landscape["ab"])
-        loss_grid = onp.asarray(landscape["loss"]).T  # -> [ab, aa] for contourf(X=aa, Y=ab)
-        cf = ax.contourf(aa, ab, loss_grid, levels=20, cmap="viridis_r", alpha=0.55, zorder=0)
-        fig.colorbar(cf, ax=ax, label="loss (tolerance units)", pad=0.02)
-        best = landscape.get("best")
-        if best is not None:
-            ax.scatter([best[0]], [best[1]], marker="P", s=130, color="#facc15",
-                       edgecolor="black", linewidth=0.6, zorder=5,
-                       label=f"scan optimum ({best[0]:.3f}, {best[1]:.3f})")
-    ax.add_patch(plt.Rectangle((scale_lo, scale_lo), scale_hi - scale_lo, scale_hi - scale_lo,
-                                fill=False, edgecolor="#94a3b8", linestyle="--", linewidth=1.2,
-                                label=f"bounds [{scale_lo:.2f}, {scale_hi:.2f}]"))
-    sc = ax.scatter(xs, ys, c=iters, cmap="cool", s=40, zorder=3)
-    ax.plot(xs, ys, color="#475569", linewidth=0.9, zorder=2)
-    ax.scatter([1.0], [1.0], marker="*", s=200, color="black", zorder=4, label="start (1, 1)")
-    if is_split:
-        markers = ["X", "D"]
-        for (route_label, (px, py)), marker in zip(SPLIT_PLANE_REFERENCE_POINTS.items(), markers):
-            ax.scatter([px], [py], marker=marker, s=140, color="#dc2626", zorder=4,
-                       label=f"{route_label}: ({px}, {py})")
-    else:
-        ax.scatter([REACHABILITY_POINT[0]], [REACHABILITY_POINT[1]], marker="X", s=140, color="#dc2626",
-                   zorder=4, label=f"reachability point {REACHABILITY_POINT}")
-    fig.colorbar(sc, ax=ax, label="iteration", pad=0.08)
-    ax.set_xlabel(f"{x_group} scale ({GROUP_LABELS.get(x_group, x_group)})")
-    ax.set_ylabel(f"{y_group} scale ({GROUP_LABELS.get(y_group, y_group)})")
-    title = "Trained-parameter trajectory (secondary diagnostic -- shows the flat valley)"
-    if is_split:
-        title += "\n(T_ring = the two Tiny ring beads, TC5; markers = published tube-forming routes' own values)"
-    elif n_systems > 1:
-        title += f"\n(dimer-only loss contours omitted -- {n_systems} systems share this trajectory)"
-    elif landscape is not None:
-        title += "\n(contours: dimer-only re-weighting scan)"
-    ax.set_title(title)
-    ax.legend(frameon=False, fontsize=8, loc="best")
-    fig.tight_layout()
-    fig.savefig(overview_dir / "parameter_plane.png", dpi=180)
-    plt.close(fig)
 
 
 def plot_residual_profile(overview_dir, system, temp, cfg, curve_blocks):
@@ -1153,7 +1096,7 @@ def target_force_curve(reference, gen_temp=303.0, jacobian="radial"):
          matching target quantity is dw/dr - 2 kT / r -- worth 5.0/r
          kJ/mol/nm at 303 K, i.e. +11 at r=0.45 nm, not negligible.
 
-    Measured effect on phase6-dimer-2p-200iter, iter 199, over the fit range:
+    Measured effect on dimer-2p-200iter-adagrad (formerly phase6-dimer-2p-200iter), iter 199, over the fit range:
     rms(run - this curve) = 6.6 kJ/mol/nm; rms against the old -dw/dr curve was
     23.2. Same fix moves FF80mer's three innermost in-range windows from an
     apparent 46-78 kJ/mol/nm mismatch to 2-4.
@@ -1184,7 +1127,7 @@ def plot_mean_force(overview_dir, system, temp, cfg, means_blocks, vars_blocks=N
     force = k_umb * (r0 - mu)
 
     # Per-window statistical error, so the eye can tell a real residual from the
-    # resample-to-resample wobble. Measured on phase6-dimer-2p-200iter: the wobble
+    # resample-to-resample wobble. Measured on dimer-2p-200iter-adagrad (formerly phase6-dimer-2p-200iter): the wobble
     # across 25 resamples is 2.4 kJ/mol/nm at EVERY window, both sides of the
     # well -- it only looks smaller at short r because the signal there is 10x
     # taller. Without this band the flat part of the curve reads as "noisy" and
@@ -1223,6 +1166,18 @@ def plot_mean_force(overview_dir, system, temp, cfg, means_blocks, vars_blocks=N
 
 
 def plot_window_quality(overview_dir, system, temp, cfg, means_blocks, vars_blocks, gen_temp):
+    """window_quality_{system}.png -- a quality check on the umbrella-sampling
+    windows behind this system's free-energy curve, not a check on the curve
+    itself. Left panel: each window's actual sampled spread against the
+    spread its own harmonic bias strength predicts (sqrt(kT/k)) -- a window
+    sampling much narrower than predicted may be trapped, and one sampling
+    much wider may have too weak a bias to hold it near its target. Right
+    panel: each window's mean sampled separation with its spread as an error
+    bar, to check that neighbouring windows overlap enough along the
+    reaction coordinate for the weighted histogram analysis method (WHAM) to
+    stitch them into one continuous curve. Both panels read only the most
+    recently completed iteration -- this is a per-run sampling diagnostic,
+    not a trend over iterations."""
     means = select_system(means_blocks, system, temp)
     variances = select_system(vars_blocks, system, temp)
     if not means or not variances:
@@ -1241,20 +1196,32 @@ def plot_window_quality(overview_dir, system, temp, cfg, means_blocks, vars_bloc
     k_umb = cfg["umbrella_k"]
     ref_width = (kT / k_umb) ** 0.5
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.4, 4.8))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.4, 6.6))
     ax1.plot(r0[:n], onp.sqrt(var[:n]), marker="o", markersize=4, color="tab:blue")
     ax1.axhline(ref_width, color="tab:red", linestyle="--", linewidth=1.2,
                 label=f"sqrt(kT/k) = {ref_width:.4f} nm (k={k_umb:.0f})")
-    ax1.set_xlabel("r0 (nm)")
-    ax1.set_ylabel("sqrt(var) (nm)")
+    ax1.set_xlabel("window target separation r0 (nm)")
+    ax1.set_ylabel("sampled spread, sqrt(var) (nm)")
     ax1.set_title(f"{system}: window width, iter {latest_iter}")
     ax1.legend(frameon=False, fontsize=8)
 
     ax2.errorbar(range(n), mu[:n], yerr=onp.sqrt(var[:n]), fmt=".", capsize=2, color="tab:purple")
     ax2.set_xlabel("window index")
-    ax2.set_ylabel("r (nm), mean +- sqrt(var)")
+    ax2.set_ylabel("sampled separation r (nm), mean +- sqrt(var)")
     ax2.set_title(f"{system}: window overlap, iter {latest_iter}")
-    fig.tight_layout()
+
+    caption = (
+        f"This is a quality check on the umbrella-sampling windows behind the {system} free-energy "
+        f"curve. It uses only the most recently completed iteration, iteration {latest_iter}. "
+        "Left: each window's actual sampled spread, compared to the spread predicted by its own "
+        "harmonic bias strength (the dashed line). A spread far below the dashed line can mean the "
+        "window is trapped. A spread far above it can mean the bias is too weak to hold the window "
+        "near its target separation. Right: each window's mean sampled separation r, with its "
+        "spread shown as an error bar. Neighbouring windows need to overlap along r for the weighted "
+        "histogram analysis method (WHAM) to reconstruct one continuous free-energy curve from them."
+    )
+    fig.text(0.5, 0.02, caption, ha="center", va="bottom", fontsize=8, wrap=True)
+    fig.tight_layout(rect=[0, 0.20, 1, 1])
     fig.savefig(overview_dir / f"window_quality_{system}.png", dpi=180)
     plt.close(fig)
 
@@ -1279,7 +1246,7 @@ def plot_gradients(overview_dir, log, params):
             value = raw[idx] if idx < len(raw) else float("nan")
             series[group_name].append(value if mask.get(group_name, True) else 0.0)
 
-    fig, ax = plt.subplots(figsize=(8.4, 4.8) if GROUP_ORDER is GROUP_ORDER_SPLIT else (7.6, 4.8))
+    fig, ax = plt.subplots(figsize=(8.4, 4.8) if ACTIVE_SCHEME == "split" else (7.6, 4.8))
     for group_name in GROUP_ORDER:
         ax.plot(xs, series[group_name], marker="o", markersize=3, linewidth=1.4,
                 color=GROUP_COLORS[group_name], linestyle=GROUP_LINESTYLES.get(group_name, "-"),
@@ -1292,6 +1259,291 @@ def plot_gradients(overview_dir, log, params):
     fig.tight_layout()
     fig.savefig(overview_dir / "gradients.png", dpi=180)
     plt.close(fig)
+
+
+# ----------------------------------------------------------------------
+# Update-rule weighting (important.md Q88, reports/parameter_weighting.pdf).
+# Does the LOSS or the UPDATE RULE decide how far each group moves?
+# ----------------------------------------------------------------------
+
+# optax's own defaults, transcribed rather than imported. An independent
+# transcription is the stronger check: replaying through optax itself would
+# only confirm optax against optax, whereas this confirms the run against the
+# formula the write-up actually states.
+ADAGRAD_INITIAL_ACCUMULATOR = 0.1
+ADAGRAD_EPS = 1e-7
+REPLAYABLE_OPTIMIZERS = ("adagrad", "sgd")
+
+
+def replay_update_rule(gradients, learning_rate, start, mask, optimizer_type, lo, hi):
+    """The optimizer's own parameter trajectory, recomputed from its logged
+    gradients in plain numpy.
+
+    Three details must match opt_wet_m3.run() or the comparison tests nothing.
+    grads.txt is written BEFORE --freeze-groups zeroes the frozen columns, so
+    the mask is applied here too. A run may start from multipliers other than
+    1.0 (the `2ndstart` runs), so the trajectory starts at that run's own
+    iteration-0 scales. And the optimizer projects onto [scale_lo, scale_hi]
+    after every step, so this does too.
+
+    Returns None for any rule not transcribed here -- the figure then says so
+    rather than drawing a wrong line.
+    """
+    if optimizer_type not in REPLAYABLE_OPTIMIZERS:
+        return None
+    accumulator = onp.full(gradients.shape[1], ADAGRAD_INITIAL_ACCUMULATOR)
+    theta = onp.array(start, dtype=float)
+    trajectory = [theta.copy()]
+    for gradient in gradients:
+        gradient = gradient * mask
+        if optimizer_type == "adagrad":
+            accumulator = accumulator + gradient * gradient
+            theta = theta - learning_rate * gradient / onp.sqrt(accumulator + ADAGRAD_EPS)
+        else:  # sgd
+            theta = theta - learning_rate * gradient
+        theta = onp.clip(theta, lo, hi)
+        trajectory.append(theta.copy())
+    return onp.array(trajectory)
+
+
+def update_rule_weighting_series(log, params):
+    """Everything the figure and the CSV need, or None if this run has too
+    few iterations to say anything (a smoke test, a 1-iteration diagnostic)."""
+    grads = log.get("grads") or []
+    scales = log.get("group_scales") or {}
+    if len(grads) < 2 or len(scales) < 3:
+        return None
+
+    iterations = sorted(scales)
+
+    # A run started before a group existed logs only the groups it had --
+    # phase6/6b/6c predate backbone_backbone, so their group_scales.txt has
+    # four keys against today's five. grads.txt's columns are written in
+    # GROUP_ORDER, so the two only line up if the run's own group set is a
+    # PREFIX of the current one, which is what appending a group produces.
+    # Anything else means the column-to-name mapping is not established, and
+    # a wrong mapping would silently pair one group's gradient with another
+    # group's step -- so skip rather than guess.
+    logged_groups = set(scales[iterations[0]])
+    active = [g for g in GROUP_ORDER if g in logged_groups]
+    try:
+        first_gradient = grads[0]["lj_groups"]["log_scales"]
+    except (KeyError, TypeError, IndexError):
+        return None
+    n_columns = len(first_gradient)
+    if len(active) != n_columns or active != list(GROUP_ORDER[:len(active)]):
+        print(f"NOTE: skipping update_rule_weighting -- this run logs "
+              f"{sorted(logged_groups)} against {n_columns} gradient column(s), which does not "
+              f"line up with the active GROUP_ORDER {list(GROUP_ORDER)}")
+        return None
+
+    scale_matrix = onp.array([[scales[i].get(g, float("nan")) for g in active]
+                              for i in iterations], dtype=float)
+    if not onp.isfinite(scale_matrix).all():
+        return None
+    log_scales = onp.log(scale_matrix)
+    steps = onp.diff(log_scales, axis=0)
+
+    gradient_matrix = []
+    for entry in grads:
+        try:
+            raw = entry["lj_groups"]["log_scales"]
+        except (KeyError, TypeError):
+            raw = [float("nan")] * len(active)
+        gradient_matrix.append([raw[j] if j < len(raw) else float("nan")
+                                for j in range(len(active))])
+    gradient_matrix = onp.array(gradient_matrix, dtype=float)
+
+    n = min(len(gradient_matrix), len(steps))
+    if n < 2:
+        return None
+    gradient_matrix = gradient_matrix[:n]
+    steps = steps[:n]
+
+    mask_by_group = trainable_mask_from_params(params)
+    mask = onp.array([1.0 if mask_by_group.get(g, True) else 0.0 for g in active])
+    trained = [j for j in range(len(active))
+               if mask[j] > 0 and not onp.allclose(steps[:, j], 0.0)]
+    if len(trained) < 2:
+        return None
+
+    learning_rate = float(params.get("lr", "nan"))
+    optimizer_type = params.get("optimizer_type", "adagrad")
+    lo = onp.log(float(params.get("scale_lo", 0.70)))
+    hi = onp.log(float(params.get("scale_hi", 1.60)))
+    replay = replay_update_rule(gradient_matrix, learning_rate, log_scales[0],
+                                mask, optimizer_type, lo, hi)
+    replay_error = None
+    if replay is not None:
+        overlap = min(len(replay), len(log_scales))
+        replay_error = float(onp.max(onp.abs(replay[:overlap, trained]
+                                             - log_scales[:overlap, trained])))
+
+    mean_gradient = onp.abs(gradient_matrix).mean(axis=0)
+    mean_step = onp.abs(steps).mean(axis=0)
+    return {
+        "groups": active,
+        "iterations": onp.asarray(iterations, dtype=int),
+        "log_scales": log_scales,
+        "steps": steps,
+        "gradients": gradient_matrix,
+        "trained": trained,
+        "mean_gradient": mean_gradient,
+        "mean_step": mean_step,
+        "total_move": log_scales[-1] - log_scales[0],
+        "learning_rate": learning_rate,
+        "optimizer_type": optimizer_type,
+        "replay": replay,
+        "replay_error": replay_error,
+        "gradient_spread": float(mean_gradient[trained].max() / max(mean_gradient[trained].min(), 1e-30)),
+        "step_spread": float(mean_step[trained].max() / max(mean_step[trained].min(), 1e-30)),
+        "correlation": float(onp.corrcoef(mean_gradient[trained], mean_step[trained])[0, 1])
+        if len(trained) > 2 else float("nan"),
+    }
+
+
+def write_update_rule_weighting_csv(overview_dir, data):
+    """One row per trained group, so the numbers behind the figure are
+    readable without re-running anything."""
+    out_path = overview_dir / "update_rule_weighting.csv"
+    with out_path.open("w", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["group", "trained", "mean_abs_gradient", "mean_abs_step_log",
+                         "mean_abs_step_over_lr", "total_move_log", "final_multiplier"])
+        for j, group_name in enumerate(data["groups"]):
+            writer.writerow([
+                group_name,
+                "yes" if j in data["trained"] else "no",
+                f"{data['mean_gradient'][j]:.6f}",
+                f"{data['mean_step'][j]:.8f}",
+                f"{data['mean_step'][j] / data['learning_rate']:.6f}"
+                if data["learning_rate"] == data["learning_rate"] else "",
+                f"{data['total_move'][j]:.6f}",
+                f"{onp.exp(data['log_scales'][-1, j]):.6f}",
+            ])
+        writer.writerow([])
+        writer.writerow(["optimizer_type", data["optimizer_type"]])
+        writer.writerow(["learning_rate", data["learning_rate"]])
+        writer.writerow(["gradient_spread_max_over_min", f"{data['gradient_spread']:.4f}"])
+        writer.writerow(["step_spread_max_over_min", f"{data['step_spread']:.4f}"])
+        writer.writerow(["corr_mean_gradient_mean_step", f"{data['correlation']:.4f}"])
+        writer.writerow(["replay_max_abs_difference_log",
+                         "" if data["replay_error"] is None else f"{data['replay_error']:.3e}"])
+    return out_path
+
+
+def plot_update_rule_weighting(overview_dir, log, params):
+    """GLOBAL, four panels (important.md Q88):
+
+    (a) how sensitive the loss is to each group -- mean |dL/dlog s_g|;
+    (b) how far each group actually moved -- mean |dlog s_g| per iteration,
+        against the learning rate, which is the ceiling every per-coordinate
+        rule saturates at;
+    (c) the same per-iteration, so a lockstep is visible over time rather
+        than only in the average;
+    (d) the run's own parameters recomputed from its own logged gradients,
+        which is what makes (b) attributable to the update rule and not to
+        the loss, the drift prior or the starting point.
+
+    Reads only log/grads.txt, log/group_scales.txt and log/params.txt.
+    """
+    data = update_rule_weighting_series(log, params)
+    if data is None:
+        return
+    trained = data["trained"]
+    learning_rate = data["learning_rate"]
+    names = [data["groups"][j] for j in trained]
+    labels = [GROUP_LABELS[g] for g in names]
+    colors = [GROUP_COLORS[g] for g in names]
+    y = onp.arange(len(trained))
+
+    fig, axes = plt.subplots(2, 2, figsize=(13.0, 9.2))
+
+    ax = axes[0][0]
+    ax.barh(y, data["mean_gradient"][trained], color=colors, height=0.66)
+    ax.set_xscale("log")
+    ax.set_yticks(y)
+    ax.set_yticklabels(labels, fontsize=8)
+    ax.invert_yaxis()
+    ax.set_ylim(len(trained) - 0.4, -1.1)  # same padding as panel (b), so the two line up
+    ax.set_xlabel("mean |d(loss) / d(log_scale)| over the run")
+    ax.set_title(f"(a) how sensitive the loss is to each group\n"
+                 f"largest / smallest = {data['gradient_spread']:.2f}x", fontsize=10)
+
+    ax = axes[0][1]
+    ax.barh(y, data["mean_step"][trained], color=colors, height=0.66)
+    if learning_rate == learning_rate:
+        ax.axvline(learning_rate, color="gray", linestyle="--", linewidth=1.1)
+        ax.text(learning_rate * 0.97, -0.6, f"the learning rate, {learning_rate:g}",
+                fontsize=7.5, color="gray", va="bottom", ha="right")
+        ax.set_xlim(0, max(learning_rate * 1.25, float(data["mean_step"][trained].max()) * 1.15))
+    ax.set_yticks(y)
+    ax.set_yticklabels(labels, fontsize=8)
+    ax.invert_yaxis()
+    # after invert_yaxis, or it flips this back: same top-to-bottom group order
+    # as panel (a), plus a strip at the bottom for the learning-rate label.
+    ax.set_ylim(len(trained) - 0.4, -1.1)
+    ax.set_xlabel("mean |step in log_scale| per iteration")
+    ax.set_title(f"(b) how far each group actually moved\n"
+                 f"largest / smallest = {data['step_spread']:.2f}x"
+                 + (f", correlation with (a) {data['correlation']:+.2f}"
+                    if data["correlation"] == data["correlation"] else ""), fontsize=10)
+
+    ax = axes[1][0]
+    xs = list(range(1, len(data["steps"]) + 1))
+    highest = 0.0
+    for j in trained:
+        group_name = data["groups"][j]
+        series = onp.abs(data["steps"][:, j])
+        if learning_rate == learning_rate and learning_rate > 0:
+            series = series / learning_rate
+        highest = max(highest, float(onp.nanmax(series)) if series.size else 0.0)
+        ax.plot(xs, series, linewidth=1.3, color=GROUP_COLORS[group_name],
+                linestyle=GROUP_LINESTYLES.get(group_name, "-"), label=GROUP_LABELS[group_name])
+    ax.axhline(1.0, color="gray", linestyle="--", linewidth=0.9)
+    ax.text(xs[-1], 1.02, "the learning rate", fontsize=7.5, color="gray", ha="right", va="bottom")
+    ax.set_xlabel("iteration")
+    ax.set_ylabel("|step| as a fraction of the learning rate")
+    ax.set_ylim(bottom=0)
+    ax.set_title("(c) the same, iteration by iteration", fontsize=10)
+    # A per-coordinate rule cannot exceed 1 here, but a magnitude-preserving one
+    # (sgd) can and does, so the ceiling has to follow the data or those groups
+    # vanish off the top of the panel.
+    ax.set_ylim(0, max(1.16, highest * 1.08))
+    ax.legend(frameon=False, fontsize=6.6, ncol=3, loc="upper center",
+              bbox_to_anchor=(0.5, -0.16), handlelength=1.7, columnspacing=1.2)
+
+    ax = axes[1][1]
+    if data["replay"] is not None:
+        overlap = min(len(data["replay"]), len(data["log_scales"]))
+        replay_x = list(range(overlap))
+        for j in trained:
+            group_name = data["groups"][j]
+            ax.plot(replay_x, data["log_scales"][:overlap, j], linewidth=2.6, alpha=0.35,
+                    color=GROUP_COLORS[group_name])
+            ax.plot(replay_x, data["replay"][:overlap, j], linewidth=1.0, linestyle=":",
+                    color=GROUP_COLORS[group_name])
+        ax.set_xlabel("iteration")
+        ax.set_ylabel("log_scale")
+        ax.set_title("(d) the run recomputed from its own logged gradients", fontsize=10)
+        ax.text(0.02, 0.03,
+                f"thick = what the run logged\n"
+                f"dotted = {data['optimizer_type']} replayed in plain numpy\n"
+                f"worst disagreement {data['replay_error']:.1e} in log_scale",
+                transform=ax.transAxes, fontsize=7.6, color="#333333", va="bottom")
+    else:
+        ax.axis("off")
+        ax.text(0.5, 0.5, f"(d) replay not available\n\nno plain-numpy transcription of "
+                          f"'{data['optimizer_type']}' in this script\n(adagrad and sgd are "
+                          f"transcribed;\nsee replay_update_rule)",
+                ha="center", va="center", fontsize=9.5, color="gray", transform=ax.transAxes)
+
+    fig.suptitle("Does the loss or the update rule decide how far each group moves? "
+                 "(important.md Q88)", fontsize=11)
+    fig.tight_layout(rect=(0, 0.02, 1, 0.965))
+    fig.savefig(overview_dir / "update_rule_weighting.png", dpi=180)
+    plt.close(fig)
+    write_update_rule_weighting_csv(overview_dir, data)
 
 
 def plot_contact_share_reference_lines(ax, cfg):
@@ -1505,6 +1757,116 @@ def plot_per_pair_contact_share_figures(overview_dir, run_dir, system, temp, cfg
                f"{system}: pooled {token} contact share ({csc.PAIR_WORDS[token]})")
 
 
+def pooled_series_from_log_by_pair_counts(by_pair_blocks, system, temp, cfg, token):
+    """The count twin of pooled_series_from_log_by_pair. Identical pooling --
+    unweighted mean over the fit-range windows -- applied to
+    log/contact_count_by_pair.txt. A rollup token sums its members, which is the
+    right operation for a count exactly as it is for a share (they share one
+    denominator), so csc.get_pair_or_rollup_share is reused verbatim."""
+    per_iter_window_maps = select_system(by_pair_blocks, system, temp)
+    fit_lo, fit_hi = cfg["fit_lo"], cfg["fit_hi"]
+    out = {}
+    for iter_idx, window_map in per_iter_window_maps.items():
+        vals = [
+            csc.get_pair_or_rollup_share(window_map, window_name, token)
+            for window_name in window_map
+            if fit_lo <= window_name_to_r0(window_name) <= fit_hi
+        ]
+        if vals:
+            out[iter_idx] = sum(vals) / len(vals)
+    return out
+
+
+def plot_per_pair_contact_count_figures(overview_dir, run_dir, system, temp, cfg, log):
+    """The COUNT twin of plot_per_pair_contact_share_figures (2026-08-23, at the
+    user's request). Same nine figures per system, same pooling, same layout --
+    contact_count_* instead of contact_share_*, raw intermolecular pair counts
+    per window instead of the fraction of all such pairs.
+
+    These are SEPARATE figures, never extra curves on the share figures: a share
+    is dimensionless and a count is not, so they cannot share an axis.
+
+    Source: log/contact_count_by_pair.txt only. There is NO fallback, because a
+    share cannot be turned back into a count -- the six shares sum to 1 by
+    construction, so the denominator is gone. A run that finished before
+    2026-08-23 therefore gets no count figures until its counts are recovered
+    from its own stored reference trajectories."""
+    blocks = log.get("contact_count_by_pair_blocks", {})
+    if not select_system(blocks, system, temp):
+        return 0
+
+    def series_for(token):
+        return pooled_series_from_log_by_pair_counts(blocks, system, temp, cfg, token)
+
+    written = 0
+    axis_label = ("intermolecular pairs within 0.65 nm\n"
+                  "(pooled mean per window over the fit range)")
+
+    def finish(fig, ax, out_name, ylabel, title):
+        ax.set_xlabel("optimizer iteration")
+        ax.set_ylabel(ylabel)
+        ax.set_title(title)
+        fig.tight_layout()
+        fig.savefig(overview_dir / out_name, dpi=180)
+        plt.close(fig)
+
+    # contact_count_sidechain_sidechain_<System>.png
+    series = series_for("sidechain_sidechain")
+    if series:
+        iters = sorted(series)
+        fig, ax = plt.subplots(figsize=(7.6, 4.6))
+        ax.plot(iters, [series[i] for i in iters], marker="o", markersize=4, color="tab:orange")
+        finish(fig, ax, f"contact_count_sidechain_sidechain_{system}.png",
+               f"sidechain<->sidechain contact count\n{axis_label}",
+               f"{system}: pooled ring/ring contact count ({csc.ROLLUP_WORDS['sidechain_sidechain']})")
+        written += 1
+
+    # contact_count_sidechain_backbone_<System>.png -- the count twin of the
+    # legacy pooled SC<->BB figure, which has no count of its own in
+    # contact_share.txt and is rebuilt here from its two member pairs.
+    series = series_for("sidechain_backbone")
+    if series:
+        iters = sorted(series)
+        fig, ax = plt.subplots(figsize=(7.6, 4.6))
+        ax.plot(iters, [series[i] for i in iters], marker="o", markersize=4, color="tab:green")
+        finish(fig, ax, f"contact_count_sidechain_backbone_{system}.png",
+               f"sidechain<->backbone contact count\n{axis_label}",
+               f"{system}: pooled ring/backbone contact count ({csc.ROLLUP_WORDS['sidechain_backbone']})")
+        written += 1
+
+    # contact_count_all_pairs_<System>.png
+    all_series = {t: series_for(t) for t in csc.PAIR_TOKENS}
+    all_series = {t: v for t, v in all_series.items() if v}
+    if all_series:
+        fig, ax = plt.subplots(figsize=(8.6, 5.0))
+        for token, series in all_series.items():
+            iters = sorted(series)
+            ax.plot(iters, [series[i] for i in iters], marker="o", markersize=3,
+                    label=f"{token} ({csc.PAIR_WORDS[token]})", linewidth=1.1)
+        ax.set_xlabel("optimizer iteration")
+        ax.set_ylabel(f"contact count\n{axis_label}")
+        ax.set_title(f"{system}: all six bead-pair contact counts, pooled over fit-range windows")
+        ax.legend(frameon=False, fontsize=7, loc="center left", bbox_to_anchor=(1.0, 0.5))
+        fig.tight_layout()
+        fig.savefig(overview_dir / f"contact_count_all_pairs_{system}.png", dpi=180, bbox_inches="tight")
+        plt.close(fig)
+        written += 1
+
+    # contact_count_<pair>_<System>.png x6
+    for token in csc.PAIR_TOKENS:
+        series = series_for(token)
+        if not series:
+            continue
+        iters = sorted(series)
+        fig, ax = plt.subplots(figsize=(7.6, 4.6))
+        ax.plot(iters, [series[i] for i in iters], marker="o", markersize=4, color="tab:blue")
+        finish(fig, ax, f"contact_count_{token}_{system}.png",
+               f"{token} contact count\n{axis_label}",
+               f"{system}: pooled {token} contact count ({csc.PAIR_WORDS[token]})")
+        written += 1
+    return written
+
+
 def plot_wall_time(overview_dir, log):
     """GLOBAL: one optimizer iteration runs every system's windows together
     (get_ref_states loops over all systems before a single GROMACS batch),
@@ -1547,7 +1909,7 @@ def plot_wall_time(overview_dir, log):
 # ----------------------------------------------------------------------
 # Tier C -- per-iteration figures (plan SS4b.3 Tier C). One directory per
 # REFERENCE iteration (per resample, not per gradient step), written to
-# analysis/iter{N}/. Everything still comes from logs and the small
+# analysis/iterations/iter{N}/. Everything still comes from logs and the small
 # per-window pull files GROMACS already writes (md_pullx.xvg) -- never from
 # re-reading a trajectory. Every output here is per-system (filename- or
 # in-file-section-suffixed with "_<System>"), for the same reason as the
@@ -1910,17 +2272,21 @@ def plot_contact_this_iter(iter_out_dir, label, opt_idx, system, temp, cfg, log)
 
 
 def generate_tier_c(run_dir, analysis_dir, log, configs, pairs, params_dict):
-    """One analysis/iter{label}/ directory per reference iteration (per
+    """One analysis/iterations/{label}/ directory per reference iteration (per
     resample). Requirement (i) of SS4b.3 Tier C: every reference iteration,
     including iteration 0. Loops over every (system, temp) pair inside each
-    reference iteration -- the one new nesting level this fix adds."""
+    reference iteration -- the one new nesting level this fix adds.
+
+    analysis/iterations/ sits alongside analysis/overview/ (2026-08-24 reorg --
+    iterN folders used to sit flat in analysis/, sibling to overview/; see
+    update.md 2026-08-24 cont. 8)."""
     reference_iters = discover_reference_iterations(run_dir)
     if not reference_iters:
         return
     min_neff_factor = float(params_dict.get("min_neff_factor", 0.5))
     n_ref_states_by_system = params_dict.get("_n_ref_states_by_system", {})
     for label, opt_idx in reference_iters:
-        iter_out_dir = analysis_dir / label
+        iter_out_dir = analysis_dir / "iterations" / label
         iter_out_dir.mkdir(parents=True, exist_ok=True)
         for system, temp in pairs:
             cfg = (configs.get(system) or {}).get(temp, {})
@@ -1963,6 +2329,11 @@ def load_all_logs(log_dir):
         # Absent for every run started before this date -- {} then, and
         # plot_per_pair_contact_share_figures falls back to the CSV.
         "contact_share_by_pair_blocks": parse_contact_share(log_dir / "contact_share_by_pair.txt"),
+        # Raw six-pair COUNTS (2026-08-23), identical shape to the line above.
+        # opt_wet_m3.py writes it from the same reweighting; runs that finished
+        # before that date have no such file and parse_contact_share returns {},
+        # which plot_per_pair_contact_count_figures treats as "nothing to draw".
+        "contact_count_by_pair_blocks": parse_contact_share(log_dir / "contact_count_by_pair.txt"),
     }
 
 
@@ -2009,8 +2380,9 @@ def main():
 
     params = parse_params(log_dir / "params.txt")
     scheme = detect_group_scheme(params)
-    configure_group_display(scheme)  # rebinds GROUP_ORDER/LABELS/COLORS/LINESTYLES module-wide
-    print(f"group_scheme: {scheme} ({len(GROUP_ORDER)} groups)")
+    include_water_water = detect_include_water_water(params)
+    configure_group_display(scheme, include_water_water)  # rebinds GROUP_ORDER/LABELS/COLORS/LINESTYLES/ACTIVE_SCHEME module-wide
+    print(f"group_scheme: {scheme} ({len(GROUP_ORDER)} groups" + (", incl. water_water)" if include_water_water else ")"))
 
     log = load_all_logs(log_dir)
     timing_rows, timing_by_iter = load_timing(log_dir)
@@ -2025,7 +2397,6 @@ def main():
     else:
         n_ref_states_by_system = n_ref_states_by_system_raw
     params["_n_ref_states_by_system"] = n_ref_states_by_system
-    landscape = load_loss_landscape(run_dir)
 
     n_targets_found = sum(1 for system, temp in pairs if (configs.get(system) or {}).get(temp, {}).get("reference") is not None)
     print(
@@ -2066,12 +2437,15 @@ def main():
         if system == DIMER_SYSTEM_NAME:
             plot_b22(overview_dir, cfg, log["b22_blocks"], float(params.get("gen_temp", 303)))
         plot_per_pair_contact_share_figures(overview_dir, run_dir, system, temp, cfg, log)
+        # The count twin, same nine figures per system (2026-08-23). Silently
+        # draws nothing for a run with no log/contact_count_by_pair.txt.
+        plot_per_pair_contact_count_figures(overview_dir, run_dir, system, temp, cfg, log)
 
     plot_nb_params(overview_dir, log)
     plot_nb_params_table(overview_dir, log, params, run_dir)
-    plot_parameter_plane(overview_dir, log, params, landscape, len(pairs))
     plot_loss_components(overview_dir, log, pairs)
     plot_gradients(overview_dir, log, params)
+    plot_update_rule_weighting(overview_dir, log, params)
     plot_wall_time(overview_dir, log)
 
     print(f"Wrote figures to {overview_dir}")

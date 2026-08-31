@@ -1,0 +1,1255 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{longtable}
+\sloppy
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks=true,linkcolor=NavyBlue,urlcolor=NavyBlue]{hyperref}
+
+\definecolor{good}{HTML}{2A9D5C}
+\definecolor{bad}{HTML}{C1443C}
+\definecolor{tgt}{HTML}{1B6CA8}
+\definecolor{warn}{HTML}{E08A1E}
+\definecolor{lightgrey}{HTML}{F4F4F4}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+
+\newcommand{\keybox}[1]{%
+  \begin{center}\fcolorbox{good}{white}{\parbox{0.94\textwidth}{\vspace{3pt}#1\vspace{3pt}}}\end{center}}
+\newcommand{\warnbox}[1]{%
+  \begin{center}\fcolorbox{bad}{white}{\parbox{0.94\textwidth}{\vspace{3pt}#1\vspace{3pt}}}\end{center}}
+\newcommand{\infobox}[1]{%
+  \begin{center}\fcolorbox{tgt}{white}{\parbox{0.94\textwidth}{\vspace{3pt}#1\vspace{3pt}}}\end{center}}
+\newcommand{\ok}{\textcolor{good}{\textbf{pass}}}
+\newcommand{\no}{\textcolor{bad}{\textbf{fail}}}
+
+\title{\vspace{-1.5cm}\textbf{A review of the diphenylalanine force-field optimization}\\[6pt]
+\large Four faults in how aggregate shape is measured, the conclusions they change,\\
+and a ranked plan for what comes next}
+\author{Prepared for Ege Baris Acar \\ \small Master's thesis, TU Munich}
+\date{21 August 2026}
+
+\begin{document}
+\maketitle
+\vspace{-0.7cm}
+
+\begin{center}
+\fcolorbox{black!30}{lightgrey}{\parbox{0.95\textwidth}{\vspace{3pt}
+\textbf{What this document is.} An independent review of the whole project, written after reading
+every planning file, every question-and-answer record, the three optimizer forks, the descriptor
+code, and the measured output of every finished run. It has two halves. The first half reports four
+faults found in the way aggregate shape is measured, each one re-measured directly from the
+trajectories on disk rather than taken from an earlier analysis. The second half is a ranked plan.
+Every number below carries its own protocol and its own source file. Appendix~A gives the method in
+enough detail to reproduce any of it.
+\vspace{3pt}}}
+\end{center}
+
+\tableofcontents
+\bigskip
+
+% ======================================================================
+\section*{Summary}
+\addcontentsline{toc}{section}{Summary}
+
+The free-energy route is sound and the measurement discipline around it is unusually careful. The
+shape measurement that sits at the end of it is not. Three of the six tube criteria do not survive a
+direct check, and a fourth, the eigenvalue ratio, comes from the same gyration tensor as one of the
+three and moves with it.
+
+\keybox{%
+\textbf{The single most consequential finding.} The five shape-descriptor scripts compute distances
+between beads without applying the minimum-image convention, and the trajectories are handed to them
+without any periodic-image treatment. One aggregate that crosses a periodic boundary is therefore
+recorded as several separate aggregates, and the gyration tensor is evaluated on whichever piece is
+largest. Across the twelve held-out 800-molecule tests, the aggregate the pipeline scores covers
+56.0 to 99.9~\% of the peptide beads; handled correctly, it is 99.9 to 100~\% in every one of the
+twelve. Four force fields change verdict on the greater-than-0.5 asphericity criterion once the
+periodic images are handled, and two of them wrap the box entirely, which means no gyration-tensor
+shape is defined for them at all.}
+
+Four faults, in the order of how much they change:
+
+\begin{enumerate}[leftmargin=1.5em,itemsep=3pt]
+\item \textbf{Periodic images are not handled anywhere in the shape pipeline} (Section~\ref{sec:pbc}).
+  This changes the asphericity verdict for \texttt{phase13a}, \texttt{phase13d}, \texttt{phase6} and
+  the rebuilt Martini 2.1-E panel run.
+\item \textbf{\texttt{angular\_uniformity} measures how the aggregate happens to sit relative to the
+  box axes}, not a property of the aggregate (Section~\ref{sec:angu}). On the Martini 2.1-E
+  reference the same coordinates give values from 0.0223 to 0.3275 under six random rigid rotations,
+  against a pass threshold of 0.04.
+\item \textbf{\texttt{hollow} cannot fire, and the reason is structural rather than a question of
+  sampling length} (Section~\ref{sec:hollow}). On the reference tube the smoothed radial histogram
+  has two maxima and zero minima, so the test returns \textbf{False} without ever evaluating its own
+  criterion.
+\item \textbf{Every shape error bar in the project is 3 to 10 times too small}
+  (Section~\ref{sec:errorbars}). The reported value averages 10 stored frames, which span 11.2~ns of
+  a 1250~ns trajectory.
+\end{enumerate}
+
+Section~\ref{sec:percolation} proposes a replacement that is defined in a periodic box, needs no
+threshold, and is invariant under rotation. Measured on nine systems, it separates them into exactly
+two classes, and it puts \texttt{phase6} and \texttt{phase13a} on their own as the only two force
+fields in the project that build an object spanning the simulation box.
+
+Section~\ref{sec:descriptors-back} answers the question these repairs raise: how the descriptors
+could come back into the optimization without bringing the equilibration objection back with them.
+The short form is that the repairs above are for the descriptors' role as a held-out scorer, which
+the objection never reached. As a training term they can come back as a ranker over the directions
+the free-energy target leaves undetermined, and that route's own assumption is tested there and
+passes. They can carry a gradient only on a system whose aggregation state is demonstrably reversible
+within the run, where what they would train is early-aggregate anisotropy. \textbf{For a
+tube-morphology term in the loss at 800 to 1200 molecules from a dispersed start, I could not find a
+way.} The measurement behind that is in Section~\ref{sec:seedcost}: the restraint that makes a seeded
+ensemble admissible shrinks the shape variation a gradient would need by a factor of 20 to 25.
+
+Sections~\ref{sec:record} to \ref{sec:gaps} list smaller problems in the written record and three
+gaps in the experimental design, of which the largest is that \texttt{SC3/TC3-Q3}, the one published
+tube-forming bead set the optimizer's search space can actually reach, has never been run at
+800 molecules. Section~\ref{sec:plan} gives the ranked plan.
+
+% ======================================================================
+\section{Where the work stands}
+
+This section states the position as the project's own records describe it, so that everything after
+it can be read against a common baseline. Nothing here is new.
+
+\textbf{The problem.} Martini 3 fails on diphenylalanine, written FF throughout after the
+single-letter code for phenylalanine. Sasselli and Coluzza (\textit{JCTC} 2024, \textbf{20},
+224--238) measured an aggregation propensity of about 1.0 for it, meaning the peptide stays
+dissolved, while Martini 2.1 with extended secondary structure, written M2.1-E, forms the
+characteristic nanotubes. Aggregation propensity is the solvent-accessible surface area of the
+dispersed starting state divided by that of the final state. The paper fixed the failure by hand,
+screening discrete bead types and finding \texttt{SC4/SC4-Q4}. This thesis replaces that screen with
+gradient-based optimization of continuous Lennard-Jones well depths.
+
+\textbf{The engine.} Differentiable trajectory reweighting. GROMACS produces reference frames; JAX
+re-evaluates their energy under new parameters and differentiates the importance weights. The
+integrator is never differentiated through. The trainable space is a set of multipliers on grouped
+Lennard-Jones well depths, written $\varepsilon$ and measured in kJ/mol. The Lennard-Jones size
+parameter $\sigma$, in nm, and the charges stay fixed.
+
+\textbf{The pivot, and why it happened.} In July 2026 an objection was raised that the optimizer read
+its target off the end of a fixed-length simulation without checking that the system had stopped
+changing. The August 2026 measurement campaign confirmed it: the reference ensemble's peptide surface
+area fell from 190 to 77~nm$^2$ over 2.1~$\mu$s of cumulative sampling and was still falling. The
+project then moved to observables that are equilibrium quantities by construction, which is the
+\texttt{FF\_self\_assembly\_PMF} fork. Its targets are three free-energy curves, called potentials of
+mean force: a two-molecule association curve, a monomer-detachment curve from an 80-molecule
+aggregate, and a crystal-growth curve on a preformed nanotube.
+
+\textbf{What that produced.} The nine-parameter run \texttt{phase13f} matches both of its training
+curves. Its two-molecule well depth is 7.38~kJ/mol against a target of 7.24, and its
+80-molecule detachment depth is 18.35~kJ/mol against 19.66. On held-out structure it is out of family
+in every direction measured: 57.5 contacts per molecule against 45.0 for M2.1-E at matched conditions,
+and a backbone-to-backbone contact share of 11.31~\% against a 6.98 to 7.17~\% band taken from five
+independent aggregating force fields. That contrast, recorded as Q66.14, is the sharpest result the
+project has: matching the free-energy curves is not sufficient to reproduce the morphology.
+
+\textbf{The equilibration audit, per system.} The two-molecule curve is verified three ways and is
+sound. The 80-molecule curve fails both the within-window drift check and the starting-configuration
+hysteresis check, in both cases at the same narrow region around its own free-energy minimum at
+2.80~nm. The nanotube curve failed outright twice before a valid version was obtained on
+19~August 2026, and its remaining drift failure for stock Martini 3 was cleared on 21~August by
+extending two windows from 25 to 75~ns.
+
+\textbf{What is running as this is written} (21~August 2026, 18:05). Phase~15, which repeats the
+nine-parameter joint campaign with \texttt{backbone\_backbone} frozen, is at iteration 7 of 50 after
+about 11.9~hours. Its two closest siblings took 25.5 and 29.8~hours for 50 iterations, so a similar
+total is reasonable if its resampling rate settles. The rebuilt Martini 2.1-C panel run,
+\texttt{run6\_martini21C}, finished production at 17:36 and its corrected shape number was measured
+immediately, so Table~\ref{tab:panelcorrected} in Section~\ref{sec:corrected} is complete rather than
+provisional.
+
+% ======================================================================
+\section{Fault 1: periodic images are not handled in the shape pipeline}
+\label{sec:pbc}
+
+\warnbox{\textbf{The finding.} None of the five descriptor scripts computes a distance under the
+minimum-image convention, and no step in the analysis chain applies a periodic-image correction to
+the trajectory first. An aggregate that touches a periodic boundary is therefore split into pieces,
+and the shape reported is the shape of the largest piece.}
+
+\subsection{What the code does}
+
+\texttt{tfi\_analysis.py} clusters with
+\texttt{linkage(positions, method='single', metric='euclidean')} followed by
+\texttt{fcluster(..., t=6.0)}, on the coordinates exactly as stored in the trajectory file
+(lines 72--73). It then evaluates the gyration tensor on those same stored coordinates
+(\texttt{compute\_shape\_anisotropy}, lines 172--179). A search over
+\texttt{adi\_analysis.py}, \texttt{sfi\_analysis.py}, \texttt{tfi\_analysis.py},
+\texttt{vfi\_analysis.py} and \texttt{shape\_tracker.py} for any periodic-image handling returns
+nothing. \texttt{ffi\_analysis.py} alone has a \texttt{center\_and\_wrap\_trajectory} routine, which
+shifts the selection's centre of mass to the box centre and wraps; it then still builds its contact
+graph with a plain \texttt{cdist} call (line 146).
+
+The trajectory is handed over untreated. \texttt{analyses/analyze\_800ff\_test.sh} passes
+\texttt{\$TEST\_DIR/md.xtc} straight to \texttt{run\_descriptor\_subparams.sh}, and that script passes
+it straight to the five analysis programs. There is no \texttt{gmx trjconv -pbc} step anywhere in the
+chain.
+
+\subsection{Reproducing the pipeline, then correcting it}
+
+To be sure the comparison is like for like, the pipeline's own calculation was reimplemented from its
+source and checked against its stored output. The reimplementation reproduces the value in
+\texttt{last\_frame\_summary.csv} to three decimal places on 16 of the 19 systems tested. The three
+that differ are the 200-iteration runs analysed on 13~August 2026 (\texttt{phase6},
+\texttt{phase6b}, \texttt{phase6c}), which differ by 0.02 to 0.19; that discrepancy was not chased
+and is noted in Section~\ref{sec:record}.
+
+The corrected calculation changes exactly one thing. Distances are taken under the minimum-image
+convention, the largest connected cluster is then unwrapped by breadth-first search over its own
+contact graph, and the gyration tensor is evaluated on the unwrapped coordinates. Everything else,
+including the 6.0~\AA{} cutoff, the single-linkage criterion, the bead selection and the ten-frame
+average, is identical. Appendix~A gives the full method.
+
+\subsection{What changes}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Asphericity of the largest aggregate, measured two ways on identical frames. The
+uncorrected columns reproduce the value stored in each system's own
+\texttt{last\_frame\_summary.csv} to three decimal places on 16 of these 19 systems; the three
+exceptions are named in Section~\ref{sec:record}. Asphericity
+here is \texttt{tfi\_analysis.py}'s own definition, $1-(\lambda_1+\lambda_2)/\lambda_3$ over the
+sorted gyration-tensor eigenvalues, which runs from $-1$ for a sphere through $0$ for a disc to
+$+1$ for a rod; the tube criterion is $>0.5$. All values are means over the last 10 stored frames,
+which is what the pipeline's own tables use. \emph{Clusters} is the number of connected components
+the same frames are divided into. Optimizer runs and Martini 3 panel runs are 800 molecules in a
+17.0~nm box at 271~mM for 1.25~$\mu$s; the two references are 1200 molecules in a 24.5~nm box at
+135~mM for 1.25~$\mu$s. One replica each.}
+\label{tab:pbcflip}
+\begin{tabular}{lrrrrrl}
+\toprule
+& \multicolumn{2}{c}{uncorrected} & \multicolumn{2}{c}{periodic images handled} & & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+system & asphericity & clusters & asphericity & clusters & wraps box? & verdict \\
+\midrule
+\multicolumn{7}{l}{\textit{Twelve held-out tests of trained parameter sets}}\\
+\texttt{phase6}    & $+0.747$ & 2.0 & $+0.528$ & 1.0 & \textcolor{warn}{\textbf{yes}} & undefined \\
+\texttt{phase6b}   & $-0.208$ & 4.9 & $-0.332$ & 1.0 & no & \no{} both ways \\
+\texttt{phase6c}   & $-0.628$ & 2.7 & $-0.728$ & 1.2 & no & \no{} both ways \\
+\texttt{phase8b}   & $+0.429$ & 2.6 & $+0.369$ & 1.0 & no & \no{} both ways \\
+\texttt{phase9}    & $+0.011$ & 8.6 & $-0.285$ & 1.0 & no & \no{} both ways \\
+\texttt{phase9b}   & $-0.162$ & 3.7 & $-0.033$ & 1.0 & no & \no{} both ways \\
+\texttt{phase13a}  & $+0.823$ & 2.9 & $+0.482$ & 1.1 & \textcolor{warn}{\textbf{yes}} & \textbf{flips} \ok$\rightarrow$\no \\
+\texttt{phase13b}  & $-0.330$ & 2.0 & $-0.829$ & 1.0 & no & \no{} both ways \\
+\texttt{phase13c}  & $-0.480$ & 2.2 & $-0.583$ & 1.0 & no & \no{} both ways \\
+\texttt{phase13d}  & $+0.532$ & 6.3 & $+0.062$ & 1.0 & no & \textbf{flips} \ok$\rightarrow$\no \\
+\texttt{phase13e}  & $+0.164$ & 4.3 & $-0.320$ & 1.0 & no & \no{} both ways \\
+\texttt{phase13f}  & $-0.733$ & 1.7 & $-0.732$ & 1.0 & no & \no{} both ways \\
+\midrule
+\multicolumn{7}{l}{\textit{The six-force-field panel, 800 molecules}}\\
+stock Martini 3       & $+0.464$ & 433.2 & $+0.354$ & 322.1 & no & meaningless$^{a}$ \\
+\texttt{SC4/SC4-Q4}   & $-0.120$ & 11.2 & $-0.575$ & 2.2 & no & \no{} both ways \\
+\texttt{SC3/SC3-Q3}   & $-0.165$ & 9.1  & $-0.273$ & 1.0 & no & \no{} both ways \\
+\texttt{SC4/SC5-Q4}   & $-0.022$ & 10.5 & $-0.305$ & 4.6 & no & \no{} both ways \\
+M2.1-E, dispersed start & $+0.462$ & 7.0 & $+0.603$ & 3.0 & no & \textbf{flips} \no$\rightarrow$\ok \\
+M2.1-E, pre-aggregated  & $+0.674$ & 4.2 & $+0.736$ & 3.5 & \textcolor{warn}{\textbf{yes}} & undefined \\
+M2.1-C, pre-aggregated  & $+0.218$ & 7.6 & $-0.176$ & 2.6 & no & \textbf{flips} within \no \\
+\midrule
+\multicolumn{7}{l}{\textit{References, 1200 molecules}}\\
+\texttt{ff21E\_1200}, tube & $+0.683$ & 16.0 & $+0.872$ & 9.9 & no & \ok{} both ways \\
+\texttt{ff21C\_1200}, blob & $+0.050$ & 11.1 & $-0.022$ & 8.5 & no & \no{} both ways \\
+\bottomrule
+\end{tabular}
+\smallskip
+{\footnotesize $^{a}$ Stock Martini 3 does not aggregate. Its largest cluster is 228 of 6400 beads,
+which is 3.6~\% of the system, so its asphericity describes a transient fragment and carries no
+information about morphology either way.\par}
+\end{table}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.92\textwidth]{project_evaluation/figures/fig2_verdict_flips.png}
+\caption{Asphericity of the largest aggregate scored two ways, for every system in
+Table~\ref{tab:pbcflip}. The horizontal axis is the value the descriptor suite reports, which uses no
+periodic-image treatment. The vertical axis is the same frames with the minimum-image convention
+applied and the largest cluster unwrapped. Dashed lines mark the $>0.5$ tube criterion; the shaded
+quadrants are where the verdict changes. Open orange circles are aggregates that wrap the periodic
+box, so that no gyration-tensor shape is defined for them. The grey square is stock Martini 3, whose
+largest cluster is 3.6~\% of the system. The take-away is that four of twenty-one systems cross the
+threshold, and that the two most tube-like runs by the uncorrected measure are exactly the two that
+wrap the box. Mean of the last 10 stored frames, one replica per system.}
+\end{figure}
+
+Three things in Table~\ref{tab:pbcflip} carry the most weight.
+
+\textbf{The aggregate is essentially always the whole system.} In every one of the twelve held-out
+tests the periodic-image-aware largest cluster covers 6397 to 6400 of 6400 peptide beads. The
+pipeline records anywhere from 3584 to 6397. The quantity the project has been treating as
+``how much condensed'' is largely a record of how a single condensed object happened to be cut by the
+boundary. That also explains a correlation visible in the pipeline's own output and not previously
+reported: across the twelve tests, the pipeline's asphericity and its own largest-cluster size have a
+Pearson correlation of $-0.733$, and its eigenvalue ratio and largest-cluster size correlate at
+$+0.798$. After correction the cluster size is constant at 100~\%, so those correlations are a
+property of the measurement, not of the force fields.
+
+\textbf{Two of the twelve wrap the box.} \texttt{phase6} and \texttt{phase13a} are connected to their
+own periodic images in 10 of 10 frames. A gyration tensor of a periodic object is not defined, so the
+values 0.747 and 0.823 that the record reports for them, and the ``elongated solid rod'' verdict
+built on those values, describe a boundary cut. Section~\ref{sec:percolation} shows what they
+actually are.
+
+\textbf{The correction does not push in one direction.} Three Martini 3 bead-swap sets become
+markedly more spherical once corrected, by 0.11 to 0.46. The rebuilt Martini 2.1-E run becomes more
+elongated, by 0.14, and crosses the threshold upward. Any attempt to treat the fault as a uniform
+offset that cancels in a comparison would be wrong.
+
+% ======================================================================
+\section{Fault 2: \texttt{angular\_uniformity} measures orientation, not shape}
+\label{sec:angu}
+
+\warnbox{\textbf{The finding.} \texttt{perform\_cylindrical\_analysis} takes the azimuthal angle as
+\texttt{arctan2(perp[:,1], perp[:,0])}, using the laboratory $x$ and $y$ components of the
+perpendicular projection. That is only an azimuth about the principal axis when the principal axis
+happens to lie along laboratory $z$. Rotating the same aggregate rigidly changes the reported value
+by up to 7.6 times the pass threshold.}
+
+The measurement is direct. The largest periodic-image-aware cluster was taken from one frame, its
+\texttt{angular\_uniformity} computed with the shipped formula, and then recomputed after six random
+rigid rotations of the same coordinates. A shape property must not move at all.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Angular uniformity, which is the azimuthal entropy deficit about the principal axis, computed
+on identical coordinates before and after rigid rotation. The pass criterion is a value greater than
+0.04. \emph{Shipped formula} is \texttt{tfi\_analysis.py}'s own
+\texttt{compute\_angular\_uniformity} fed by \texttt{perform\_cylindrical\_analysis}.
+\emph{Perpendicular-plane basis} replaces the laboratory $x$ and $y$ components with an orthonormal
+basis of the plane perpendicular to the principal axis, and changes nothing else. One frame per
+system, six rotations drawn from uniformly random unit quaternions.}
+\label{tab:angu}
+\begin{tabular}{lrrrr}
+\toprule
+& \multicolumn{2}{c}{shipped formula} & \multicolumn{2}{c}{perpendicular-plane basis} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+system & as stored & range over 6 rotations & as stored & range over 6 rotations \\
+\midrule
+\texttt{ff21E\_1200}, reference tube & 0.2001 & 0.0223 -- 0.3275 & 0.0255 & 0.0255 -- 0.0255 \\
+\texttt{phase13a}, 800 molecules     & 0.6816 & 0.2512 -- 0.5210 & 0.2832 & 0.2832 -- 0.2832 \\
+\texttt{phase13f}, 800 molecules     & 0.0014 & 0.0011 -- 0.1653 & 0.0012 & 0.0012 -- 0.0012 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.92\textwidth]{project_evaluation/figures/fig3_angular_uniformity_rotation.png}
+\caption{Angular uniformity of three aggregates under rigid rotation. Red circles are the value the
+shipped formula gives for the coordinates as stored; the pale red bar spans what the same formula
+gives for the same coordinates after six random rigid rotations. Blue diamonds are the same quantity
+with the azimuth taken in the plane perpendicular to the principal axis, which is invariant and
+therefore appears as a single point. The dashed line is the 0.04 pass threshold. The take-away is
+that the shipped formula moves by up to 0.31 under a transformation that changes nothing about the
+object, and that under the invariant version the reference tube scores 0.0255 and fails. One frame
+per system.}
+\end{figure}
+
+\textbf{The project has already measured this effect and drew the wrong conclusion from it.} The
+memory note \texttt{feedback\_hollow\_check} records, as Rule~2, that the M2.1-E reference scores
+0.103 in its original orientation and 0.00087 after being rotated to align its principal axis with
+laboratory $z$, and turns that into a build rule: never align a real nanotube to $z$ before writing
+its coordinates. The measurement is right. The conclusion should have been that a quantity which
+changes by two orders of magnitude under a rigid rotation is not measuring the object.
+
+\textbf{What follows.} Every \texttt{angular\_uniformity} value in the project, including those in the
+comparison table of \texttt{plan\_FF\_PMF.md} \S17.5, in Q55.4 and in the panel table of Q68, records
+how the aggregate happened to sit relative to the box axes. Under the invariant version the reference
+tube scores 0.0255 and fails its own 0.04 threshold, so the threshold would also have to be
+re-derived, not merely reused.
+
+% ======================================================================
+\section{Fault 3: \texttt{hollow} never fires, and the reason is structural}
+\label{sec:hollow}
+
+\warnbox{\textbf{The finding.} \texttt{compute\_radial\_density} histograms the cylindrical radius
+without dividing by the shell area, which grows in proportion to the radius. The resulting profile
+rises toward the wall for a filled cylinder and for a hollow one alike, so it usually has no interior
+local minimum for \texttt{is\_hollow\_tube} to find. On the reference nanotube it has two maxima and
+zero minima, and the test returns \textbf{False} without ever evaluating its own criterion.}
+
+The project has recorded for a long time that every system it has ever scored fails \texttt{hollow},
+including Sasselli and Coluzza's own tube-forming M2.1-E reference (Q60). The open question was
+whether 1.25~$\mu$s is too short or the metric is miscalibrated. The measurement below favours the
+metric.
+
+\begin{table}[htbp]
+\centering\small
+\caption{The hollowness test, run as shipped and then with a volume-normalised radial density. The
+shipped test smooths the raw radius histogram over five bins, finds local extrema, and calls the
+aggregate hollow when the first minimum falls below half the first maximum. \emph{Maxima} and
+\emph{minima} are how many the smoothed profile actually has. The volume-normalised column divides
+the same counts by $2\pi r\,\Delta r$ and reports the mean density over the inner 20~\% of the radius
+divided by the peak density, so 0 means an empty lumen and 1 means uniformly filled. Largest
+periodic-image-aware cluster, mean over the last 5 stored frames, one replica each.}
+\label{tab:hollow}
+\begin{tabular}{lrrrr}
+\toprule
+system & shipped verdict & maxima & minima & core / peak density \\
+\midrule
+\texttt{ff21E\_1200}, reference tube, 1200 mol & False, 0.0 of 5 frames & 2.0 & 0.0 & 0.787 \\
+\texttt{ff21C\_1200}, reference blob, 1200 mol & False, 0.0 of 5 frames & 2.2 & 1.2 & 0.489 \\
+M2.1-E panel run, dispersed, 800 mol           & True, 2 of 5 frames    & 2.0 & 0.4 & 0.833 \\
+\texttt{SC4/SC4-Q4} panel run, 800 mol         & False, 0.0 of 5 frames & 2.0 & 0.0 & 0.659 \\
+\texttt{phase13f}, 800 mol                     & False, 0.0 of 5 frames & 2.4 & 1.4 & 0.884 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Three readings, in decreasing order of confidence.
+
+\textbf{The test does not reach its own criterion on the reference tube.} Zero interior minima means
+the branch that compares core to shell is never entered. Returning \texttt{False} in that case is a
+default, not a measurement.
+
+\textbf{The volume-normalised density does not order the two references the way ``tube versus blob''
+would predict.} The reference blob is emptier at its centre, 0.489, than the reference tube, 0.787.
+Either the coarse-grained ``tube'' at this scale is not hollow in the sense the metric intends, or a
+cylindrical radius about a single principal axis is the wrong frame for an object that spans most of
+its box. The reference tube's outer radius under this measurement is 20.1~nm inside a 24.5~nm box,
+which points at the second.
+
+\textbf{One result runs the other way and is worth following up.} Applied to the periodic-image-aware
+cluster, the shipped test returns \texttt{True} in 2 of 5 frames for the rebuilt Martini 2.1-E
+800-molecule run. The pipeline reports 0.0 for that run. It is five frames of one replica, so it is a
+lead rather than a result, but it is the first non-zero hollowness anywhere in this project's own
+scoring.
+
+% ======================================================================
+\section{Fault 4: the shape error bars are 3 to 10 times too small}
+\label{sec:errorbars}
+
+\warnbox{\textbf{The finding.} The reported value averages the last 10 stored frames. A held-out
+800-molecule test stores 1001 frames over 1250~ns, so 10 frames span 11.2~ns, which is 0.9~\% of the
+trajectory. The standard deviation quoted alongside it is the scatter inside that 11.2~ns, and it is
+3.1 to 9.5 times smaller than the same quantity's scatter when it is sampled every 50~ns along the
+whole trajectory.}
+
+The same quantity was recomputed every 50~ns along three complete trajectories.
+Table~\ref{tab:fluct} gives the result.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Asphericity of the largest aggregate sampled every 50~ns, compared with the standard
+deviation the pipeline reports from 10 adjacent frames. \emph{Pipeline definition} is the
+uncorrected calculation; \emph{corrected} applies the minimum-image convention and unwraps. The
+window starts at 300~ns for the two 800-molecule optimizer tests and at 350~ns for the panel run, in
+each case after the aggregate has formed. One replica each.}
+\label{tab:fluct}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & \multicolumn{3}{c}{pipeline definition} & \multicolumn{2}{c}{corrected} & reported \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}
+system & mean & s.d. & range & mean & s.d. & s.d. in table \\
+\midrule
+\texttt{phase13f}, $n=19$              & $-0.617$ & 0.208 & $[-0.799, -0.017]$ & $-0.750$ & 0.061 & 0.067 \\
+\texttt{phase13a}, $n=19$              & $+0.704$ & 0.124 & $[+0.513, +0.886]$ & $+0.497$ & 0.015 & 0.013 \\
+M2.1-E panel, dispersed, $n=18$        & $+0.406$ & 0.221 & $[-0.091, +0.742]$ & $+0.630$ & 0.025 & 0.033 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.98\textwidth]{project_evaluation/figures/fig1_asphericity_vs_time.png}
+\caption{Asphericity of the largest aggregate against time for the rebuilt Martini 2.1-E panel run,
+800 molecules in a 17.0~nm box at 271~mM. The red curve is the descriptor suite's own calculation;
+the blue curve is the same frames with periodic images handled. The dashed line is the $>0.5$ tube
+criterion. The orange band marks the 11.2~ns at the end of the trajectory that the reported value is
+averaged over, and the star marks 0.462, the number the panel table gives for this run. The take-away
+is that the red curve swings from $+0.742$ to $-0.091$ over the second half of the run while the blue
+curve holds within $\pm0.03$, so almost all of the apparent variability comes from the missing
+periodic-image treatment rather than from the physics. One replica, sampled every 50~ns.}
+\end{figure}
+
+Two consequences.
+
+\textbf{The reading window is far shorter than the quantity's own correlation time.} For the
+Martini 2.1-E panel run, the uncorrected asphericity was $-0.091$ at 1200~ns and 0.462 averaged over
+the last 11.2~ns ending at 1250~ns. That is a swing of 0.55 in 50~ns on the number that Q68.5's
+reversal rests on.
+
+\textbf{Almost all of that variability is the fault of Section~\ref{sec:pbc}, so fixing that fixes
+most of this one.} The corrected quantity has a standard deviation of 0.015 to 0.061 where the
+uncorrected one has 0.124 to 0.221, a factor of 3.4 to 8.9. Once the periodic images are handled the
+reported bars, 0.013 to 0.067, are close to honest for an 800-molecule system. Fixing the periodic
+images removes the dominant noise source from the project's headline shape observable, as well as
+moving its value.
+
+\textbf{At 1200 molecules the fluctuation is genuine and much larger.} The M2.1-E reference was
+scored every 187.5~ns from 1.125 to 4.5~$\mu$s using the extended run now on disk. Its corrected
+asphericity has mean $+0.614$ with a standard deviation of 0.162 and a range from $+0.235$ to
+$+0.874$, over 19 samples. Three of the 19 fall below the 0.5 criterion. At that system size the
+aggregate is not a single object; the corrected clustering finds 9.5 components on average. So for
+1200-molecule references the shape number needs a genuine block-averaged error bar even after the
+periodic-image fix.
+
+% ======================================================================
+\section{What the corrected numbers say}
+\label{sec:corrected}
+
+This section restates the two tables the project's conclusions are drawn from, with the periodic
+images handled. It is the answer to the question Q68.5 left open on the day this review was written.
+
+\subsection{The six-force-field panel}
+
+\infobox{\textbf{With periodic images handled, the panel's original claim is restored, and on honest
+data.} The rebuilt Martini 2.1-E run, started from a genuinely dispersed structure, has an
+asphericity of $+0.603$ and passes. All three published Martini 3 bead-swap sets fail, at $-0.575$,
+$-0.273$ and $-0.305$, and the rebuilt Martini 2.1-C run fails at $+0.251$. The uncorrected numbers
+gave $+0.462$ for Martini 2.1-E, which fails, and that is what prompted Q68.5 to withdraw the claim.
+Both Martini 2.1 rows are now dispersed-start runs, so every row in the panel is scored the same way.}
+
+\begin{table}[htbp]
+\centering\small
+\caption{The panel comparison with the shape column corrected. All rows are 800 molecules in a
+17.0~nm box at about 271~mM for 1.25~$\mu$s, one replica each, started dispersed except where
+marked. Asphericity is the mean of the last 10 stored frames on the largest periodic-image-aware
+cluster. Aggregation propensity is taken from the project's own \texttt{ap\_summary.txt} files and is
+unchanged by this review.}
+\label{tab:panelcorrected}
+\begin{tabular}{llrrrl}
+\toprule
+run & force field & aggregation & asphericity & asphericity & verdict \\
+    &             & propensity  & as reported & corrected   & \\
+\midrule
+run1 & stock Martini 3, \texttt{SC4/TC5-Q5} & 1.03 & $+0.464$ & $+0.354$ & does not aggregate \\
+run2 & \texttt{SC4/SC4-Q4}, paper's best    & 3.63 & $-0.120$ & $-0.575$ & \no \\
+run3 & \texttt{SC3/SC3-Q3}                  & 3.81 & $-0.165$ & $-0.273$ & \no \\
+run4 & \texttt{SC4/SC5-Q4}                  & 3.56 & $-0.022$ & $-0.305$ & \no \\
+run5 & Martini 2.1-E, dispersed start       & 3.62 & $+0.462$ & $\mathbf{+0.603}$ & \ok \\
+run6 & Martini 2.1-C, dispersed start & --- & $+0.125$ & $\mathbf{+0.251}$ & \no \\
+\bottomrule
+\end{tabular}
+\smallskip
+{\footnotesize The rebuilt \texttt{run6} finished production at 17:36 on the day this was written and
+its corrected value was measured immediately, so both Martini 2.1 rows now come from genuinely
+dispersed starts. The archived pre-aggregated \texttt{run6}, kept on disk for the record, gave
+$+0.218$ uncorrected and $-0.176$ corrected; it started 99.6~\% clustered and is not a fair
+self-assembly test, so it is not the row used here.\par}
+\end{table}
+
+So the two questions \S26.6 posed can be answered again:
+
+\textbf{Question 1, are the Martini 3 bead-swap tubes the same object as the Martini 2.1-E tube?}
+No. At this box, concentration and duration, Martini 2.1-E is elongated at $+0.603$ and all three
+published Martini 3 sets are compact, at $-0.575$, $-0.273$ and $-0.305$. This is the same answer the
+original Q68.1 gave, but it now rests on a fairly started Martini 2.1-E run and on a shape number that
+is defined in a periodic box.
+
+\textbf{Question 2, do Martini 2.1-E and Martini 2.1-C separate on shape despite sharing a
+two-molecule free-energy curve?} Yes, and this is now the settled version of the comparison. Both
+rows come from genuinely dispersed starts and both are corrected for periodic images: $+0.603$ against
+$+0.251$, a gap of 0.352 that crosses the 0.5 criterion. The uncorrected numbers for the same two
+trajectories give $+0.462$ against $+0.125$, which is the same ordering but places both on the failing
+side of the threshold. So the separation itself was never in doubt; what the correction changes is
+that Martini 2.1-E now lands where a tube-forming reference should.
+
+\subsection{The rod-versus-blob table}
+
+\texttt{plan\_FF\_PMF.md} \S17.5 classifies \texttt{phase6} and \texttt{phase13a} as
+``elongated solid rod'' and everything else as ``blob'', and \texttt{phase13d} as a blob that shifted
+toward the tube criteria. All three of those calls change.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{The three runs whose shape verdict changes, with what replaces it. Percolation rank is
+defined in Section~\ref{sec:percolation}: rank 1 means the aggregate is connected to its own periodic
+image in one direction, so it spans the box. Mean of the last 10 stored frames, one replica each.}
+\label{tab:rodblob}
+\begin{tabular}{llll}
+\toprule
+run & \S17.5 verdict & corrected asphericity & what it actually is \\
+\midrule
+\texttt{phase6}   & elongated solid rod, 0.782 \ok & $+0.528$, undefined & spans the box, rank 1, 10 of 10 frames \\
+\texttt{phase13a} & elongated solid rod, 0.823 \ok & $+0.482$, undefined & spans the box, rank 1, 10 of 10 frames \\
+\texttt{phase13d} & blob shifting to tube, 0.532 \ok & $+0.062$ \no & finite compact aggregate, rank 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{The conclusion \S17.5 draws survives, and its stated reason does not.} \S17.5 concludes that
+whether the peptide-to-water groups were allowed to train tracks rod against blob, and that
+parameter count and the presence of the 80-molecule curve do not. \texttt{phase6} and
+\texttt{phase13a} are indeed the only two runs that froze both water groups at 1.000, and they are
+indeed the only two that behave differently. What they do is span the periodic box, which
+Section~\ref{sec:percolation} measures directly. \texttt{phase13d}'s ``partial exception'' status,
+which \S17.5 records as the largest divergence from a parent in that batch, does not survive: its
+corrected asphericity is $+0.062$, which is close to the middle of the blob range rather than near
+the threshold.
+
+\subsection{One number that does not change}
+
+\texttt{phase13f}'s verdict is unaffected: $-0.733$ uncorrected, $-0.732$ corrected, one cluster in
+both treatments, no wrapping. So Q66.14's central result stands exactly as written. Matching both
+free-energy curves produced a force field that is 28~\% more contacted than its own target and builds
+a compact aggregate. Nothing in this review weakens that.
+
+% ======================================================================
+\section{A shape measure that is defined in a periodic box}
+\label{sec:percolation}
+
+A gyration tensor assumes a finite object. Two of the twelve held-out tests do not have one. Rather
+than patch around that, there is a measurement that is native to the periodic box, needs no
+threshold, and is invariant under rotation and translation.
+
+\textbf{The construction.} Build the contact graph under the minimum-image convention. Walk the
+largest connected component by breadth-first search, giving every bead an image offset. Every edge
+that closes a loop with a non-zero net offset contributes one periodicity vector. The rank of the
+lattice those vectors span classifies the object:
+
+\begin{center}\small
+\begin{tabular}{ll}
+\toprule
+rank & what the aggregate is \\
+\midrule
+0 & a finite object that fits inside the box \\
+1 & spans the box in one direction: a fibre or a tube \\
+2 & spans in two directions: a sheet or a slab \\
+3 & spans in all three: a bulk phase \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Percolation rank of the largest aggregate, measured on the last 10 stored frames of each
+trajectory. 800-molecule systems are 17.0~nm at 271~mM; the two references are 1200 molecules in
+24.5~nm at 135~mM. All are 1.25~$\mu$s, one replica each. Every system gave the same rank in all 10
+frames.}
+\label{tab:percrank}
+\begin{tabular}{llrl}
+\toprule
+system & role & largest cluster & percolation rank \\
+\midrule
+\texttt{phase6}, 800 mol       & trained, 2 parameters, water frozen & 100.0~\% & \textbf{1, spans one direction} \\
+\texttt{phase13a}, 800 mol     & trained, 5 parameters, water frozen & 100.0~\% & \textbf{1, spans one direction} \\
+\midrule
+\texttt{ff21E\_1200}           & reference nanotube                  & 99.2~\%  & 0, finite \\
+\texttt{ff21C\_1200}           & reference amorphous aggregate       & 99.4~\%  & 0, finite \\
+M2.1-E panel, dispersed        & positive control, 800 mol           & 99.7~\%  & 0, finite \\
+\texttt{SC4/SC4-Q4} panel      & paper's best bead set               & 99.8~\%  & 0, finite \\
+stock Martini 3 panel          & negative control                    & 4.4~\%   & 0, finite \\
+\texttt{phase13d}, 800 mol     & trained, 8 parameters               & 100.0~\% & 0, finite \\
+\texttt{phase13f}, 800 mol     & trained, 9 parameters               & 100.0~\% & 0, finite \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\keybox{\textbf{The measure separates the nine systems into exactly two classes, and the split is not
+the one the record expects.} \texttt{phase6} and \texttt{phase13a} are the only two force fields
+anywhere in this project that build an object spanning the simulation box. Neither reference does,
+and neither does the paper's best bead set. Whatever else is true of those two runs, they are the
+only two that produce an extended connected structure rather than a condensed droplet.}
+
+\textbf{What this does not say.} Rank 1 says the object is connected across 17~nm. It does not say the
+object is hollow, ordered, or a nanotube. A dense percolating gel at 271~mM would also score rank 1,
+and 271~mM is roughly 111 times the experimental critical concentration of 2.43~mM, which the project
+has already recorded as a condition where immediate condensation is the correct physics (Q66.6). Ten
+frames of one replica each. The measure should be reported next to a density or a wall-thickness
+number, never alone.
+
+\textbf{Why it is still worth adopting.} It is the only shape statement in this whole set that is
+well defined for every system, including the two the gyration tensor cannot describe. It costs one
+breadth-first search per frame, needs no threshold to be calibrated, and answers a question the
+descriptor suite currently cannot ask at all.
+
+% ======================================================================
+\section{Can the descriptors go back into the optimization?}
+\label{sec:descriptors-back}
+
+The descriptor route was set aside because of the equilibration objection, so a report that asks for
+the descriptor code to be repaired owes an answer to the obvious follow-up: how do they come back
+without bringing the objection back with them. This section answers it. Part of the answer is that
+they can, part is that they can only in a restricted role, and one part is that I could not find a
+way.
+
+\subsection{First, separate the two roles, because only one of them was ever in question}
+
+The objection is a statement about the reweighting identity. Differentiable trajectory reweighting
+estimates $\langle O\rangle_\theta = \sum_i w_i(\theta)\,O(x_i)$, and that is an unbiased estimate of
+the equilibrium average only if the frames $\{x_i\}$ are drawn from the Boltzmann distribution at
+$\theta_{\mathrm{ref}}$. In a spontaneous assembly run they are not, and no amount of extra frames
+repairs it.
+
+\keybox{\textbf{Notice what that condition constrains. It constrains where the frames came from. It
+says nothing about what $O$ is.} A shape descriptor is not more dangerous than any other observable.
+Aggregation propensity fell to the same objection, and it is not a shape descriptor. So the question
+is not whether descriptors are admissible; it is which ensemble anything is computed on.}
+
+That distinction separates two roles the descriptors play, and the objection reaches only one of
+them.
+
+\begin{itemize}[leftmargin=1.4em,itemsep=3pt]
+\item \textbf{As a held-out scorer.} A held-out 800-molecule test is not part of the reweighting
+  identity at all. Nothing is reweighted, no gradient is taken, and $\theta$ is fixed. The objection
+  does not reach it. This is the role the descriptors have today, it is the role every number in
+  Sections~\ref{sec:pbc} to \ref{sec:corrected} sits in, and it is the role the repairs asked for in
+  Section~\ref{sec:plan} are for. \textbf{Those repairs are needed whether or not the descriptors ever
+  re-enter a loss}, because the panel comparison and the rod-versus-blob table are already being read
+  as results.
+\item \textbf{As a term in the training loss.} This is what the objection killed, and it is the
+  subject of the rest of this section.
+\end{itemize}
+
+\subsection{Second, there are two barriers, not one, and they close from opposite sides}
+
+\textbf{Barrier 1 is the equilibration objection.} The reference frames must be equilibrium frames.
+
+\textbf{Barrier 2 is gradient support, recorded as Q23 and independent of the first.} Reweighting can
+only move probability mass between values the reference frames already contain. If diphenylalanine
+stays dissolved under stock Martini 3, then no frame contains a tube, the tube formation index is
+zero on every frame, and $\partial\langle \mathrm{TFI}\rangle/\partial\theta$ is not small but
+identically zero for every $\theta$. Measured on the one optimizer run whose reference trajectories
+survive: $|\mathrm{corr}(O, U_g)|\le 0.37$ for every morphology axis against every trainable group,
+against 0.51 to 0.91 for solvent-accessible surface area, and the soft hollowness axis was identically
+zero on all 31 frames at iteration 48.
+
+\warnbox{\textbf{The two barriers pull in opposite directions, and that is the whole difficulty.}
+Barrier 1 says do not use an ensemble that is still assembling. Barrier 2 says the ensemble must
+nevertheless contain the morphology you are targeting, and must contain it with enough spread for a
+derivative to exist. A seeded, restrained ensemble satisfies the first. Section~\ref{sec:seedcost}
+measures what it does to the second.}
+
+\subsection{Route 1: descriptors on a seeded, restrained ensemble. Measured, and it fails Barrier 2}
+\label{sec:seedcost}
+
+This is the obvious candidate, because it is exactly how the free-energy fork escaped the objection
+for distance. Take a preformed aggregate, restrain what has to be restrained, sample locally, and
+compute the descriptor on that ensemble. It is equilibrium by construction in the same sense an
+umbrella window is, and the machinery already exists: \texttt{descriptor\_metrics.py} in the
+\texttt{FF\_self\_assembly\_AP\_TFI} fork already reweights a per-frame descriptor series with
+Boltzmann weights.
+
+The 80-molecule target is exactly such an ensemble, so the question can be answered with data already
+on disk. Its topology position-restrains every backbone bead at 1000~kJ mol$^{-1}$ nm$^{-2}$ and
+leaves every side chain free.
+
+\begin{table}[htbp]
+\centering\small
+\caption{How much shape variation is left for a gradient to use. Each row is the largest
+periodic-image-aware aggregate, sampled evenly over the last 80~\% of the trajectory. The two
+80-molecule rows are single umbrella windows from \texttt{phase13f}'s own iteration-0 reference bank,
+25~ns each, backbone restrained at 1000~kJ mol$^{-1}$ nm$^{-2}$. The two 800-molecule rows are
+held-out tests, 1.25~$\mu$s, no restraints. Radius of gyration is reported with its coefficient of
+variation, which is the quantity a derivative has to work against.}
+\label{tab:gradsupport}
+\begin{tabular}{lrrrr}
+\toprule
+ensemble & frames & asphericity & radius of gyration (\AA) & \multicolumn{1}{c}{$R_g$ coeff.\ of variation} \\
+\midrule
+80-mer window \texttt{w2p80}, seeded + restrained & 63 & $+0.028\pm0.020$ & $18.61\pm0.09$ & 0.005 \\
+80-mer window \texttt{w4p50}, seeded + restrained & 63 & $+0.037\pm0.024$ & $18.55\pm0.09$ & 0.005 \\
+\texttt{phase13f} 800-mol test, free              & 63 & $-0.326\pm0.590$ & $42.42\pm13.36$ & 0.315 \\
+M2.1-E panel run, 800-mol, free                   & 60 & $+0.126\pm0.411$ & $77.53\pm9.08$ & 0.117 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\warnbox{\textbf{The restraint that makes the ensemble admissible removes almost all of the signal.}
+The frame-to-frame spread of asphericity is 0.020 to 0.024 in the seeded, restrained ensemble against
+0.41 to 0.59 in the free one, a factor of \textbf{20 to 25}. The radius of gyration varies by 0.5~\%
+against 12 to 32~\%, a factor of 25 to 65. The aggregate's global shape is not being sampled; it is
+being held.}
+
+Two further points make this worse rather than better.
+
+\textbf{The seed is not the shape being targeted.} The 80-molecule aggregate's own asphericity is
+$+0.028$ to $+0.037$, which is close to isotropic. Training a tube-shaped target on it asks the
+reweighting to reach a value the reference ensemble does not contain, which is Barrier 2 again in its
+original form.
+
+\textbf{A weaker restraint does not obviously rescue it.} The restraint has to remove the
+dissolution mode without fixing the shape. Any restraint weak enough to leave the shape free is weak
+enough for stock Martini 3 to take the seed apart: given the same carved 80-molecule aggregate,
+Martini 2.1-E holds 80 of 80 for 5~ns while Martini 3 breaks it into 13 fragments. So the observable
+would be undefined at exactly the parameter values the optimizer starts from. A curriculum gate could
+switch such a term on later, and the \texttt{FF\_self\_assembly\_AP\_TFI} fork already has one, but
+that is a way of postponing the term rather than a way of making it well posed.
+
+\textbf{Verdict: Route 1 does not work, and the reason is structural rather than an implementation
+detail.} Seeding buys equilibrium by removing the mode that is slow. The shape is that mode.
+
+\subsection{Route 2: a free-energy target that carries shape information. Open, but measured empty}
+
+This route clears both barriers cleanly. Measure a free energy that depends on morphology, put it in
+the loss as a third profile beside the other two, and nothing about the estimator changes. The
+natural candidate already exists: the free energy of detaching one molecule from a tube lattice site
+against the same quantity for an amorphous aggregate at matched molecule count.
+
+It has been measured. Phase~12 found that the blob-versus-tube gap \emph{within} a force field is at
+most 2.7~kJ/mol, against a force-field-versus-force-field gap \emph{at fixed shape} of at least
+15.6~kJ/mol. Three further quantities give the same null. The tube and blob references differ by at
+most 0.09 percentage points in contact composition across all six bead-site pairs. The orientation
+profile and the pair-level registry are both null. That is four independent thermodynamic and
+structural quantities that do not separate a tube from an amorphous aggregate.
+
+\infobox{\textbf{This is the tension the whole question sits on, stated plainly.} The shape
+descriptors are, on the corrected numbers of Section~\ref{sec:corrected}, the only measurement in this
+project that separates a tube from a blob: $+0.603$ against $-0.176$ in the panel, and $+0.872$
+against $-0.022$ in the two references. Every free-energy and pair-level quantity tried so far does
+not separate them. So the descriptors carry the information the training objective cannot see, and
+that is exactly why they cannot be trained on.}
+
+Route 2 is not closed. Two of Phase~12's four numbers are lower bounds rather than resolved well
+depths, so extending those windows inward would settle whether the 2.7~kJ/mol gap is real or an
+artefact of an unbracketed minimum. That is a modest amount of compute and it is worth doing before
+this route is written off. But as it stands the door is open and the room is empty.
+
+\subsection{Route 3: bias a shape coordinate directly. Principled, and blocked today}
+
+The rigorous answer is the same one the fork already used for distance: pick a collective variable
+that interpolates between an amorphous aggregate and a tube, umbrella-sample along it, and target the
+resulting free-energy profile. Along the biased coordinate the ensemble is equilibrium by
+construction, and the profile depends on $\theta$, so both barriers fall.
+
+It is blocked by a concrete obstacle. This project has no periodic-boundary-safe many-body shape
+collective variable. Radius of gyration was already found unusable for unbonded molecules under
+periodic boundaries, because the whole-molecule reconstruction walks a bond graph that does not exist
+between separate molecules; measured values ran from 5.45 to 34.06~nm in a 13.7~nm box.
+Section~\ref{sec:pbc} adds the sharper form of the same problem: the aggregate wraps the box in two of
+the twelve held-out tests, and a gyration tensor is undefined for a periodic object, so an
+asphericity-based collective variable would be undefined there too.
+
+The percolation rank of Section~\ref{sec:percolation} is periodic-boundary-native and would not have
+that problem, but it is integer-valued, so it cannot be biased smoothly and cannot carry a gradient. A
+continuous, periodic-boundary-safe shape coordinate would have to be designed and validated first.
+\textbf{I do not have one to offer.}
+
+\subsection{Route 4: ranking rather than training, with the assumption turned into a measurement}
+
+This is the route the project already chose, and it is the one that works. Fit the free energies
+first. Compute the sensitivity matrix at the fitted point and split the parameter space by singular
+value: the stiff directions are determined by the free-energy target, the soft ones are not. The
+identifiability sweep puts that at about four resolvable directions out of six, seven or nine
+parameters, so five of nine directions are left undetermined. Along those five the free-energy loss is
+degenerate: every point on that manifold satisfies the training objective equally well. Choose among
+them by running a handful of candidates and scoring them with the descriptors.
+
+\textbf{Why this escapes the objection.} The descriptors never enter a gradient, so they never have to
+satisfy the reweighting identity. They order a small number of candidates rather than estimating a
+value for any of them.
+
+\textbf{The hole in the argument as it currently stands.} The justification given is that every
+candidate is run at the same box, concentration, length and start, so each carries the same bias, and
+a shared bias cancels in a ranking though not in a value. That is right only if the candidates are at
+the same point on their own assembly curves at the time the descriptor is read. They are not. Measured
+at matched conditions, the time to reach 25~\% condensed ranges from 6.25 to 12.50~ns across force
+fields and the time to 90~\% from 43.75 to 250~ns. At 1.25~$\mu$s different candidates are at
+different stages, so the bias is not shared in any guaranteed way.
+
+\keybox{\textbf{The repair is cheap, it needs no new simulation, and it has already been run in
+part.} Score the descriptor at many times along each trajectory and require the ordering to be stable.
+If the order at 400~ns is the order at 1250~ns, then whatever bias remains is not reordering the
+candidates, and the ranking claim rests on a measurement rather than on an assumption.}
+
+Run on three systems with the corrected measurement, sampled every 50~ns from 350 to 1200~ns, 18
+samples each:
+
+\begin{center}\small
+\begin{tabular}{lrl}
+\toprule
+system & band over 18 samples & ordering \\
+\midrule
+Martini 2.1-E panel run, 800 mol & $+0.585$ to $+0.673$ & first at all 18 times \\
+\texttt{phase13a}, 800 mol       & $+0.474$ to $+0.518$ & second at all 18 times \\
+\texttt{phase13f}, 800 mol       & $-0.881$ to $-0.640$ & third at all 18 times \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The three bands never overlap, so the ordering is unambiguous at every sampled time. \textbf{The
+ranking premise survives its own test.} The same test run on the uncorrected measurement gives a
+different picture: the top two bands overlap, at $-0.091$ to $+0.742$ and $+0.513$ to $+0.886$, the
+ordering between them flips at one of the 18 times, and the ordering it mostly gives is the
+\emph{opposite} of the corrected one. So the stability test works, and it also catches
+Section~\ref{sec:pbc}.
+
+Two further stability tests remain, in order of cost. Two replicas at two candidate points, which is
+the check already proposed for this route. Then a seeded start against a dispersed start at the same
+parameters, which is the starting-configuration hysteresis idea applied to morphology and is the one
+that can genuinely fail.
+
+\subsection{Route 5: the one place a descriptor can carry a gradient honestly}
+
+There is one construction where a shape observable is an equilibrium observable in the strict sense,
+and it follows from the same ratio that justified the umbrella windows: run length over correlation
+time. If the aggregation state itself forms and breaks many times within the run, then the ensemble of
+shapes is the equilibrium ensemble, and a shape average over it is a legitimate target.
+
+That is plausible at 30 to 60 molecules in a small box at high concentration, where clusters
+associate and dissociate repeatedly. It has never been checked in this project. It comes with its own
+falsifiable test, which is what the original objection asked for: count the association and
+dissociation events, and require a dispersed start and a condensed start to give the same
+distribution. If the events are rare, the construction fails and says so.
+
+\textbf{What could be trained there is not tube morphology.} At 50 molecules any layout gives an
+eigenvalue ratio of about 0.9 against a tube criterion of below 0.30, so the tube formation index is
+geometrically unreachable and its gradient is zero for a second, purely geometric reason. What is
+reachable is anisotropy and contact composition conditioned on cluster size. That is the rung of the
+observable curriculum where, in Q23's own words, gradient support appears once any cluster forms, and
+it is the stage the all-atom literature says sets the mechanism: early association is electrostatically
+steered by the termini, not aromatic-packed, and early aggregates are not nanotubes.
+
+\subsection{The answer, in one paragraph}
+
+\keybox{The descriptors can go back as a \textbf{held-out scorer} immediately, because that role was
+never inside the reweighting identity, and that is the role the repairs in Section~\ref{sec:plan} are
+for. They can go back as a \textbf{ranker over the free-energy-degenerate directions}, provided the
+ordering's stability is measured rather than assumed; the first of those measurements is above and it
+passes. They can go back as a \textbf{gradient target only on a system whose aggregation state is
+demonstrably reversible within the run}, and there they will train early-aggregate anisotropy, not
+tube morphology. \textbf{For a tube-morphology term in the training loss at 800 to 1200 molecules from
+a dispersed start, I could not find a way, and I do not believe one exists inside this framework.}
+The two barriers close on it from opposite sides: the ensemble that is admissible does not contain the
+morphology, and the ensemble that contains it is not admissible.}
+
+\subsection{The cheapest thing to do before building any of this}
+
+Before any new observable is written, compute $\mathrm{Cov}(O, U_g)$ on frames that already exist.
+The relation $\partial\langle O\rangle/\partial \log s_g = -\beta\,\mathrm{Cov}(O, U_g)$ means that
+this single number decides whether a target can be optimized at all, and it costs minutes rather than
+a campaign. The material is on disk: \texttt{phase13f}'s own iteration-0 reference bank holds 24
+seeded 80-molecule windows with 1250 frames each, and Phase~12's blob and tube seed systems hold the
+unrestrained counterparts. Table~\ref{tab:gradsupport} is the first half of that measurement, computed
+from the variance alone. Running the full covariance against each trainable group would settle Route~1
+completely rather than by inference from the spread.
+
+% ======================================================================
+\section{Smaller problems found in the record}
+\label{sec:record}
+
+None of these changes a scientific conclusion. All of them would cost time or credibility later.
+
+\textbf{The aggregation-propensity numerator is still unfixed in both aggregation-propensity forks.}
+Q34.2 recorded on 4~August 2026 that \texttt{loss\_fn} uses the frame at 1.25~ns of the current run
+as the starting surface area, so the run buried 62~\% of its surface while reporting a propensity of
+about 1.0, and called it a two-line fix that should be made. As of today
+\texttt{FF\_self\_assembly/opt\_wet\_m3.py:1357} and
+\texttt{FF\_self\_assembly\_AP\_TFI/opt\_wet\_m3.py:1431} both still read
+\texttt{sasa\_values[0]}. The 400-molecule campaign is built and launchable and would inherit it.
+
+\textbf{Twelve launcher copies still carry \texttt{-pin on} without a \texttt{-pinoffset}.} Rule R5.5
+records a measured 177-fold throughput collapse from exactly this, and item 10 of that rule asks that
+these be fixed before reuse. The files are the twelve
+\texttt{FF\_self\_assembly\_PMF/output/*/test/run\_test.sh} copies and
+\texttt{test/realistic\{1200,1600\}\_defaultMartini3/run\_segments.sh} line 62. Any new held-out test
+copied from one of them starts with the fault in place. The plan in Section~\ref{sec:plan} asks for
+several new held-out tests, so this is worth ten minutes now.
+
+\textbf{Two planning files give opposite instructions on \texttt{water\_water}.} \texttt{plan.md}
+line 109 lists it under ``Closed by measurement, do not reopen''. \texttt{plan\_FF\_PMF.md} \S29
+items 5 and 6 are two approved training campaigns that include it over the full [0.70, 1.60] range,
+following the direct freezing test recorded as Q67. One of the two needs a line added.
+
+\textbf{\texttt{context.md} is advertised as the entry point and is five weeks stale.} Its header
+says last reviewed 14~July 2026, and its \S8 still describes the current state as
+``descriptor-driven for TFI'', which was superseded by the free-energy fork on 9~August. Its later
+sections do carry the newer material, so a reader who stops at \S8 gets the wrong picture.
+
+\textbf{Two different quantities are both called asphericity.} \texttt{TFI.asphericity} is
+$1-(\lambda_1+\lambda_2)/\lambda_3$, runs from $-1$ to $+1$, and passes above 0.5.
+\texttt{VFI.asphericity} is $\sum_i(\lambda_i-\bar\lambda)^2/(2\bar\lambda^2)$, is non-negative, and
+passes below 1.1. They sit as adjacent rows in the same
+\texttt{last\_frame\_summary.csv}. Neither matches the standard definition, under which a sphere
+scores 0 rather than $-1$. In a thesis this needs its formula written out at first use, or a reader
+will assume the standard meaning and read every sign backwards.
+
+\textbf{The sheet index adds nothing beyond the aggregate index.} Across the twelve held-out tests,
+\texttt{SFI.sheet\_size} and \texttt{ADI.largest\_cluster\_size} correlate at $+0.999$. Divided by the
+eight beads per molecule they are the same quantity. Reporting both as independent evidence would
+double-count.
+
+\textbf{Three descriptor tables do not reproduce.} The reimplementation described in Appendix~A
+matches the stored \texttt{last\_frame\_summary.csv} to three decimals on 16 of 19 systems and differs
+by 0.02, 0.02 and 0.19 on \texttt{phase6}, \texttt{phase6b} and \texttt{phase6c}. Their summary files
+are newer than their trajectories, so staleness is not the explanation. The likely cause is
+\texttt{make\_last\_frame\_tables.py}'s rule of preferring gate-passing aggregates, which can select a
+different cluster in some frames. Worth ten minutes before any of those three numbers is quoted
+again.
+
+% ======================================================================
+\section{Gaps in the experimental design}
+\label{sec:gaps}
+
+\subsection{The one reachable published tube-former has never been tested at scale}
+
+\warnbox{\texttt{SC3/TC3-Q3} is the only published tube-forming Martini 3 bead set that lies inside
+the optimizer's own $\varepsilon$-only search space. It is absent from the six-force-field panel and
+has never been run at 800 molecules.}
+
+The panel holds stock \texttt{SC4/TC5-Q5}, \texttt{SC4/SC4-Q4}, \texttt{SC3/SC3-Q3},
+\texttt{SC4/SC5-Q4}, Martini 2.1-E and Martini 2.1-C. This was verified by reading each run's own
+\texttt{inputs/FF\_cg.itp}. \texttt{SC3/TC3-Q3} appears nowhere.
+
+Its absence matters more than the others'. The reachability study
+\texttt{FINDINGS-2026-08-01-} \texttt{m21-vs-m3-reachability.md} establishes that all three aromatic self-pairs
+are identical in $\varepsilon$ and $\sigma$ between the C3 and C4/C5 bead families, so
+\texttt{SC3/TC3-Q3} is a pure well-depth move with a maximum $\sigma$ deviation of 2.9~\%. Every other
+tube-forming set needs a bead-size change of about 21~\% in $\sigma$ and is out of reach. So
+\texttt{SC3/TC3-Q3} is the ceiling on what the current search space can achieve, and nobody has
+measured what that ceiling looks like at the scale where tubes are judged.
+
+Two outcomes, both useful. If it builds a tube at 800 molecules, the optimizer has a reachable target
+that is not Martini 2.1-E, which answers Q36's objection that the current target rejects the best
+known answer. If it does not, the $\varepsilon$-only route has a measured upper bound, and the case
+for opening the bead-size class becomes a measurement rather than an argument.
+
+Cost: one run, about 6.5~hours, plus its analysis. It is a four-string edit of the existing panel
+topology, exactly like runs 2 to 4.
+
+\subsection{No morphology result in the project has a replicate}
+
+Every 800-molecule test is one replica. That is stated plainly in the campaign's own ``what is not
+solid'' list, and it has not changed.
+
+There is a cheaper route to an error bar than repeating a run, and the material for it already
+exists. Three optimizations were run from a displaced second starting point and finished. They are
+the \texttt{2ndstart} companions of \texttt{phase6b} at two parameters, \texttt{phase6b} at three
+parameters in the older group scheme, and \texttt{phase6c} at four parameters. None of the three has
+a \texttt{test/} directory. Their trained
+parameters land close to their partners: \texttt{phase6c} at (1.204, 1.167, 0.860, 0.870) against its
+second start at (1.243, 1.169, 0.858, 0.887). Running the three held-out tests would measure
+something the project has never measured: whether two parameter sets that the optimizer regards as
+the same answer give the same morphology. If they do not, every rod-against-blob call in \S17.5 is
+inside the noise.
+
+Cost: three runs, about 6.5~hours each, plus analysis. This is the single best value for money in
+this report.
+
+\subsection{Two validation gates were never measured for the 80-molecule system}
+
+\texttt{plan\_FF\_PMF.md} \S10 records G6, estimator agreement inside the loop, and G7, coordinate
+faithfulness, as measured for the two-molecule system and explicitly not measured for the
+80-molecule one. The 80-molecule curve is the one that fails both equilibration checks at its own
+minimum, and it carries between 35 and 63~\% of the loss in the four joint campaigns. Its two
+outstanding gates are the ones that would say whether the estimator and the reaction coordinate are
+behaving there. Both are analysis on data already on disk.
+
+\subsection{A 4.65~$\mu$s reference trajectory is finished enough to score}
+
+The extended Martini 2.1-E 1200-molecule run is on this machine, under
+\texttt{EvalMARTINI3\_ShortPeptides/} \texttt{simulations/FF\_martini21E/step0\_5/}. It reached
+4.65~$\mu$s of 5~$\mu$s at 16:50 today. Q60 records the question it was launched to answer as pending. It is 3.7
+times the 1.25~$\mu$s the project normally samples, and Section~\ref{sec:errorbars} already used part
+of it. Scoring it with the full descriptor suite costs an analysis run, no new simulation.
+
+% ======================================================================
+\section{The ranked plan}
+\label{sec:plan}
+
+Ordered by evidence gained per hour. Nothing in Tier~0 needs a simulation.
+
+\subsection*{Tier 0: analysis only, about two days of work in total}
+
+\begin{enumerate}[leftmargin=1.6em,itemsep=4pt]
+\item \textbf{Add minimum-image distances and cluster unwrapping to the descriptor suite, then
+  re-score everything.} One change to \texttt{identify\_aggregates} in each of the five scripts, plus
+  an unwrap step before any gyration tensor is taken. Re-run over the 12 held-out tests, the panel,
+  the two references and the two realistic targets. Report a wrapping flag beside every shape number
+  and refuse to print a gyration-tensor shape for an aggregate that wraps.
+\item \textbf{Replace the azimuth in \texttt{perform\_cylindrical\_analysis} with the
+  perpendicular-plane basis, and re-derive the 0.04 threshold.} Under the invariant version the
+  reference tube scores 0.0255, so the old threshold cannot simply be carried over.
+\item \textbf{Rebuild the hollowness test on a volume-normalised radial density, and give it a
+  positive control before trusting it.} The synthetic tube library already contains structures that
+  are hollow by construction; if the rebuilt test does not identify those, it is still wrong.
+\item \textbf{Recompute every shape error bar by block averaging over the whole trajectory}, not from
+  10 adjacent frames. Table~\ref{tab:fluct} suggests the honest figure is 0.015 to 0.06 after the
+  periodic-image fix and about 0.16 for a 1200-molecule reference.
+\item \textbf{Adopt the percolation rank} of Section~\ref{sec:percolation} as a logged quantity on
+  every held-out test. It is about twenty lines and it is the only shape statement that is defined
+  for every system.
+\item \textbf{Score the 4.65~$\mu$s Martini 2.1-E reference} and close Q60.
+\item \textbf{Correct the record.} Q68's table, \S17.5's outcome column, and every
+  \texttt{angular\_uniformity} value that has been quoted. Fix the twelve \texttt{-pin on} launchers,
+  the aggregation-propensity numerator in both forks, and the \texttt{water\_water} contradiction
+  between \texttt{plan.md} and \texttt{plan\_FF\_PMF.md}.
+\item \textbf{Measure G6 and G7 for the 80-molecule system.}
+\item \textbf{Compute $\mathrm{Cov}(O, U_g)$ for each descriptor against each trainable group}, on
+  \texttt{phase13f}'s own iteration-0 80-molecule reference bank and on Phase 12's blob and tube
+  seeds. It is the number that decides whether any seeded-ensemble descriptor target could carry a
+  gradient, it costs minutes, and Section~\ref{sec:descriptors-back} leaves Route 1 resting on a
+  variance argument until it is run.
+\end{enumerate}
+
+\subsection*{Tier 1: cheap simulation, about 26 GPU-hours in total}
+
+\begin{enumerate}[leftmargin=1.6em,itemsep=4pt,start=9]
+\item \textbf{Run \texttt{SC3/TC3-Q3} as a seventh panel member}, 800 molecules, 17.0~nm, 271~mM,
+  1.25~$\mu$s. About 6.5~hours. This is the measurement that bounds what an $\varepsilon$-only search
+  can achieve.
+\item \textbf{Run the three held-out tests for the second-start replicate parameter sets.} About
+  19.5~hours. This is the project's first error bar on a morphology verdict.
+\item \textbf{Score \texttt{phase6} and \texttt{phase13a} properly.} They are the only two spanning
+  objects in the whole set and they were misclassified by a broken measurement. What they are is
+  worth knowing: measure wall thickness, radial density and the number of molecules per cross-section
+  along the spanning direction.
+\end{enumerate}
+
+\subsection*{Tier 2: where the science goes next}
+
+\begin{enumerate}[leftmargin=1.6em,itemsep=4pt,start=12]
+\item \textbf{The staged route stays the right plan, and Tier 0 is now a precondition for it.}
+  Q49.3 and Q50.8 propose fitting the free energies first, then searching only the directions the
+  free-energy target cannot resolve, and scoring morphology by ranking a handful of candidates rather
+  than by gradient. Section~\ref{sec:descriptors-back} works through why that escapes the
+  equilibration objection, where its own argument has a hole, and how to close it with a measurement
+  that costs nothing. Two things follow for the order of work. Stage 2 should not start until items 1
+  to 5 are done, because a metric that changes verdict depending on where a boundary cuts is not an
+  error the candidates share in any controlled way. And the ordering-stability test of
+  Section~\ref{sec:descriptors-back} should be run on every candidate as a matter of course, since
+  the trajectories are already there.
+\item \textbf{Settle Route 2 rather than leaving it open.} Two of Phase 12's four blob-versus-tube
+  detachment numbers are lower bounds, not resolved well depths, so the measured 2.7~kJ/mol
+  shape gap may be an artefact of an unbracketed minimum. Extending those windows inward is a modest
+  amount of compute and it decides whether a morphology-carrying free-energy target exists at all.
+  If it does, it is the cleanest way for shape to enter the loss, because it needs no new estimator
+  and no new observable class.
+\item \textbf{Reopen the target question with corrected morphology in hand.} Q36 recommended a
+  consensus target and a chemically admissible box, Q37.1 decided to keep Martini 2.1-E for the time
+  being, and nothing since has revisited it. Two things have changed. Martini 2.1-E now has a fair,
+  dispersed-start 800-molecule measurement of its own, and the shape numbers used to score candidates
+  are about to become trustworthy. Re-score all twelve trained sets and all published bead sets
+  against both targets and decide with data.
+\item \textbf{Test the charge-resolved backbone as one measurement, not as a parameter.} Q66.3 works
+  out that splitting \texttt{backbone\_backbone} by terminal charge requires instantiating Martini 3's
+  own \texttt{Q5p} and \texttt{Q5n} beads. It lowers the count-weighted backbone-to-backbone well
+  depth by 5.8~\% and raises the N-terminus-to-ring attraction, and both of those point the direction
+  four independent observables say is needed. It is a bead swap, so it is one \texttt{grompp} away.
+\item \textbf{Small water is the one untried lever with a published positive result.} Q49.5 records
+  that Martini 3 with small water recovers aggregation of diphenylalanine at a propensity of about
+  2.57 and forms nanodiscs (van Teijlingen, Smith and Tuttle, \textit{Acc.\ Chem.\ Res.} 2023). That
+  is neither a peptide bead change nor a well-depth change; it is solvent resolution, and it is a
+  legal Martini 3 setting. Every system in this project uses only the standard \texttt{W} bead. One
+  800-molecule run with \texttt{SW} water would say whether the failure this thesis is trying to fix
+  is partly a solvent-resolution artefact.
+\item \textbf{Decide explicitly what to do about the three ring-to-ring parameters.} Q61.7 records
+  that \texttt{phase13f} trains \texttt{S\_ring\_S\_ring}, \texttt{S\_ring\_T\_ring} and
+  \texttt{T\_ring\_T\_ring} to 1.125, 1.186 and 1.183, and that no Martini 3 bead assignment can
+  produce any of those values, because ring-to-ring well depth is fixed by the size class. Those
+  three are the least transferable part of the answer. Either freeze them at 1.000 for an answer that
+  can be written as a bead assignment, or keep them free and say plainly in the thesis that the
+  result is not expressible in stock Martini 3.
+\end{enumerate}
+
+\subsection*{What to do with the two jobs that are running}
+
+Phase~15 answers whether both free-energy curves can still be matched without training
+\texttt{backbone\_backbone}. That question is unaffected by anything in this review, because it is
+answered from the loss, not from the descriptors. Let it finish. Its held-out test should wait until
+Tier~0 item~1 is done, so that its morphology is scored once, correctly.
+
+The rebuilt Martini 2.1-C panel run finished while this report was being written, and its corrected
+number is already in Table~\ref{tab:panelcorrected}. Nothing is outstanding there. The one thing to
+carry forward is the framing: the correction did not create the separation between Martini 2.1-E and
+Martini 2.1-C, which is present in the uncorrected numbers too at $+0.462$ against $+0.125$. What it
+changed is that Martini 2.1-E moved to the passing side of the criterion.
+
+% ======================================================================
+\section{What this review does not settle}
+
+\textbf{It does not say the free-energy route is wrong.} The two-molecule curve is the best-audited
+measurement in the project. The 80-molecule curve has a localised, twice-measured caveat at its own
+minimum. The crystal-growth curve is now valid and its worst drift failure has been cleared. None of
+that is touched here.
+
+\textbf{It does not say any force field forms a nanotube.} Correcting the periodic images moves
+Martini 2.1-E above an asphericity threshold. Elongation is not hollowness, and the hollowness test is
+the one that Section~\ref{sec:hollow} shows cannot currently answer the question either way.
+
+\textbf{Every shape number here is one replica.} The corrections come from ten frames per system,
+except where a time series is explicitly quoted. The percolation ranks come from ten frames each and
+were identical across all ten in every case, which is reassuring but is not an error bar.
+
+\textbf{The volume-normalised hollowness numbers are a diagnostic, not a proposed metric.} They show
+that the shipped test does not reach its own criterion and that the two references are not ordered the
+way ``tube versus blob'' predicts. Designing the replacement needs a positive control, which
+Section~\ref{sec:plan} item~3 asks for.
+
+\textbf{The percolation rank is new to this project and has been run on nine systems.} It should be
+run on all of them, and reported next to a density measurement, before being used to decide anything.
+
+\textbf{Section~\ref{sec:descriptors-back}'s negative answer is bounded by this framework, not by
+physics.} It says that a tube-morphology term cannot be put into a differentiable-trajectory-reweighting
+loss over a spontaneously assembling 800-molecule ensemble. It does not say no method can target
+morphology. A method that does not reweight a fixed reference ensemble, for example a direct
+free-energy calculation along a designed shape coordinate, is not covered by the argument, and
+Route 3 fails there on a missing tool rather than on a principle.
+
+\textbf{Table~\ref{tab:gradsupport} measures variance, not covariance.} Zero variance forces zero
+gradient, so the factor of 20 to 25 is a real upper bound on what a seeded ensemble can supply. The
+full statement needs $\mathrm{Cov}(O, U_g)$ against each trainable group, which is minutes of work on
+frames already on disk and is asked for in Section~\ref{sec:plan}.
+
+\textbf{Nothing here was launched, changed or committed.} No simulation was started, no analysis
+output was overwritten, and no source file outside
+\texttt{reports/project\_evaluation/} was modified.
+
+% ======================================================================
+\appendix
+\section{How every number in this report was computed}
+
+All measurements were made on this machine on 21~August 2026, from trajectory files already on disk.
+No simulation was run.
+
+\textbf{Selection and clustering.} Peptide beads were selected with
+\texttt{name BB or name SC1 or name SC2 or name SC3}, which is the selection
+\texttt{analyze\_800ff\_test.sh} itself passes. Two clusterings were computed on the same coordinates:
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+\item \emph{As the pipeline does it.} \texttt{scipy.cluster.hierarchy.linkage(positions, 'single',
+  'euclidean')} followed by \texttt{fcluster(..., t=6.0, criterion='distance')}, on the stored
+  coordinates, which is a transcription of \texttt{tfi\_analysis.py} lines 72--73.
+\item \emph{Periodic images handled.} \texttt{MDAnalysis.lib.distances.self\_capped\_distance} with
+  \texttt{max\_cutoff=6.0} and the frame's own box, then connected components of the resulting graph.
+  The two are the same algorithm; only the distance metric differs.
+\end{itemize}
+
+\textbf{Unwrapping.} The largest periodic-image-aware cluster is walked breadth-first over its own
+contact graph. Each bead receives the image offset implied by the edge it was reached through. An edge
+that closes a loop with a non-zero net offset marks the cluster as wrapping the box, and its
+periodicity vector is recorded.
+
+\textbf{Shape.} Asphericity uses \texttt{compute\_shape\_anisotropy}'s own formula,
+$1-(\lambda_1+\lambda_2)/\lambda_3$ over the sorted eigenvalues of
+$\mathbf{G}=\frac{1}{N}\sum_i \mathbf{r}_i\mathbf{r}_i^{\mathsf T}$ about the cluster centre.
+Eigenvalue ratio is $\lambda_1/\lambda_3$.
+
+\textbf{Averaging.} Ten stored frames unless stated otherwise, matching
+\texttt{make\_last\_frame\_tables.py}'s \texttt{--last-frames 10} default. Time series in
+Section~\ref{sec:errorbars} sample every 40th stored frame, which is 50~ns for an 800-molecule test
+and 187.5~ns for the 1200-molecule reference.
+
+\textbf{Validation.} The uncorrected implementation reproduces the value in the corresponding
+\texttt{last\_frame\_summary.csv} to three decimal places on 16 of the 19 systems checked. The three
+exceptions are named in Section~\ref{sec:record}.
+
+\textbf{Rotation test.} Six rotation matrices were built from uniformly random unit quaternions with
+a fixed seed sequence, applied to the cluster coordinates, and the angular uniformity recomputed. The
+invariant version replaces \texttt{arctan2(perp[:,1], perp[:,0])} with
+\texttt{arctan2(perp$\cdot$e2, perp$\cdot$e1)}, where \texttt{e1} and \texttt{e2} are an orthonormal
+basis of the plane perpendicular to the principal axis.
+
+\textbf{Percolation rank.} The rank of the integer lattice spanned by the recorded periodicity
+vectors, computed with \texttt{numpy.linalg.matrix\_rank} at a tolerance of $10^{-6}$.
+
+\textbf{Files read.} Trajectories under \texttt{FF\_self\_assembly\_PMF/output/phase*/test/}, under
+\texttt{FF\_self\_assembly\_PMF/} \texttt{output/sixff\_panel\_800mol/run*/}, and under
+\texttt{EvalMARTINI3\_ShortPeptides/} \texttt{simulations/FF\_martini21\{E,C\}/step0\_1.25/} and
+\texttt{step0\_5/}. Topologies were read from the matching \texttt{.gro} files rather than
+\texttt{.tpr}, because MDAnalysis cannot parse the TPR version this GROMACS build writes, which is
+recorded as Q21.
+
+\textbf{Figures.} \texttt{reports/project\_evaluation/make\_figures.py} regenerates all three from the
+numbers tabulated above.
+
+\end{document}

@@ -20,7 +20,7 @@ pre-2026-08-14 lumped-scheme run, contradicting this script's own regression tes
 
 Usage: python rebuild_optimized_itp.py <run_dir> <dest_itp_path> [--peptide-itp PATH]
 
-Regression check (run once after promoting): rebuilding phase6-dimer-2p-200iter
+Regression check (run once after promoting): rebuilding dimer-2p-200iter-adagrad (formerly phase6-dimer-2p-200iter)
 must reproduce that run's own test/inputs/martini_v3.0.0_optimized.itp byte-for-byte.
 """
 import argparse
@@ -56,6 +56,20 @@ def read_group_scheme(params_path):
     return match.group(1) if match else "lumped"
 
 
+def read_include_water_water(params_path):
+    # Mirrors read_group_scheme above. Without this, configure_group_scheme(scheme)
+    # is called with its default include_water_water=False regardless of what the
+    # run itself used, so a --include-water-water run's 10th group is silently
+    # dropped from m.GROUP_ORDER and the rebuilt itp never applies its trained
+    # water<->water epsilon -- caught 2026-08-22 rebuilding phase19's held-out test
+    # (important.md), before the test simulation itself ran on the wrong force field.
+    if not Path(params_path).exists():
+        return False
+    text = Path(params_path).read_text()
+    match = re.search(r"^include_water_water:\s*(\S+)\s*$", text, flags=re.M)
+    return match.group(1) == "True" if match else False
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("run_dir", type=Path)
@@ -69,9 +83,11 @@ def main():
 
     params_path = args.run_dir / "log" / "params.txt"
     scheme = read_group_scheme(params_path)
-    m.configure_group_scheme(scheme)
+    include_water_water = read_include_water_water(params_path)
+    m.configure_group_scheme(scheme, include_water_water)
     print(f"--group-scheme {scheme} (read from {params_path if params_path.exists() else 'default, no params.txt'}) "
-          f"-- {len(m.GROUP_ORDER)} groups: {m.GROUP_ORDER}")
+          f"-- {len(m.GROUP_ORDER)} groups: {m.GROUP_ORDER}"
+          + (" (includes water_water)" if include_water_water else ""))
 
     group_scales_path = args.run_dir / "log" / "group_scales.txt"
     last_iter, scales = parse_last_iteration_scales(group_scales_path)

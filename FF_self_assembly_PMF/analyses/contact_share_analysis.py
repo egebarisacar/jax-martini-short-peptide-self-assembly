@@ -57,8 +57,10 @@ BB-less nonsense. Classify by name only, always.
 Two modes:
   --mode trajectory --topology T --trajectory X --out-dir D [--label L] [--stride N]
       One simulation. Writes the section-4.2 file set into --out-dir:
-      contact_share_last_frame_by_pair.png, contact_share_vs_frame_<pair>.png
-      (x6), contact_share_vs_frame_all_pairs.png, contact_share_by_frame.csv,
+      contact_share_last_frame_by_pair_{percentage,count}.png,
+      contact_share_vs_frame_<pair>_{percentage,count}.png (x6 each),
+      contact_share_vs_frame_all_pairs_{percentage,count}.png,
+      contact_share_by_frame.csv,
       contact_share_last_frame.csv, contact_share_provenance.json.
 
   --mode optimizer-run --run-dir R [--stride N] [--systems ...] [--force]
@@ -141,6 +143,39 @@ PAIR_INDEX = {token: i for i, token in enumerate(PAIR_TOKENS)}
 # ----------------------------------------------------------------------
 # Topology loading, with the tpx-138 / .gro fallback trap (section 2.4).
 # ----------------------------------------------------------------------
+
+# --------------------------------------------------------------------------
+# The Martini 2.1-E reference series, for the per-pair vs-frame figures
+# (user, 2026-08-23). Read from the panel run's own contact-share CSV -- never
+# recomputed here, so the reference curve and the reference row of
+# output/contact_share_vs_reference_*.csv can never disagree.
+#
+# The x axes line up by construction: every simulation in this fork is 800 FF
+# molecules for 1.25 us written every 1.25 ns, 1001 frames. The loader asserts
+# it rather than assuming it.
+# --------------------------------------------------------------------------
+REFERENCE_CSV = (Path(__file__).resolve().parent.parent / "output" / "sixff_panel_800mol"
+                 / "run5_martini21E" / "analysis" / "contact_share" / "contact_share_by_frame.csv")
+REFERENCE_NAME = "Martini 2.1-E reference"
+
+
+def load_reference_series():
+    """{'time_ns': [...], 'percentage': {token: [...]}, 'count': {token: [...]}}
+    or None when the reference has not been analysed yet."""
+    if not REFERENCE_CSV.exists():
+        return None
+    import csv as _csv
+    times, pct, cnt = [], {t: [] for t in PAIR_TOKENS}, {t: [] for t in PAIR_TOKENS}
+    with open(REFERENCE_CSV) as fh:
+        for row in _csv.DictReader(fh):
+            times.append(float(row["time_ns"]))
+            total = sum(float(row[t]) for t in PAIR_TOKENS)
+            for t in PAIR_TOKENS:
+                c = float(row[t])
+                cnt[t].append(c)
+                pct[t].append(100.0 * c / total if total > 0 else 0.0)
+    return {"time_ns": times, "percentage": pct, "count": cnt}
+
 
 def load_universe_with_fallback(topology_path, trajectory_path):
     """Try the given topology as-is; if it is a .tpr and MDAnalysis cannot
@@ -422,54 +457,104 @@ def run_trajectory_mode(args):
         if args.notes:
             scale_line = f"{scale_line}\n{args.notes}"
 
-        # contact_share_last_frame_by_pair.png -- bar chart
-        fig, ax = plt.subplots(figsize=(9.6, 5.0))
-        values = [100.0 * last_counts[token] / last_total if last_total > 0 else 0.0 for token in PAIR_TOKENS]
-        colors = plt.cm.tab10(onp.linspace(0, 1, len(PAIR_TOKENS)))
-        ax.bar(range(len(PAIR_TOKENS)), values, color=colors)
-        ax.set_xticks(range(len(PAIR_TOKENS)))
-        ax.set_xticklabels([two_line_pair_label(t, bead_types) for t in PAIR_TOKENS], fontsize=8)
-        ax.set_ylabel("contact share (%)\n(intermolecular peptide-peptide pairs within 0.65 nm)")
-        ax.set_title(f"{label}: contact share by bead-pair type, last frame")
-        fig.tight_layout()
-        fig.savefig(out_dir / "contact_share_last_frame_by_pair.png", dpi=180)
-        plt.close(fig)
+        # Two families of figure, identical in every respect except the quantity
+        # plotted: PERCENTAGE (share of all peptide-peptide contacts) and COUNT
+        # (the raw number of intermolecular pairs). Split 2026-08-23 at the user's
+        # request. The suffix is what keeps them apart -- before the split the
+        # percentage figures carried the bare name, so a count figure would have
+        # overwritten them.
+        reference = load_reference_series()
+        # Relaxed 2026-08-24 at the user's request: this used to require an exact frame-
+        # COUNT match, which rejected every run longer or shorter than the reference's own
+        # 1.25 us / 1001 frames outright (e.g. this fork's 5 us EvalMARTINI3 systems, 4001
+        # frames). That check was never actually load-bearing for correctness -- both curves
+        # below are plotted against real simulation time (ax.plot(reference["time_ns"], ...)
+        # and ax.plot(x_vals, ...)), so two series of different lengths overlay validly on
+        # the same time axis; matplotlib does not require equal-length x arrays. What DOES
+        # matter is that this run's own x axis is genuinely time, not a frame-index fallback
+        # (see x_vals below) -- comparing frame N of one run to frame N of another means
+        # different physical times whenever their sampling intervals differ, so that case is
+        # still refused.
+        has_time_axis = bool(times_ns) and all(t is not None for t in times_ns)
+        if reference is not None and not has_time_axis:
+            print("NOTE: this run has no simulation-time axis (frame-index fallback) -- "
+                  "reference curve omitted, since comparing by frame index across "
+                  "differently sampled runs would be meaningless")
+            reference = None
+        elif reference is not None and len(reference["time_ns"]) != counts_matrix.shape[0]:
+            print(f"NOTE: reference spans {reference['time_ns'][-1]:.1f} ns ({len(reference['time_ns'])} "
+                  f"frames), this run spans {times_ns[-1]:.1f} ns ({counts_matrix.shape[0]} frames) -- "
+                  "reference curve overlaid on its own (shorter) time range, not omitted")
+
+        SHARE_AXIS = "contact share (%)\n(intermolecular peptide-peptide pairs within 0.65 nm)"
+        COUNT_AXIS = "contact count\n(intermolecular peptide-peptide pairs within 0.65 nm)"
+
+        def series_for(i, kind):
+            if kind == "percentage":
+                return [(100.0 * counts_matrix[j, i] / totals[j] if totals[j] > 0 else 0.0)
+                        for j in range(counts_matrix.shape[0])]
+            return [float(counts_matrix[j, i]) for j in range(counts_matrix.shape[0])]
 
         x_vals = times_ns if all(t is not None for t in times_ns) and times_ns else frame_numbers
         x_label = "simulation time (ns)" if x_vals is times_ns else f"frame index (stride {args.stride})"
+        colors = plt.cm.tab10(onp.linspace(0, 1, len(PAIR_TOKENS)))
+        n_written = 0
 
-        # contact_share_vs_frame_<pair>.png x6
-        for i, token in enumerate(PAIR_TOKENS):
-            shares = [
-                (100.0 * counts_matrix[j, i] / totals[j] if totals[j] > 0 else 0.0)
-                for j in range(counts_matrix.shape[0])
-            ]
-            fig, ax = plt.subplots(figsize=(7.6, 4.6))
-            ax.plot(x_vals, shares, color="tab:blue", linewidth=1.2)
-            ax.set_xlabel(x_label)
-            ax.set_ylabel(f"{token} contact share (%)\n(intermolecular peptide-peptide pairs within 0.65 nm)")
-            ax.set_title(f"{label}: {token} ({PAIR_WORDS[token]})")
+        for kind, axis_label, title_word in (("percentage", SHARE_AXIS, "contact share"),
+                                             ("count", COUNT_AXIS, "contact count")):
+            # contact_share_last_frame_by_pair_<kind>.png -- bar chart
+            fig, ax = plt.subplots(figsize=(9.6, 5.0))
+            if kind == "percentage":
+                values = [100.0 * last_counts[t] / last_total if last_total > 0 else 0.0 for t in PAIR_TOKENS]
+            else:
+                values = [float(last_counts[t]) for t in PAIR_TOKENS]
+            ax.bar(range(len(PAIR_TOKENS)), values, color=colors)
+            ax.set_xticks(range(len(PAIR_TOKENS)))
+            ax.set_xticklabels([two_line_pair_label(t, bead_types) for t in PAIR_TOKENS], fontsize=8)
+            ax.set_ylabel(axis_label)
+            ax.set_title(f"{label}: {title_word} by bead-pair type, last frame")
             fig.tight_layout()
-            fig.savefig(out_dir / f"contact_share_vs_frame_{token}.png", dpi=180)
+            fig.savefig(out_dir / f"contact_share_last_frame_by_pair_{kind}.png", dpi=180)
             plt.close(fig)
+            n_written += 1
 
-        # contact_share_vs_frame_all_pairs.png -- an addition beyond the
-        # literal section-4.2 minimum (all six fine pairs on shared axes).
-        fig, ax = plt.subplots(figsize=(8.6, 5.0))
-        for i, token in enumerate(PAIR_TOKENS):
-            shares = [
-                (100.0 * counts_matrix[j, i] / totals[j] if totals[j] > 0 else 0.0)
-                for j in range(counts_matrix.shape[0])
-            ]
-            ax.plot(x_vals, shares, label=f"{token} ({PAIR_WORDS[token]})", linewidth=1.1)
-        ax.set_xlabel(x_label)
-        ax.set_ylabel("contact share (%)\n(intermolecular peptide-peptide pairs within 0.65 nm)")
-        ax.set_title(f"{label}: all six bead-pair contact shares")
-        ax.legend(frameon=False, fontsize=7, loc="center left", bbox_to_anchor=(1.0, 0.5))
-        fig.tight_layout()
-        fig.savefig(out_dir / "contact_share_vs_frame_all_pairs.png", dpi=180, bbox_inches="tight")
-        plt.close(fig)
-        print(f"Wrote 8 figures to {out_dir}")
+            # contact_share_vs_frame_<pair>_<kind>.png x6, each against the
+            # Martini 2.1-E reference as a green dashed line (user 3.1). The
+            # all-pairs figure below deliberately does NOT get the reference:
+            # twelve curves on one axis would be unreadable.
+            for i, token in enumerate(PAIR_TOKENS):
+                fig, ax = plt.subplots(figsize=(7.6, 4.6))
+                if reference is not None:
+                    ax.plot(reference["time_ns"], reference[kind][token],
+                            color="tab:green", linestyle="--", linewidth=1.4,
+                            label=REFERENCE_NAME)
+                ax.plot(x_vals, series_for(i, kind), color="tab:blue", linewidth=1.4,
+                        label=label)
+                ax.set_xlabel(x_label)
+                ax.set_ylabel(f"{token} {axis_label}")
+                ax.set_title(f"{label}: {token} ({PAIR_WORDS[token]})")
+                if reference is not None:
+                    ax.legend(frameon=False, fontsize=8.5)
+                fig.tight_layout()
+                fig.savefig(out_dir / f"contact_share_vs_frame_{token}_{kind}.png", dpi=180)
+                plt.close(fig)
+                n_written += 1
+
+            # contact_share_vs_frame_all_pairs_<kind>.png
+            fig, ax = plt.subplots(figsize=(8.6, 5.0))
+            for i, token in enumerate(PAIR_TOKENS):
+                ax.plot(x_vals, series_for(i, kind), label=f"{token} ({PAIR_WORDS[token]})", linewidth=1.1)
+            ax.set_xlabel(x_label)
+            ax.set_ylabel(axis_label)
+            ax.set_title(f"{label}: all six bead-pair {title_word}s")
+            ax.legend(frameon=False, fontsize=7, loc="center left", bbox_to_anchor=(1.0, 0.5))
+            fig.tight_layout()
+            fig.savefig(out_dir / f"contact_share_vs_frame_all_pairs_{kind}.png", dpi=180, bbox_inches="tight")
+            plt.close(fig)
+            n_written += 1
+
+        print(f"Wrote {n_written} figures to {out_dir} "
+              f"(8 percentage + 8 count)")
     else:
         print("matplotlib not available -- CSVs written, figures skipped")
 

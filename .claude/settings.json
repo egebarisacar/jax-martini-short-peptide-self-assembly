@@ -1,0 +1,35 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls:*)",
+      "Bash(cat:*)",
+      "Bash(head:*)",
+      "Bash(tail:*)",
+      "Bash(wc:*)",
+      "Bash(sed -n:*)",
+      "Bash(grep:*)",
+      "Bash(command grep:*)",
+      "Bash(find:*)",
+      "Bash(du:*)",
+      "Bash(df:*)",
+      "Bash(stat:*)",
+      "Bash(readlink:*)",
+      "Bash(md5sum:*)",
+      "Bash(diff:*)",
+      "Bash(uptime)",
+      "Bash(nproc)",
+      "Bash(nvidia-smi:*)",
+      "Bash(ps:*)",
+      "Bash(pgrep:*)",
+      "Bash(date:*)",
+      "Bash(git status:*)",
+      "Bash(git log:*)",
+      "Bash(git diff:*)",
+      "Bash(git show:*)",
+      "Bash(pdftotext:*)",
+      "Bash(pdfinfo:*)",
+      "Bash(python3 -c:*)",
+      "Bash(bash -n:*)"
+    ]
+  }
+}

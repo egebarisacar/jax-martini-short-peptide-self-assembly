@@ -1,0 +1,2287 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{longtable}
+\sloppy
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks=true,linkcolor=NavyBlue,urlcolor=NavyBlue]{hyperref}
+
+\definecolor{good}{HTML}{2A9D5C}
+\definecolor{bad}{HTML}{C1443C}
+\definecolor{tgt}{HTML}{1B6CA8}
+\definecolor{warn}{HTML}{E08A1E}
+\definecolor{lightgrey}{HTML}{F4F4F4}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+
+\newcommand{\keybox}[1]{%
+  \begin{center}\fcolorbox{good}{white}{\parbox{0.94\textwidth}{\vspace{3pt}#1\vspace{3pt}}}\end{center}}
+\newcommand{\warnbox}[1]{%
+  \begin{center}\fcolorbox{bad}{white}{\parbox{0.94\textwidth}{\vspace{3pt}#1\vspace{3pt}}}\end{center}}
+\newcommand{\infobox}[1]{%
+  \begin{center}\fcolorbox{tgt}{white}{\parbox{0.94\textwidth}{\vspace{3pt}#1\vspace{3pt}}}\end{center}}
+
+\title{\vspace{-1.5cm}\textbf{What decides how far each interaction parameter moves}\\[6pt]
+\large The update rule, not the free-energy curve --- measured on every finished run,\\
+and what would have to change for the data to decide instead}
+\author{Prepared for Ege Baris Acar \\ \small Master's thesis, TU Munich}
+\date{22 August 2026}
+
+\begin{document}
+\maketitle
+\vspace{-0.7cm}
+
+\begin{center}
+\fcolorbox{black!30}{lightgrey}{\parbox{0.95\textwidth}{\vspace{3pt}
+\textbf{The question this answers.} The optimizer trains one multiplier on each group of
+Lennard-Jones well depths. Across every finished run, those multipliers end up moving by almost
+exactly the same amount as one another: one cluster goes up, one goes down, and within each cluster
+the sizes agree to about twenty per cent. The question put to this review was whether that is the
+expected answer, or whether some parameters ought to move several times further than others, and
+whether a weighting could be built that decides this automatically rather than by hand. Every number
+below was measured from files already on disk. Section~\ref{sec:method} states how.
+\vspace{3pt}}}
+\end{center}
+
+\tableofcontents
+\bigskip
+
+% ======================================================================
+\section{Summary}
+\label{sec:summary}
+
+\keybox{
+\textbf{The equal movement is a property of the optimizer, not of the physics.} Adagrad divides each
+gradient by the accumulated size of that same gradient, so the size cancels and only the sign
+survives. Replaying each finished run's own logged gradients through \texttt{optax.adagrad}
+reproduces its logged parameter trajectory to $2.4\times10^{-10}$ in log space, for all sixteen runs.
+Across those runs the gradient magnitudes the loss produces span $1.81\times$ to $36.10\times$
+between the largest and smallest group, and the steps actually taken span $1.03\times$ to
+$1.29\times$.
+}
+
+Twelve further results follow from that, and they point in different directions.
+
+\begin{enumerate}[leftmargin=1.5em]
+\item \textbf{The two obvious alternative explanations are both ruled out by measurement.} The drift
+regularizer's per-group weights span $50\times$ (0.010 to 0.500) and correlate with the realised
+movement at Pearson $+0.08$. The starting point does not do it either: the \texttt{2ndstart} runs
+begin at (1.15, 1.15, 0.90, 0.90) instead of (1.00, 1.00, 1.00, 1.00) and still take a first step of
+$\pm 2.00\,\%$ on every group.
+
+\item \textbf{Against the dimer curve alone, no weighting scheme could have helped.} Eight of the
+nine groups can be pinned at \emph{any} value in the whole $[0.70, 1.60]$ search box, and the other
+eight will re-fit the target curve to a root-mean-square residual of 0.21--0.39\,kJ/mol against a
+tolerance of 1.0\,kJ/mol per bin. Two force fields whose ring-to-backbone multiplier differs by
+$2.29\times$ --- the full width of the box --- reproduce the same curve to 0.209 and 0.220\,kJ/mol
+with well depths of 6.987 and 7.009\,kJ/mol.
+
+\item \textbf{Against the 80-molecule detachment curve, the information is there --- and it is being
+discarded.} This is new; \texttt{important.md} Q35.8 asked for it on 13 August 2026 and it had not
+been run. The dimer curve resolves 4 to 5 of the nine directions above tolerance, with a condition
+number of 192--765 and the nine sensitivity profiles at pairwise correlations of 0.94--0.98. The
+80-mer curve resolves \textbf{9 of 9} in every frame subset tested, at a condition number of 49--135
+and pairwise correlations with a median of 0.31--0.58. Stacking the two gives 9 of 9 at a condition
+number of 57--94.
+\item \textbf{The pattern the published tube-forming sets ask for is sparse, and the reason is
+readable off the interaction matrix.} All three sets above a 0.4 tube fraction hold ring S
+$\leftrightarrow$ ring S, ring S $\leftrightarrow$ water and water $\leftrightarrow$ water at
+\emph{exactly} 1.000, because Martini 3 gives the apolar Small subtypes 1 to 5 identical
+self-interaction (2.350\,kJ/mol) and gives SC3 and SC4 identical water interaction (1.800\,kJ/mol).
+Section~\ref{sec:allsets}.
+
+\item \textbf{The fit can be made to leave a group at exactly its stock value, and the change is in
+the penalty rather than the optimizer.} The present drift term is a squared penalty, and nine of nine
+groups move at every penalty strength from 0.001 to 2.1. An absolute-value penalty applied with a
+proximal step leaves five of nine untouched and still fits to half the tolerance. It then selects the
+\emph{wrong} five: it freezes both ring $\leftrightarrow$ backbone groups, which every published set
+moves the most, because those two have the smallest columns in the sensitivity matrix.
+Section~\ref{sec:sparsity}.
+
+\item \textbf{Measured at each run's own landing point, across all seventeen finished runs, the
+problem is nine parameters against one curve --- not the curve.} Four or five parameters against the
+dimer curve alone are well determined (condition number 42--135, one to three groups left free). Nine
+or ten against that same curve are not (420--2786, seven to eight free). Nine against both curves are
+(14--62, none to one free). Section~\ref{sec:perrun}.
+
+\item \textbf{Of the nine rules \texttt{-{}-optimizer-type} accepts, four invert the loss's own
+weighting, three cannot work at this project's starting point, and one is not callable.} The four
+per-coordinate rules --- \texttt{adagrad}, \texttt{rmsprop}, \texttt{adam}, \texttt{yogi} --- all
+return a \emph{negative} correlation between how sensitive the loss is to a group and how far that
+group moved, between $-0.267$ and $-0.361$. \texttt{lamb} gave all nine groups an identical step
+magnitude of 0.0524--0.0532 in $\log s_g$, which is flatter than Adagrad. \texttt{fromage} scales by
+the length of the parameter vector and so cannot move at all from the $\log s_g = 0$ start every run
+in this fork uses. \texttt{lbfgs} raises a \texttt{TypeError} on its first step, because
+\texttt{optax} 0.2.6 builds it with a line search the call site does not feed.
+Section~\ref{sec:whichrule}.
+
+\item \textbf{Which way a group moves is fixed by which side of the peptide-to-solvent interface it
+sits on, over 117 moved groups with no exception.} Every peptide-to-peptide group has gone up in
+every run that trained it, 74 times, and every peptide-to-water group has gone down, 41 times, across
+two to ten parameters, two observable sets, two update rules and two starting points. Martini 3
+already attracts backbone to backbone \emph{and} backbone to water more strongly than Martini 2.1-E
+does, at 6.450 against 5.300 and 6.340 against 5.600\,kJ/mol, and the optimizer still raises the
+first and lowers the second. That split is the proof that the target is a curve: a run chasing the
+reference's parameters would lower both. Section~\ref{sec:direction}.
+
+\item \textbf{Every published bead swap crosses most of the dimer free-energy gap that $\epsilon$
+had to be trained to cross, by changing bead sizes and nothing else.} Measured under protocol
+P\textsuperscript{*} with three replicas each, their wells are $+4.492 \pm 0.117$,
+$+5.391 \pm 0.321$ and $+6.966 \pm 0.204$\,kJ/mol, against stock Martini 3's $+0.520 \pm 0.286$ over
+17 builds and a target of 7.242. SC3/SC3-Q3 lands inside the $[5.50, 7.24]$ success band with no
+fitting at all. \textbf{And the one published set that lives inside an $\epsilon$-only search space,
+SC3/TC3-Q3, is the one that misses}, at $+3.697 \pm 0.214$: the three that reach the band all move
+the outer ring beads from Tiny to Small, i.e.\ $\sigma$ from 0.340 to 0.410\,nm, which the optimizer
+cannot touch. None of them makes a tube in this project's own 800-molecule panel, which is a fourth
+independent demonstration that the dimer curve is necessary and not sufficient.
+Section~\ref{sec:pstar}.
+
+\item \textbf{$\Longleftarrow$ That entry replaces one that said the opposite, and the reason is a
+fault worth its own line.} The first reading of those nine runs put all three swaps at
+0.06--0.51\,kJ/mol. \texttt{opt\_wet\_m3.py} carried the geometric-centre pull weights as a constant
+written for the stock bead masses 72/54/36/36\,g/mol; a bead swap makes two of those 54, the weights
+stop being $1/m$, and GROMACS then restrains a coordinate that is not the one umbrella integration
+estimates. Nothing raises and the printed number is plausible. Measured discrepancy between the two
+coordinates: 0.028\,nm at contact against a window width of 0.050\,nm, falling to zero at the
+plateau, i.e.\ a spurious repulsive mean force of 28\,kJ/mol/nm at contact. An audit of every family
+in the project found the fault in those nine runs and nowhere else --- the Martini 2.1 windows, which
+need different weights again, have them. The correction needed no new simulation and three
+independent routes agree on it. \texttt{opt\_wet\_m3.py} now derives the weights from each target's
+own topology. Section~\ref{sec:pullfault}.
+
+\item \textbf{Of the nine rules \texttt{-{}-optimizer-type} accepts, exactly one can learn how far
+each parameter should move, and no rule on the flag can do that and keep the sampling valid at the
+same time.} Handing every rule the same fixed gradient for 50 steps isolates the question from the
+loss: the gradient's nine components span $8.12\times$, and only \texttt{sgd} moves the nine groups
+by distances that also span $8.12\times$. The four per-coordinate rules span $1.00$--$1.05$, i.e.\
+they erase it. \texttt{lamb} erases it too. \texttt{lars} and \texttt{fromage} preserve the ratios but
+set the overall step from the length of the parameter vector, which is zero at this fork's own
+starting point --- \texttt{fromage}'s largest step there is $1.6\times10^{-8}$ and \texttt{lars}
+drives the smallest effective sample size to 0.035. \texttt{lbfgs}, the one curvature rule on the
+flag, has never run. And \texttt{sgd}, the one rule that keeps the weighting, has the worst sampling
+of every rule that moved. Section~\ref{sec:capacity}.
+
+\item \textbf{Plain gradient descent could not have converged on this problem, and its own condition
+number says so.} \texttt{phase23}'s sensitivity matrix has $\kappa(J) = 642.2$, so a first-order
+method needs of order $2\times10^{5}$ iterations to settle its worst-determined direction. It ran 50.
+What it did instead is what the theory predicts in a long narrow valley: 23.4\,\% of its movement went
+to the one direction the data resolves sharply and 3.7\,\% to one it barely resolves.
+Levenberg-Marquardt's rate does not depend on $\kappa$, and its damping term is Tikhonov
+regularisation of exactly the 7--8 directions Section~\ref{sec:perrun} found undetermined.
+Section~\ref{sec:lmtheory}.
+\end{enumerate}
+
+\warnbox{\textbf{What that combination means.} The joint dimer-plus-80-mer objective that
+\texttt{phase13f} and \texttt{phase9b} trained against does carry per-group information, and enough of
+it to quote intervals. Adagrad deletes it before it reaches the parameters. So the answer to ``should
+some parameters move three times further than others?'' is \textbf{yes, and this loss knows by how
+much} --- but no run has ever acted on that, because the update rule normalises it away.}
+
+\subsection{The four recommendations, ranked}
+
+\begin{enumerate}[leftmargin=1.5em]
+\item \textbf{\textcolor{good}{Done.} Report the answer as a direction plus a statement of what is
+undetermined,} not as nine independent numbers. Every run now writes
+\texttt{analysis/overview/identifiability.\{png,csv,json\}} at its own landing point on its own bank,
+and \texttt{update\_rule\_weighting.\{png,csv\}} beside it. Sections~\ref{sec:perrun} and~\ref{sec:next}.
+\item \textbf{Freeze the groups the interaction matrix says a bead swap cannot move, and train the
+rest.} The fork already has \texttt{-{}-freeze-groups}; what was missing was a principled way to fill
+it in, and Section~\ref{sec:allsets} supplies one that is checkable in seconds. This removes three of
+the ten free parameters without a single new simulation. Its cost is stated in
+Section~\ref{sec:sparsity}: it makes the optimizer reproduce the bead-swap family exactly, which is
+also the one thing a continuous optimizer was supposed to improve on.
+\item \textbf{\textcolor{good}{Done.} Run one replicate with plain gradient descent.}
+\texttt{phase23-dimer-split\_5to9p-50iter-sgd} ran it and Section~\ref{sec:heldout} is its held-out
+result. Of the eight optimizers
+\texttt{--optimizer-type} accepted, seven normalise per coordinate or per layer, and the only
+magnitude-preserving one, \texttt{lbfgs}, needs a line search that is not wired up.
+\texttt{sgd} was added to \texttt{choose\_optimizer} in all three forks on 22 August 2026 so this is
+runnable; the default is unchanged. One dimer-only replicate at \texttt{phase13e}'s settings costs
+about three hours of processor time and would confirm on the real loop what
+Section~\ref{sec:alternatives} shows on a frozen bank.
+\item \textbf{Move the drift regularizer's centre from ``stock Martini 3'' to a per-group target.}
+This is the user's own proposal, and it is the correct treatment for the directions the data cannot
+see. Section~\ref{sec:pertarget} gives the numbers and states plainly what it can and cannot fix.
+\item \textbf{Precondition the step by the curvature. This is now the first-ranked change
+that has not been tried.} The exact Jacobian costs about ten forward-mode evaluations per iteration,
+against a gradient step that is already only $0.46\,\%$ of each iteration's wall time.
+Levenberg-Marquardt is the only rule measured that keeps the loss's own per-group weighting
+($+0.995$) and the sampling (smallest effective sample size 0.472) at the same time, because its
+trust region is explicit rather than a side effect of normalising. It does \emph{not} fit better in
+50 steps --- its loss on the frozen bank is 0.7624, the worst of the three rules tested --- and the
+case for it is not that it would. It is not on \texttt{-{}-optimizer-type} and would have to be added,
+with its damping floor set from the measured gradient noise rather than a default.
+Sections~\ref{sec:alternatives}, \ref{sec:tworeasons} and~\ref{sec:lmtheory}.
+\item \textbf{Keep the 1.0\,kJ/mol tolerance and change its stated reason.} It was chosen as the
+protocol systematic, and the target rebuild removed that systematic. It is now a conservative stand-in
+for three other things, and it should be reported as such. Section~\ref{sec:tolerance}.
+\end{enumerate}
+
+% ======================================================================
+\section{How the optimizer decides a step size today}
+
+The trained quantity is one scalar per group, held in log space. The energy is linear in those
+scalars, so the loss is
+
+\[
+L(\theta) \;=\; \sqrt{\;\sum_m \gamma_m\, h_\delta\!\left(\frac{w_\theta(r_m) - w_{\text{target}}(r_m)}{s_m}\right)
+\;+\; \sum_g \lambda_g\, (\log s_g)^2\;}
+\]
+
+with $h_\delta$ the Huber function at $\delta = 3$, $\gamma_m = 1/21$ uniform over the fit grid,
+$s_m$ the per-bin tolerance of 1.0\,kJ/mol, and $\lambda_g$ the drift-regularizer weight that pulls
+each group back toward stock Martini 3. The gradient $\partial L / \partial \log s_g$ is exact
+autodiff through the umbrella-integration estimator.
+
+That gradient then goes to Adagrad, which is
+\[
+\Delta \log s_g \;=\; -\,\eta\;\frac{g_g}{\sqrt{a_0 + \sum_{t} g_{g,t}^{2} + \epsilon}},
+\qquad a_0 = 0.1,\;\; \epsilon = 10^{-7},
+\]
+where $a_0$ is \texttt{optax}'s own default initial accumulator value and $\eta$ is the learning
+rate, 0.02 in every run. The numerator and the denominator carry the same units, so the gradient's
+\emph{size} cancels. Once $|g| \gg \sqrt{a_0} = 0.316$ the step is $\eta$ times the sign of the
+gradient and nothing else. Figure~\ref{fig:saturation} plots the saturation curve with
+\texttt{phase13f}'s own nine first-iteration gradients on it.
+
+This is not a hidden property. \texttt{plan\_FF\_PMF.md} \S8.5 states it directly, as the reason the
+learning rate was raised from 0.01 to 0.02: ``Adagrad's \textbf{first} step in log-space equals the
+learning rate''. What was never followed through is the consequence for the \emph{relative} sizes of
+the nine parameters.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.92\textwidth]{parameter_weighting/figures/fig2_adagrad_saturation.png}
+\caption{The fraction of the learning rate that Adagrad's first step actually takes, against the
+gradient magnitude, for \texttt{optax}'s default initial accumulator of 0.1. Points are the nine
+gradients on iteration 0 of run \texttt{phase13f} (nine grouped $\varepsilon$ multipliers, dimer and
+80-molecule free-energy curves, learning rate 0.02). They span $14\times$ in gradient and
+$2.0\times$ in the step they produce; seven of the nine are already within 10\,\% of the ceiling.
+Later iterations flatten this further, because the accumulator grows fastest for the largest
+gradients.}
+\label{fig:saturation}
+\end{figure}
+
+% ======================================================================
+\section{How sensitive the loss is, and how far the parameters move}
+\label{sec:measured}
+
+\texttt{FF\_self\_assembly\_PMF/checks/check\_update\_rule\_weighting.py} reads each run's own
+\texttt{log/grads.txt} and \texttt{log/group\_scales.txt}, with no new simulation. For every trained
+group it takes the mean absolute gradient over the run and the mean absolute step in log space, then
+replays the logged gradients through \texttt{optax.adagrad} and compares the result against the
+logged trajectory. Table~\ref{tab:runs} is the whole output.
+
+\begin{table}[htbp]\centering\small
+\caption{Every finished run in \texttt{FF\_self\_assembly\_PMF/output/}. ``Gradient spread'' is the
+largest mean $|\partial L/\partial \log s_g|$ divided by the smallest, over the trained groups;
+``step spread'' the same ratio for the realised mean $|\Delta \log s_g|$ per iteration. The last
+column is the largest disagreement, anywhere in the trajectory, between the logged parameters and a
+replay of the logged gradients through \texttt{optax.adagrad} --- the replay honours
+\texttt{--freeze-groups} and each run's own starting multipliers.}
+\label{tab:runs}
+\scriptsize
+\begin{tabular}{lrrrrr}
+\toprule
+run & iters & gradient spread & step spread & corr. & replay diff. \\
+\midrule
+\texttt{phase13a-dimer-split\_2to5p-50iter} & 49 & 2.97 & 1.06 & $+0.89$ & $1.3\times10^{-10}$ \\
+\texttt{phase13b-dimer-split\_3to6p-50iter} & 49 & 6.56 & 1.12 & $+0.36$ & $1.5\times10^{-10}$ \\
+\texttt{phase13c-dimer-split\_4to8p-50iter} & 49 & 7.29 & 1.16 & $-0.19$ & $1.6\times10^{-10}$ \\
+\texttt{phase13d-dimer\_80mer-split\_4to8p-50it} & 49 & 7.87 & 1.28 & $+0.21$ & $1.8\times10^{-10}$ \\
+\texttt{phase13e-dimer-split\_5to9p-50iter} & 49 & 8.10 & 1.21 & $+0.37$ & $2.4\times10^{-10}$ \\
+\texttt{phase13f-dimer\_80mer-split\_5to9p-50it} & 49 & 6.25 & 1.25 & $+0.12$ & $1.6\times10^{-10}$ \\
+\texttt{phase21-dimer-split\_5to10p-50iter} & 49 & \textbf{36.10} & 1.23 & $+0.63$ & $1.6\times10^{-10}$ \\
+\texttt{phase6-dimer-2p-200iter} & 199 & 3.02 & 1.03 & $+1.00$ & $5.8\times10^{-11}$ \\
+\texttt{phase6b-dimer-2p-200iter-2ndstart} & 199 & 3.26 & 1.08 & $+1.00$ & $1.1\times10^{-10}$ \\
+\texttt{phase6b-dimer-3p-oldgroups-200iter} & 199 & 1.83 & 1.07 & $-0.02$ & $7.4\times10^{-11}$ \\
+\texttt{phase6b-dimer-3p-oldgroups-200iter-2nd} & 199 & 1.81 & 1.07 & $+0.26$ & $5.9\times10^{-11}$ \\
+\texttt{phase6c-dimer-4p-200iter} & 199 & 3.29 & 1.12 & $-0.30$ & $1.6\times10^{-10}$ \\
+\texttt{phase6c-dimer-4p-200iter-2ndstart} & 199 & 3.11 & 1.08 & $+0.85$ & $1.2\times10^{-10}$ \\
+\texttt{phase8b-dimer\_80mer-4p-200iter} & 199 & 2.85 & 1.29 & $-0.06$ & $1.3\times10^{-10}$ \\
+\texttt{phase9-dimer-5p-50iter} & 59 & 3.66 & 1.17 & $-0.09$ & $4.9\times10^{-11}$ \\
+\texttt{phase9b-dimer\_80mer-5p-50iter} & 49 & 4.22 & 1.11 & $+0.16$ & $6.3\times10^{-11}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\texttt{phase21} is the clearest case, and it is the run that is live as this is written. It trains
+the ten-group scheme that includes water-to-water. That group's mean gradient is 14.349, thirty-six
+times the smallest in the run (ring T to backbone, 0.397). Its mean step is 0.00417 in log space
+against that group's 0.00362 --- $1.15\times$. Figure~\ref{fig:gradstep} shows the same collapse for
+\texttt{phase13f}.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\textwidth]{parameter_weighting/figures/fig1_gradient_vs_step.png}
+\caption{Left: the mean absolute gradient of the loss with respect to each group's log
+$\varepsilon$ multiplier, over the 50 iterations of run \texttt{phase13f}. Note the logarithmic axis.
+Right: the mean absolute step each group actually took, on a linear axis, with the learning rate
+marked. The left panel is how strongly the loss responds to each group; it is not by itself a
+prescription for how far that group should move, which is the subject of
+Section~\ref{sec:alternatives}. What the two panels together show is that the differences on the left
+do not reach the right at all. Nine grouped Lennard-Jones $\varepsilon$ multipliers, dimer and
+80-molecule free-energy curves in the loss, one replica.}
+\label{fig:gradstep}
+\end{figure}
+
+\subsection{Two explanations that were tested and rejected}
+
+\textbf{It is not the drift regularizer.} Under the nine-group split scheme with
+\texttt{--drift-split-normalize} on, the weights are 0.0667 on each of the three ring-to-ring groups,
+0.0100 on each of the two ring-to-backbone groups, 0.2500 on each of the two ring-to-water groups,
+0.2000 on backbone-to-backbone and 0.5000 on backbone-to-water. That is a $50\times$ span. If the
+regularizer set the movement, the two ring-to-backbone groups would move furthest by a wide margin.
+Measured over \texttt{phase13f}, the Pearson correlation between $\lambda_g$ and $|\Delta \log s_g|$
+is $+0.083$; over \texttt{phase13e} it is $+0.079$. Ring S to backbone, with the weakest prior of
+all, moves 0.1329 in log space; backbone to water, with a prior fifty times stronger, moves 0.1479.
+
+\textbf{It is not the starting point either.} \texttt{phase6c-dimer-4p-200iter} starts every group at
+1.00 and takes a first step to (1.0201, 1.0194, 0.9803, 0.9802). Its paired run
+\texttt{phase6c-dimer-4p-200iter-2ndstart} starts at (1.15, 1.15, 0.90, 0.90) and takes a first step
+to (1.1732, 1.1731, 0.8822, 0.8822). Both are $\pm 2.00\,\%$ on every group, which is the learning
+rate.
+
+\subsection{What the published route asks for instead}
+
+\texttt{SC3/TC3-Q3} is the one bead set that Sasselli and Coluzza report as tube-forming and that
+lives inside a pure-$\varepsilon$ search space, with a largest $\sigma$ deviation of 2.9\,\%
+(\texttt{FINDINGS-2026-08-01-m21-vs-m3-reachability.md} \S3.1). Dividing its
+\texttt{martini\_v3.0.0.itp} entries by stock Martini 3's gives a per-group multiplier for all nine
+groups. Four of them are exactly 1.000: the set asks for those groups not to move at all. Two of them
+are 1.393 and 1.387. Figure~\ref{fig:required} puts that beside what \texttt{phase13f} returned.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.98\textwidth]{parameter_weighting/figures/fig3_required_vs_delivered.png}
+\caption{The $\varepsilon$ multipliers that turn stock Martini 3 into \texttt{SC3/TC3-Q3}, beside the
+multipliers run \texttt{phase13f} returned. \texttt{SC3/TC3-Q3} is a weaker tube-former than the
+paper's best set and is used here only because it is the one that is reachable by scaling
+$\varepsilon$ alone; treat it as an example of a physically motivated per-group pattern, not as a
+target the optimizer failed to hit.}
+\label{fig:required}
+\end{figure}
+
+The pattern is the point, not the agreement. A physically derived route asks four groups to stay
+still and two to move by 39\,\%. The run moves every group by between 11 and 19\,\%.
+
+% ======================================================================
+\section{Could any weighting have recovered the answer?}
+\label{sec:identifiability}
+
+A step-size rule can only use information the loss actually contains. Two measurements say how much
+that is.
+
+\infobox{\textbf{Read this section together with Section~\ref{sec:perrun}.} Everything below is
+measured at stock Martini 3 on the pre-flight bank, which is the right place to ask what an observable
+can do. Section~\ref{sec:perrun} asks the narrower question --- what a particular finished run's own
+answer is supported by --- at that run's own landing point, and for a joint dimer-plus-80-mer run the
+verdict there is considerably less bleak.}
+
+\subsection{The dimer curve alone: eight of nine groups are free}
+
+\texttt{FF\_self\_assembly\_PMF/checks/check\_group\_profile.py} holds one group's multiplier fixed
+at each of ten values across the search box, re-fits the other eight inside the same box, and records
+the best residual they can still reach. A penalty keeps the smallest per-window effective sample size
+at or above 0.30, so no point is bought with a collapsed weight set.
+
+Eight of the nine groups can be pinned anywhere in $[0.70, 1.60]$ and the other eight still reach
+0.206--0.394\,kJ/mol, roughly a fifth of the 1.0\,kJ/mol tolerance and well below the
+1.334\,kJ/mol that \texttt{phase13e}'s own landing point scores on this bank
+(Figure~\ref{fig:profile}). The ninth, backbone to water, leaves tolerance above a multiplier of 1.3,
+and there its smallest effective sample size has fallen to between 0.13 and 0.005 of the stored
+frames, so the re-weighting no longer holds in that strip either.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.92\textwidth]{parameter_weighting/figures/fig5_profile.png}
+\caption{Best dimer-curve residual reachable with one group's $\varepsilon$ multiplier held fixed and
+the other eight re-fitted inside the same $[0.70, 1.60]$ bounds. Frozen 39-window stock-Martini-3
+bank, 261 frames per window after discarding the first 20\,ns; the smallest per-window effective
+sample size is held at or above 0.30 throughout. The dotted line is where run \texttt{phase13e}'s own
+final parameters score when re-evaluated on this same bank.}
+\label{fig:profile}
+\end{figure}
+
+Figure~\ref{fig:twoff} makes the same point in the form a reader can check by eye: two of those
+re-fitted parameter sets, taken from the two ends of the ring-S-to-backbone profile.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\textwidth]{parameter_weighting/figures/fig6_two_force_fields.png}
+\caption{Left: the two-molecule free-energy curve for two force fields taken from opposite ends of
+the ring-S-to-backbone profile, with stock Martini 3 and the Martini 2.1-E target for reference.
+Right: how far apart the two are, group by group; bars in red differ by more than $1.3\times$.
+Re-weighted from the same frozen stock-Martini-3 bank, smallest effective sample size 0.30 for both.}
+\label{fig:twoff}
+\end{figure}
+
+This is a sharper version of a result the project already had. The pre-flight report's ``check four''
+(\texttt{reports/dimer\_pmf\_fork/report.pdf}) built two two-parameter force fields with the same
+well depth and found their whole curves within 0.32\,kJ/mol of each other, and concluded that fitting
+four free parameters to the dimer curve alone ``would leave three directions almost completely
+undetermined''. What is added here is the extension to all nine groups, the constraint that the
+re-weighting stay valid, and the identification of what actually fills those directions.
+
+\subsection{The 80-molecule detachment curve: all nine directions are visible}
+\label{sec:twoprofile}
+
+\texttt{important.md} Q35.8 item 1, written 13 August 2026, asked for the identifiability report to
+be re-run on the two-profile loss and named it the binding constraint on how many parameters the
+campaign is entitled to train. It had not been run, because the 80-mer's windows live inside a
+finished run's \texttt{ref\_traj/} rather than in a standalone bank.
+\texttt{checks/check\_two\_profile\_identifiability.py} does it, from \texttt{phase13f}'s own
+iteration-0 reference set --- stock Martini 3, every multiplier still at 1.0 --- with no new
+simulation. Table~\ref{tab:ident} is the result.
+
+\begin{table}[htbp]\centering\small
+\caption{Sensitivity of each free-energy curve to the nine grouped $\varepsilon$ multipliers,
+computed by exact autodiff at stock Martini 3. ``Directions above tolerance'' counts singular values
+above 1.0\,kJ/mol once the matrix is divided by the per-bin tolerance. The two halves are disjoint
+sets of frames from the same windows, included as a noise control: uncorrelated noise would also
+lower the column correlations and inflate the apparent rank, so a result that did not survive the
+split would not be a result.}
+\label{tab:ident}
+\begin{tabular}{llrrrr}
+\toprule
+frames & observable & condition & directions above tolerance & median $|$corr$|$ & range of $|$corr$|$ \\
+\midrule
+all (101 / 126) & dimer curve      & 451.2 & 5 of 9 & 0.977 & 0.940--0.996 \\
+all (101 / 126) & 80-mer curve     & 134.7 & \textbf{9 of 9} & 0.308 & 0.033--0.885 \\
+all (101 / 126) & both stacked     &  93.7 & \textbf{9 of 9} & 0.441 & 0.010--0.891 \\
+\midrule
+first half      & dimer curve      & 765.2 & 5 of 9 & 0.970 & 0.892--0.995 \\
+first half      & 80-mer curve     & 114.2 & \textbf{9 of 9} & 0.455 & 0.006--0.863 \\
+first half      & both stacked     &  61.1 & \textbf{9 of 9} & 0.456 & 0.001--0.869 \\
+\midrule
+second half     & dimer curve      & 192.2 & 5 of 9 & 0.940 & 0.834--0.989 \\
+second half     & 80-mer curve     &  63.2 & \textbf{9 of 9} & 0.534 & 0.016--0.903 \\
+second half     & both stacked     &  60.0 & \textbf{9 of 9} & 0.464 & 0.054--0.946 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+An independent repeat at a different frame stride --- 201 dimer and 251 80-mer frames per window
+rather than 101 and 126 --- gives 503.4 / 4 of 9 / 0.984 for the dimer and 48.9 / 9 of 9 / 0.464 for
+the 80-mer, so the qualitative separation reproduces across two frame samplings as well as across
+two disjoint halves.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\textwidth]{parameter_weighting/figures/fig4_identifiability.png}
+\caption{Left: singular values of the sensitivity matrix $J[m,g] = \partial w(r_m)/\partial \log s_g$
+for each observable, divided by the 1.0\,kJ/mol per-bin tolerance, at stock Martini 3. Right: how
+parallel the nine columns of that matrix are. Two groups whose columns are parallel move the curve in
+the same shape, so no fit can separate them however long it runs. All-frames row of
+Table~\ref{tab:ident}; 21 fit points for the dimer over 0.45--1.45\,nm, 22 for the 80-mer over
+2.80--4.90\,nm.}
+\label{fig:ident}
+\end{figure}
+
+\subsubsection*{Two caveats on the 80-mer number, stated before it is used}
+
+\textbf{The singular values themselves are noisy.} Across the two halves the 80-mer's leading
+singular value moves by a factor of about two. What is stable is the count above tolerance (9 of 9 in
+every subset and every stride tested) and the median column correlation (0.31 to 0.58 against the
+dimer's 0.94 to 0.98). Read the conclusion, not the individual numbers.
+
+\textbf{Part of the conditioning may come from the position restraints.} The 80-mer target restrains
+every molecule's backbone bead and leaves every side chain free (\texttt{important.md} Q37.5). A
+restrained bead still changes the re-weighting energy when its $\varepsilon$ changes, even though its
+position cannot respond, so some of the apparent sensitivity is a weight effect rather than a
+structural one. The backbone-to-water column norm is 212 against the dimer's 66, which is consistent
+with that. A direct test would be to repeat this on an unrestrained many-body system; none exists in
+this fork today.
+
+% ======================================================================
+\section{What a different update rule returns}
+\label{sec:alternatives}
+
+\texttt{checks/check\_update\_rule\_alternatives.py} runs the same loss, on the same frozen bank, for
+the same 50 steps, inside the same bounds. Only the rule that turns a gradient into a step changes.
+Table~\ref{tab:alternatives} is the result. It is a frozen-bank experiment: no resampling happens, so
+no row is a substitute for a real run, and the smallest effective sample size is reported for each so
+that a rule that walked out of the valid region is visible.
+
+\begin{table}[htbp]\centering\small
+\caption{Identical loss, identical frozen 39-window stock-Martini-3 bank at 261 frames per window, identical 50 steps from stock Martini 3, identical $[0.70, 1.60]$ bounds. Only the update rule differs. ``Dispersion'' is the standard deviation of $|\Delta \log s_g|$ over the nine groups divided by its mean; it is quoted alongside the largest-over-smallest ratio because that ratio explodes whenever one parameter happens to end near where it started. \texttt{RMSProp} is such a case. The smallest per-window effective sample size is quoted so that a rule which walked out of the region where re-weighting is meaningful is visible.}
+\label{tab:alternatives}
+\footnotesize
+\begin{tabular}{lrrrrrr}
+\toprule
+group & adagrad & Adam & RMSProp & gradient 0.02 & gradient 0.005 & Lev.-Marq. \\
+\midrule
+ring S $\leftrightarrow$ ring S & 1.1752 & 1.3341 & 1.3303 & 1.3546 & 1.0762 & 1.0184 \\
+ring S $\leftrightarrow$ ring T & 1.1578 & 1.2531 & 1.2632 & 1.6000 & 1.0919 & 1.0373 \\
+ring T $\leftrightarrow$ ring T & 1.1343 & 1.1769 & 1.1775 & 1.4421 & 1.0554 & 1.0230 \\
+ring S $\leftrightarrow$ backbone & 1.1764 & 1.2058 & 1.2201 & 0.9116 & 1.0571 & 1.0217 \\
+ring T $\leftrightarrow$ backbone & 1.1219 & 1.1354 & 1.1486 & 1.0791 & 1.0312 & 1.0200 \\
+ring S $\leftrightarrow$ water & 0.9292 & 0.9708 & 0.9589 & 0.9777 & 0.9729 & 0.9552 \\
+ring T $\leftrightarrow$ water & 0.9426 & 1.0070 & 1.0003 & 0.7644 & 0.9923 & 0.9560 \\
+backbone $\leftrightarrow$ backbone & 1.1522 & 1.1678 & 1.1834 & 1.1212 & 1.1373 & 1.0434 \\
+backbone $\leftrightarrow$ water & 0.8905 & 0.9066 & 0.8930 & 0.9727 & 0.8037 & 0.8321 \\
+\midrule
+loss & 0.4548 & 0.3710 & 0.5035 & 1.3834 & 0.7254 & 0.7624 \\
+residual (kJ/mol) & 0.615 & 0.483 & 0.678 & 1.959 & 0.998 & 1.061 \\
+well depth (kJ/mol) & 6.314 & 6.375 & 7.327 & 10.022 & 7.479 & 5.091 \\
+smallest $N_{\text{eff}}/N$ & 0.447 & 0.460 & 0.401 & 0.266 & 0.277 & 0.472 \\
+spread, largest/smallest & 2.7$\times$ & 41.3$\times$ & 1041.7$\times$ & 20.8$\times$ & 28.4$\times$ & 10.1$\times$ \\
+dispersion & 0.28 & 0.59 & 0.56 & 0.79 & 0.80 & 1.01 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{What the comparison does and does not show}
+
+It shows that the returned parameter set is not determined by the data at this step count. Two rules
+that reach a \emph{lower} loss than Adagrad return parameter sets whose per-group movements differ by
+an order of magnitude more.
+
+It does not show that any of these rules is better. Adagrad's refusal to let any parameter move
+faster than the learning rate is a crude trust region, and a crude trust region is genuinely useful
+here: the effective sample size collapses when a step is too large, and the whole re-weighting
+identity fails with it. A rule that preserves gradient magnitude needs its own trust region, which
+Levenberg-Marquardt has by construction and plain gradient descent does not.
+
+\subsection{The cost, so the objection can be answered in advance}
+
+The gradient evaluation is 0.46\,\% of \texttt{phase13f}'s wall time: a median of 8.46\,s per
+iteration against 5867\,s per reference resampling, over 25.5\,h total. The exact Jacobian for nine
+or ten parameters costs about ten forward-mode evaluations of the same function. Preconditioning is
+therefore free at this scale, and would remain free at three or four times the parameter count.
+
+\subsection{One thing to fix regardless}
+
+\texttt{choose\_optimizer} in \texttt{opt\_wet\_m3.py} accepted \texttt{adam}, \texttt{rmsprop},
+\texttt{lamb}, \texttt{adagrad}, \texttt{lbfgs}, \texttt{lars}, \texttt{fromage} and \texttt{yogi}.
+Five of those normalise per coordinate and two per layer. Plain gradient descent, the one rule under
+which the gradient's own magnitude sets the step, was not on the list at all, so the comparison above
+could not be run inside the real loop even in principle. \texttt{optax.sgd} was therefore added on
+22~August 2026, mirrored across all three forks, with the default left unchanged.
+
+\warnbox{\textbf{If anyone uses it.} Plain gradient descent carries no trust region, and this
+optimizer's whole re-weighting identity depends on one. On the frozen bank, \texttt{sgd} at a learning
+rate of 0.02 drops the smallest per-window effective sample size to 0.266 of the stored frames against
+Adagrad's 0.447. Choose the learning rate against \texttt{--min-neff-factor}; do not copy 0.02 across.}
+
+% ======================================================================
+\section{Which update rule, and why plain gradient descent was the one that ran}
+\label{sec:whichrule}
+
+Section~\ref{sec:alternatives} compared six rules and did not say why one of them was then run for
+real. This section answers that, describes every rule the flag accepts, and ends with the question
+that actually matters: which rule, if any, is a route to a parameter set that builds a tube.
+
+\subsection{Plain gradient descent was not expected to fit better}
+
+It was run as a control, not as an improvement. The claim under test was that the update rule, not
+the loss, sets how far each parameter moves. Testing that claim needs one rule under which the
+gradient's own size survives into the step, and plain gradient descent is the only such rule. Its
+step is the gradient multiplied by a single number:
+%
+\begin{equation}
+\Delta \log s_g \;=\; -\,\eta \, g_g ,
+\qquad g_g \;=\; \frac{\partial L}{\partial \log s_g} .
+\end{equation}
+%
+A group whose gradient is three times another's moves three times as far, always, with no memory and
+no per-parameter scaling. That property is what makes it a clean control and says nothing about the
+quality of the fit it reaches.
+
+The measurement confirms the control worked. Averaged over the fifty iterations of
+\texttt{phase23-dimer-split\_5to9p-50iter-sgd}, the nine groups' gradients differ by a factor of
+10.07 and their steps differ by a factor of 10.07 as well, the two agreeing to three decimal places.
+In \texttt{phase13e-dimer-split\_5to9p-50iter}, the same system, the same target and the same nine
+groups under Adagrad, the gradients differ by a factor of 8.10 and the steps by a factor of 1.21.
+Adagrad absorbed the difference; plain gradient descent passed it through untouched.
+
+The fit itself did not improve. \texttt{phase23} landed at a well depth of 7.277\,kJ/mol against a
+target of 7.242\,kJ/mol and a final loss of 0.4501, where \texttt{phase13e} reached 6.694\,kJ/mol
+at a loss of 0.3252.
+
+\keybox{\textbf{The direct answer.} Plain gradient descent was chosen because it is the only rule on
+this flag that leaves the loss's own weighting intact, which is what makes it a test. It was not
+chosen because it was expected to fit better, and measured on a frozen bank it does not: at a
+learning rate of 0.005 it reaches a loss of 0.7254 against Adagrad's 0.4548 and Adam's 0.3710.}
+
+\subsection{The nine rules the flag accepts}
+
+\texttt{-{}-optimizer-type} now accepts nine names. They fall into three families, and the family
+decides what happens to the loss's per-group weighting far more than the individual name does.
+
+\paragraph{Family one, per-coordinate normalisers.} \texttt{adagrad}, \texttt{rmsprop},
+\texttt{adam} and \texttt{yogi}. Each divides every parameter's gradient by a running measure of that
+same parameter's own past gradient size. The gradient's units appear in the numerator and the
+denominator, so they cancel, and the step that survives carries the gradient's \emph{sign} and almost
+none of its size.
+
+\texttt{adagrad} divides by the square root of the sum of all past squared gradients:
+%
+\begin{equation}
+\Delta \log s_g \;=\; -\,\eta \,
+\frac{g_g}{\sqrt{a_0 + \sum_{\tau \le t} g_{g,\tau}^2} + \varepsilon} ,
+\qquad a_0 = 0.1 , \quad \varepsilon = 10^{-7} .
+\end{equation}
+%
+That sum only grows, so every step shrinks and none ever recovers. \texttt{rmsprop} replaces the
+running sum with a decaying average, so a parameter that stops receiving large gradients regains its
+step size. \texttt{adam} adds a decaying average of the gradient itself, so a consistent direction
+builds momentum, and corrects both averages for their start at zero. \texttt{yogi} is \texttt{adam}
+with one change to how the squared-gradient average grows, added in the source paper to stop it
+growing too fast. On this problem the change makes no visible difference: \texttt{yogi} reaches
+0.3707 and \texttt{adam} 0.3710.
+
+\paragraph{Family two, layer-wise scalers.} \texttt{lars}, \texttt{lamb} and \texttt{fromage}. Each
+computes one scalar for a whole parameter array and applies it to every entry. All three were
+designed for neural networks with many separate weight matrices, where the point is to give each
+matrix its own step size. This project trains a single array of nine numbers, so all three see one
+layer, and the mechanism they were built for has nothing to act on.
+
+\texttt{lars} and \texttt{fromage} scale by the ratio of the current parameter vector's length to the
+gradient vector's length, which preserves relative weighting inside the layer. \texttt{lamb} does not:
+it normalises per coordinate first, exactly as \texttt{adam} does, and only then applies the layer
+scalar. That makes \texttt{lamb} the flattest rule of all nine.
+
+\paragraph{Family three, plain and curvature-based.} \texttt{sgd} and \texttt{lbfgs}. Plain gradient
+descent applies no scaling. \texttt{lbfgs} builds an approximate curvature of the loss from recent
+steps and preconditions by it, which is the only principled way on this list to compare a change in
+one parameter against a change in another.
+
+\subsection{What each family does to the loss's own weighting}
+
+Table~\ref{tab:ninerules} runs all nine on the same frozen bank, the same 50 steps and the same
+bounds, and adds Levenberg-Marquardt for reference. The diagnostic column is the correlation between
+how sensitive the loss is to a group at the start and how far that group actually moved. A value near
+$+1$ means the rule respected the loss's own weighting. A value near zero means it erased it. A
+negative value means it inverted it.
+
+\begin{table}[htbp]\centering\small
+\caption{Every rule \texttt{-{}-optimizer-type} accepts, on the identical loss, the identical frozen
+39-window stock-Martini-3 bank at 261 frames per window, the identical 50 steps from stock Martini 3
+and the identical $[0.70, 1.60]$ bounds. ``Weighting kept'' is the correlation across the nine groups
+between the starting sensitivity $|\partial L / \partial \log s_g|$ and the total distance that group
+moved. ``Dispersion'' is the standard deviation of $|\Delta \log s_g|$ over the nine groups divided by
+its mean. The smallest per-window effective sample size is quoted because the whole re-weighting
+identity fails when it collapses.}
+\label{tab:ninerules}
+\footnotesize
+\begin{tabular}{llrrrl}
+\toprule
+rule & family & loss & smallest $N_{\text{eff}}/N$ & dispersion & weighting kept \\
+\midrule
+\texttt{yogi}, 0.02 & per-coordinate & 0.3707 & 0.459 & 0.59 & $-0.360$ inverted \\
+\texttt{adam}, 0.02 & per-coordinate & 0.3710 & 0.460 & 0.59 & $-0.361$ inverted \\
+\texttt{adagrad}, 0.02 & per-coordinate & 0.4548 & 0.447 & 0.28 & $-0.267$ inverted \\
+\texttt{rmsprop}, 0.02 & per-coordinate & 0.5035 & 0.401 & 0.56 & $-0.331$ inverted \\
+\texttt{sgd}, 0.005 & plain & 0.7254 & 0.277 & 0.80 & $+0.765$ kept \\
+Lev.-Marquardt & curvature & 0.7624 & 0.472 & 1.01 & $+0.995$ kept \\
+\texttt{sgd}, 0.02 & plain & 1.3834 & 0.266 & 0.79 & $-0.353$ overshot \\
+\texttt{lamb}, 0.02 & layer-wise & 1.9868 & 0.850 & 0.01 & $+0.009$ erased \\
+\texttt{fromage}, 0.02 & layer-wise & 2.8823 & 1.000 & 0.92 & $+1.000$ did not move \\
+\texttt{lars}, 0.02 & layer-wise & 4.8038 & 0.035 & 0.39 & $+0.728$ left the region \\
+\texttt{lbfgs}, 0.02 & curvature & \multicolumn{4}{l}{not callable as the code calls it} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{parameter_weighting/figures/fig10_optimizer_families.png}
+\caption{Left: whether each rule preserved the loss's own per-group weighting, measured as the
+correlation between starting sensitivity and total movement. The four per-coordinate rules are the
+four negative bars. Right: the fit each rule reached against how much of the stored sampling survived
+it. Two rules reach a low loss by walking out of the region where re-weighting is meaningful, and two
+reach a high loss by barely moving.}
+\label{fig:families}
+\end{figure}
+
+Three results in that table were not expected and are worth stating on their own.
+
+\paragraph{The four per-coordinate rules do not merely erase the weighting, they invert it.} All four
+correlations are negative, between $-0.267$ and $-0.361$. The mechanism is visible in Adagrad's
+denominator. The group with the largest gradient accumulates the largest sum of squared gradients, so
+its divisor grows fastest, so from the second iteration onward it takes the \emph{smallest} steps. The
+parameter the loss cares about most is the one the rule slows down first.
+
+\paragraph{\texttt{lamb} is flatter than Adagrad.} Its dispersion is 0.01 against Adagrad's 0.28.
+Every one of its nine groups moved the same distance: between 0.0524 and 0.0532 in $\log s_g$, a
+spread of 0.0009, six of them up and three down. Adagrad's own distances span 0.0592 to 0.1624 over
+the same nine groups. So \texttt{lamb} decided only the \emph{sign} of each parameter's change and
+gave every one an identical magnitude. If the concern is that all parameters move by nearly the same
+amount, \texttt{lamb} is the worst available choice, not an alternative.
+
+\paragraph{\texttt{fromage} cannot move at all from this project's starting point.} Every run in this
+fork starts at $\log s_g = 0$, and \texttt{fromage} scales its step by the length of the parameter
+vector, which is exactly zero there. A direct test confirms it: started at $\log s_g = 0$ its largest
+step is $1.9 \times 10^{-8}$, and started at $\log s_g = 0.1$ the same rule takes a step of
+$5.7 \times 10^{-3}$, five orders of magnitude larger. Its correlation of $+1.000$ in
+Table~\ref{tab:ninerules} is an artefact of a vector of zeros, not a property worth having.
+
+\texttt{lars} fails from the same start for the opposite reason. At $\log s_g = 0$ its trust ratio
+falls back to the raw gradient step, which is why it drove the smallest effective sample size to
+0.035 and left the region where re-weighting means anything. Started at $\log s_g = 0.1$ its largest
+step is $5.7 \times 10^{-6}$, effectively frozen. Neither rule has a usable regime at this scale.
+
+\subsection{One rule on the list is not callable}
+
+\texttt{lbfgs} raises \texttt{TypeError: scale\_by\_zoom\_linesearch.<locals>.update\_fn() missing 3
+required keyword-only arguments: 'value', 'grad', and 'value\_fn'} the first time the optimizer is
+stepped. \texttt{optax} version 0.2.6, the version installed in this project's environment, builds
+\texttt{optax.lbfgs} with a zoom line search by default, and a line search needs the loss value and
+the loss function itself, not only the gradient. The call site in
+\texttt{opt\_wet\_m3.py} passes only the gradient, as every other rule on the list requires. The name
+has been on the flag since the fork was created and has never been run.
+
+\subsection{Which rule is best}
+
+The question has three defensible answers, and they are different rules.
+
+\paragraph{If best means the closest fit to the target curve, it is \texttt{yogi} or \texttt{adam}.}
+Both reach a loss of 0.371 against Adagrad's 0.455, a residual of 0.48\,kJ/mol per window against
+0.62, and both hold the smallest effective sample size at 0.46 of the stored frames, slightly above
+Adagrad's 0.45. On this evidence there is no reason to prefer Adagrad to Adam for fit quality. There
+is also no reason to expect a different physical outcome from that improvement, for the reason in the
+last paragraph of this section.
+
+\paragraph{If best means respecting what the loss actually says while staying inside the valid
+region, it is Levenberg-Marquardt, and it is not on the flag.} It is the only rule measured here that
+keeps the weighting nearly intact, with a correlation of $+0.995$, and simultaneously holds the
+smallest effective sample size at 0.472, the highest of any rule that moved meaningfully. It achieves
+both because its trust region is explicit rather than a side effect. Plain gradient descent keeps the
+weighting only at a learning rate low enough to act as an accidental trust region, and its effective
+sample size of 0.277 shows the accident is not reliable. Section~\ref{sec:alternatives} already
+records that the exact curvature costs about ten forward evaluations at nine parameters, which is
+0.46\,\% of one iteration's wall time.
+
+\paragraph{If best means the rule most likely to produce a tube-forming parameter set, the honest
+answer is that no rule on this list is that, and the reason is not about optimizers.} Three separate
+measurements in this report say so. Section~\ref{sec:perrun} shows that at nine parameters the
+dimer potential of mean force alone leaves seven or eight groups free to sit anywhere in the bounds
+with no measurable penalty, so the returned set is not determined by the data and no step rule can
+determine it. Section~\ref{sec:allsets} shows that three of the four published tube-forming bead
+sets need the ring bead diameter to grow from 0.340 to 0.410\,nm, a 20.6\,\% change to a parameter
+this optimizer does not train at all. And \texttt{phase13f-dimer\_80mer-split\_5to9p-50iter} already
+hit both free-energy targets it was trained on, and its held-out 800-molecule test produced no tube,
+while sitting 28\,\% more contacted than the Martini 2.1 reference.
+
+\keybox{\textbf{The direct answer to ``which one''.} For fit quality, \texttt{adam} or \texttt{yogi},
+both better than the Adagrad default. For a defensible step, Levenberg-Marquardt, which would have to
+be added. For reaching a tube, none of them: the update rule decides how the search moves, and what
+is missing is what the search is aimed at and what it is allowed to touch. Changing the target and
+the search space is the ranked recommendations in Section~\ref{sec:summary}; changing the step rule is not on that list.}
+
+% ======================================================================
+\section{Per-parameter targets: what they fix and what they do not}
+\label{sec:pertarget}
+
+The proposal was to give each parameter its own target and its own residual, rather than one shared
+loss. It is a sound idea, it is standard, and this project already runs a degenerate version of it.
+
+\subsection{It is already there, aimed at the wrong point}
+
+The drift term $\sum_g \lambda_g (\log s_g)^2$ is exactly a per-parameter target: every group is
+pulled toward a multiplier of 1.000, which is stock Martini 3, with its own strength $\lambda_g$.
+Generalising it costs one symbol:
+
+\[
+L_{\text{prior}}(\theta) \;=\; \sum_g \lambda_g \left(\log s_g - \log s_g^{\text{target}}\right)^2 .
+\]
+
+Setting every $s_g^{\text{target}} = 1$ recovers today's behaviour exactly, so the change is safe by
+construction. Table~\ref{tab:prior} gives one concrete choice of centres.
+
+\begin{table}[htbp]\centering\small
+\caption{The \texttt{SC3/TC3-Q3} multipliers, read from \texttt{martini\_v3.0.0.itp} by dividing the
+target set's \texttt{[ nonbond\_params ]} $\varepsilon$ entries by stock Martini 3's. These are
+candidate centres for a per-group prior, not a target the fit must hit.}
+\label{tab:prior}
+\begin{tabular}{lrrrr}
+\toprule
+group & stock $\varepsilon$ (kJ/mol) & \texttt{SC3/TC3-Q3} $\varepsilon$ (kJ/mol) & multiplier & $\sigma$ ratio \\
+\midrule
+ring S $\leftrightarrow$ ring S       & 2.350 & 2.350 & 1.0000 & 1.0000 \\
+ring S $\leftrightarrow$ ring T       & 1.910 & 1.910 & 1.0000 & 1.0000 \\
+ring T $\leftrightarrow$ ring T       & 1.510 & 1.510 & 1.0000 & 1.0000 \\
+ring S $\leftrightarrow$ backbone     & 1.740 & 2.424 & \textbf{1.3931} & 0.9707 \\
+ring T $\leftrightarrow$ backbone     & 1.216 & 1.687 & \textbf{1.3873} & 0.9925 \\
+ring S $\leftrightarrow$ water        & 1.800 & 1.800 & 1.0000 & 1.0000 \\
+ring T $\leftrightarrow$ water        & 1.360 & 1.120 & 0.8235 & 1.0155 \\
+backbone $\leftrightarrow$ backbone   & 6.450 & 5.450 & 0.8450 & 1.0000 \\
+backbone $\leftrightarrow$ water      & 6.340 & 5.690 & 0.8975 & 1.0000 \\
+water $\leftrightarrow$ water         & 4.650 & 4.650 & 1.0000 & 1.0000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Where it changes the answer, and where it does not}
+
+Adding per-parameter targets moves the solution only along the directions the data cannot see. Along
+the directions the data resolves, the residual term still dominates and the fit still wins. So the
+answer to ``does it come out at the same place in the end?'' is no, and the difference is confined
+exactly to the part of the answer that is currently arbitrary. That is the useful property, not a
+limitation.
+
+\subsection{Three things it cannot do, stated plainly}
+
+\textbf{It does not set the step sizes.} A prior moves where the optimizer lands. Adagrad still
+decides how fast each parameter gets there, so the lockstep in Section~\ref{sec:measured} survives
+unchanged. The two problems are separate and both need fixing.
+
+\textbf{Summing per-parameter losses is still one loss.} $\partial(\sum_g L_g)/\partial\theta_g =
+\partial L_g/\partial \theta_g$, so writing nine residuals and adding them gives exactly one
+optimization, not nine. Running nine genuinely separate optimizations would be wrong: the free-energy
+curve depends on the sum of all nine scaled group energies, so the parameters are coupled and cannot
+be fitted one at a time.
+
+\textbf{The centres have to come from outside the loss.} A per-group target derived from the dimer
+curve itself would be circular. \texttt{SC3/TC3-Q3} is independent of it, which is what makes it
+usable --- but it is a \emph{weaker} tube-former than the paper's best three sets, all of which need
+a bead-size change and are outside any $\varepsilon$-only space
+(\texttt{FINDINGS-2026-08-01-m21-vs-m3-reachability.md}). Scored on the frozen bank it reaches a
+residual of 1.593\,kJ/mol and a well depth of 4.310\,kJ/mol, below the $[5.50, 7.24]$\,kJ/mol success
+band. So it belongs in the prior with a modest weight, never as a hard target, and the report of any
+run using it must say that the prior and the data disagree.
+
+
+% ======================================================================
+\section{What every published tube-forming set asks for}
+\label{sec:allsets}
+
+Section~\ref{sec:measured} used one bead set, \texttt{SC3/TC3-Q3}, because it is the only one reachable
+by scaling $\varepsilon$ alone. Table~\ref{tab:allsets} is the same calculation for every set the source
+paper names, and Figure~\ref{fig:allsets} plots the four the paper reports as forming tubes.
+
+\warnbox{\textbf{\texttt{SC3/TC3-Q3} is not one of the paper's good sets, and it should not be read
+beside the other three without that said.} The paper names it twice as tube-forming --- ``only one
+combined S/T set can form tubes with and without the h-type beads'' and ``the S/T set that effectively
+triggers tube formation (\texttt{SC3/TC3-Q3})'' --- so it does form tubes. But its average tube
+fraction over systems of at least 600 molecules is \emph{never quoted}, and the paper's own ranking
+sentence puts it outside the top group: ``out of the 11 sets, 6 are below 0.2 and only 3 are above
+0.4''. The three above 0.4 are \texttt{SC4/SC4-Q4} at 0.58, \texttt{SC3/SC3-Q3} at 0.54 and
+\texttt{SC4/SC5-Q4} at 0.42. \texttt{SC3/TC3-Q3} is below 0.4 by the paper's own arithmetic. This
+project has used it throughout for exactly one reason, recorded in
+\texttt{FINDINGS-2026-08-01-m21-vs-m3-reachability.md}: it is the only tube-former inside an
+$\varepsilon$-only search space. Treat the free energy it defines as a floor on what tube formation
+costs, not as a value a good force field should match.}
+
+\keybox{\textbf{Dropping it does not weaken anything below; it strengthens it.} The set of groups every
+tube-former holds at exactly 1.000 is \emph{identical} whether it is computed over the three sets above
+0.4 or over all four: ring S $\leftrightarrow$ ring S, ring S $\leftrightarrow$ water and
+water $\leftrightarrow$ water. And the set of groups every tube-former \emph{moves} grows from five to
+seven when \texttt{SC3/TC3-Q3} is dropped, because it is the one set that keeps the Tiny ring beads and
+therefore leaves the two ring-to-ring groups untouched. Every claim in Sections~\ref{sec:allsets}
+and~\ref{sec:sparsity} is stated against the three sets above 0.4 and quoted with \texttt{SC3/TC3-Q3}
+shown separately.}
+
+\begin{table}[htbp]\centering\scriptsize
+\caption{Every bead set the source paper names, written as the $\varepsilon$ multiplier each of the ten trained groups would need. Read from \texttt{martini\_v3.0.0.itp}'s \texttt{[ nonbond\_params ]} block by dividing the target set's entry by stock Martini 3's. The first four form tubes; the last four are the paper's own counter-examples, quoted to show how sharply the tube fraction falls. A \textbf{bold} entry is exactly 1.000, meaning that channel is untouched by the substitution. Group names are abbreviated: BB is backbone, W is water. The last two rows are the reachability test: only \texttt{SC3/TC3-Q3} is a pure-$\varepsilon$ move, the rest need the ring T beads to grow from $\sigma$ 0.340 to 0.410\,nm.}
+\label{tab:allsets}
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{lrrrrrrrr}
+\toprule
+group & \texttt{SC4/SC4-Q4} & \texttt{SC3/SC3-Q3} & \texttt{SC4/SC5-Q4} & \texttt{SC3/TC3-Q3} & \texttt{SC3/SC3-Q4} & \texttt{SC5/SC5-Q4} & \texttt{SC4/SC4-Q5} & \texttt{TC3/TC3-Q3} \\
+\midrule
+ring S--S & \textbf{1.0000} & \textbf{1.0000} & \textbf{1.0000} & \textbf{1.0000} & \textbf{1.0000} & \textbf{1.0000} & \textbf{1.0000} & 0.6426 \\
+ring S--T & 1.2304 & 1.2304 & 1.2304 & \textbf{1.0000} & 1.2304 & 1.2304 & 1.2304 & 0.7906 \\
+ring T--T & 1.5563 & 1.5563 & 1.5563 & \textbf{1.0000} & 1.5563 & 1.5563 & 1.5563 & \textbf{1.0000} \\
+ring S--BB & 1.2759 & 1.3931 & 1.2759 & 1.3931 & 1.1270 & 1.4287 & \textbf{1.0000} & 0.9695 \\
+ring T--BB & 1.8257 & 1.9934 & 2.0444 & 1.3873 & 1.6127 & 2.0444 & 1.4309 & 1.3873 \\
+ring S--W & \textbf{1.0000} & \textbf{1.0000} & \textbf{1.0000} & \textbf{1.0000} & \textbf{1.0000} & 1.1222 & \textbf{1.0000} & 0.6222 \\
+ring T--W & 1.3235 & 1.3235 & 1.4853 & 0.8235 & 1.3235 & 1.4853 & 1.3235 & 0.8235 \\
+BB--BB & 0.9225 & 0.8450 & 0.9225 & 0.8450 & 0.9225 & 0.9225 & \textbf{1.0000} & 0.8450 \\
+BB--W & 0.9401 & 0.8975 & 0.9401 & 0.8975 & 0.9401 & 0.9401 & \textbf{1.0000} & 0.8975 \\
+W--W & \textbf{1.0000} & \textbf{1.0000} & \textbf{1.0000} & \textbf{1.0000} & \textbf{1.0000} & \textbf{1.0000} & \textbf{1.0000} & \textbf{1.0000} \\
+\midrule
+tube fraction & 0.58 & 0.54 & 0.42 & --- & 0.17 & 0.17 & 0.08 & 0.00 \\
+largest $\Delta\sigma$ & 20.6\,\% & 20.6\,\% & 20.6\,\% & \textbf{2.9\,\%} & 20.6\,\% & 20.6\,\% & 20.6\,\% & 17.1\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\textwidth]{parameter_weighting/figures/fig3_required_vs_delivered.png}
+\caption{The $\varepsilon$ multipliers that turn stock Martini 3 into each of the four bead sets the
+paper reports as tube-forming, beside the multipliers run \texttt{phase13f} returned. Hatched bars are
+sets that also need a bead-size change and so lie outside an $\varepsilon$-only search space. The
+shaded columns are the two groups every one of them holds at exactly 1.000; that set is unchanged if
+\texttt{SC3/TC3-Q3} is excluded. Tube fractions are the paper's own averages over systems of at least
+600 molecules. \textbf{Only the first three are above 0.4}; \texttt{SC3/TC3-Q3}'s is never quoted in
+the paper and is below 0.4 by its own ranking sentence, so it is shown for reachability, not as a
+comparable target.}
+\label{fig:allsets}
+\end{figure}
+
+\subsection{The pattern is sparse, and the reason is readable off the interaction matrix}
+
+All three sets above a 0.4 tube fraction hold \textbf{ring S $\leftrightarrow$ ring S} and
+\textbf{ring S $\leftrightarrow$ water} at exactly 1.000, and all three hold water $\leftrightarrow$
+water there too. So does \texttt{SC3/TC3-Q3}. That is not a choice the paper made. It follows from two
+lines of \texttt{martini\_v3.0.0.itp}:
+
+\begin{center}\small
+\begin{tabular}{lrr}
+\toprule
+pair & $\sigma$ (nm) & $\varepsilon$ (kJ/mol) \\
+\midrule
+\texttt{SC1--SC1} through \texttt{SC5--SC5} & 0.410 & 2.350 \\
+\texttt{SC3--W} and \texttt{SC4--W} & 0.425 & 1.800 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The apolar Small subtypes 1 to 5 have \emph{identical} self-interaction, and SC3 and SC4 have identical
+water interaction. The SC1 slot is a Small bead in every published tube-former, so swapping SC4 for SC3
+there changes those two channels by nothing at all. The multipliers are 1.000 by construction.
+
+\keybox{\textbf{This is exactly the kind of fact a fit can never learn and a prior can state for free.}
+It is a property of the Martini 3 interaction matrix, checkable in seconds, and it is not present
+anywhere in a free-energy curve. Section~\ref{sec:sparsity} shows what happens when the fit is asked
+to discover it instead.}
+
+% ======================================================================
+\section{Can the fit leave the right groups untouched by itself?}
+\label{sec:sparsity}
+
+The question is whether all groups can be trained while the ones that should move do move and the ones
+that should stay put stay put, as an outcome rather than as an instruction. Three measurements, in
+order.
+
+\subsection{The present drift term mathematically cannot do it}
+
+The drift term is $\sum_g \lambda_g (\log s_g)^2$. Its gradient at $\log s_g = 0$ is zero, so it
+never holds a parameter at zero against any non-zero data gradient; and because the columns of the
+sensitivity matrix are strongly correlated, its minimum spreads any required move across all of them.
+Measured on the linearised problem, sweeping the penalty over three orders of magnitude:
+\textbf{nine of nine groups move at every value of $\lambda$ from 0.001 to 2.1}, on the dimer curve
+alone and on the dimer plus the 80-mer alike (Figure~\ref{fig:sparsity}a).
+
+An $L_1$ term, $\sum_g \lambda_g |\log s_g|$, can, provided the step is proximal --- a plain
+subgradient never lands exactly on zero, a soft-threshold does. On the dimer curve at $\lambda =
+0.070$ it leaves \textbf{five of nine groups at exactly 1.000} and still fits to 0.525\,kJ/mol, half
+the tolerance.
+
+\subsection{But it selects the wrong groups, and the reason is mechanical}
+
+Figure~\ref{fig:sparsity}b bootstraps the fit points 300 times and counts how often each group is left
+untouched. On the dimer curve the only group held every single time is \textbf{ring T
+$\leftrightarrow$ backbone} (100\,\%), followed by \textbf{ring S $\leftrightarrow$ backbone}
+(71\,\%). Those are precisely the two groups every published tube-former moves the most, by
+$\times 1.28$ to $\times 2.04$.
+
+The mechanism is not subtle. $L_1$ zeroes the columns that buy the least fit per unit of penalty, and
+those two have the smallest column norms in the whole matrix --- 9.57 and 6.50, against
+backbone $\leftrightarrow$ water's 66.20. The channel the physics says matters most is the channel
+this observable sees least, so a uniform sparsity penalty removes it first.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\textwidth]{parameter_weighting/figures/fig7_sparsity.png}
+\caption{Left: how many of the nine groups move off their stock value, against penalty strength, for
+the two penalty shapes. The two $L_2$ curves lie on top of each other at nine and never leave it.
+Right: how often a bootstrap of the fit points leaves each group at exactly 1.000, at the penalty
+where the fit first becomes sparse. Green shading marks the two groups every published tube-former
+holds; red marks the five they all move. Linearised at stock Martini 3, 300 resamples, bounds
+$[0.70, 1.60]$.}
+\label{fig:sparsity}
+\end{figure}
+
+\subsection{Weighting the penalty helps, and still does not reproduce the pattern}
+
+The obvious repair is a per-group penalty weight, and the project already has one that was argued from
+physics rather than convenience: the drift $\lambda$, 0.02 on ring $\leftrightarrow$ backbone
+(``spend this group first'') against 0.50 on the water groups (Martini's X--water $\varepsilon$ are
+calibrated against experimental partitioning free energies, so they are the externally anchored part).
+Used as $L_1$ weights, at three times their stated size on the dimer curve, they reverse the failure
+above: ring $\leftrightarrow$ backbone is free to move, ring S $\leftrightarrow$ ring S and ring S
+$\leftrightarrow$ water are both held at exactly 1.000, and the fit is \emph{better} than the uniform
+one, 0.550 against 0.645\,kJ/mol.
+
+It still freezes three groups the published sets move. Scored against the three sets above a 0.4 tube
+fraction --- which classify all nine trained groups, two to hold and seven to move --- the two best
+settings both get \emph{both} holds right and differ only in which movers they wrongly freeze, and
+that difference is the whole point:
+
+\begin{table}[htbp]\centering\small
+\caption{The two best sparsity settings, group by group, against the pattern the three sets above a
+0.4 tube fraction agree on. Both fit inside the tolerance. They make their errors on opposite halves
+of the parameter set.}
+\label{tab:sparsecmp}
+\begin{tabular}{lccc}
+\toprule
+group & published & drift-weighted, $3\times$ & uniform, $1\times$ \\
+ & & 0.550\,kJ/mol & 0.586\,kJ/mol \\
+\midrule
+ring S $\leftrightarrow$ ring S     & \textbf{hold} & held \checkmark & held \checkmark \\
+ring S $\leftrightarrow$ water      & \textbf{hold} & held \checkmark & held \checkmark \\
+\midrule
+ring S $\leftrightarrow$ ring T     & move & 1.600 \checkmark & 1.600 \checkmark \\
+ring T $\leftrightarrow$ ring T     & move & 1.363 \checkmark & \textcolor{bad}{held} \\
+ring S $\leftrightarrow$ backbone   & move & 1.600 \checkmark & \textcolor{bad}{held} \\
+ring T $\leftrightarrow$ backbone   & move & 1.600 \checkmark & \textcolor{bad}{held} \\
+ring T $\leftrightarrow$ water      & move & \textcolor{bad}{held} & 0.916 \checkmark \\
+backbone $\leftrightarrow$ backbone & move & \textcolor{bad}{held} & 1.114 \checkmark \\
+backbone $\leftrightarrow$ water    & move & \textcolor{bad}{held} & 0.874 \checkmark \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{The drift-weighted penalty makes its mistakes where they cost least and the uniform one makes
+them where they cost most.} The three groups drift-weighting wrongly freezes are the water and
+backbone-to-water channels, whose published moves are the smallest in the set, $\times$0.82 to
+$\times$1.49. The three the uniform penalty wrongly freezes are the two ring-to-backbone channels and
+ring T to ring T, whose published moves are the largest, $\times$1.28 to $\times$2.04.
+
+\warnbox{\textbf{Two things not to gloss over.} Drift-weighting drives three groups onto the
+$\times1.600$ upper bound. A binding bound is a result to report, not a number to raise. And a single
+additive score over holds and movers is not a usable summary here: \texttt{phase13f} itself, which
+holds nothing at 1.000, scores exactly as well on it as the best sparse fit, because moving everything
+scores full marks on the seven movers. Holds and movers are reported separately above for that
+reason.}
+
+\warnbox{\textbf{The answer to the question.} Yes, a fit can leave groups at exactly their stock value,
+and the change needed is in the \emph{penalty}, not the optimizer: $L_1$ instead of $L_2$, applied with
+a proximal step. No, it does not by itself pick the groups the published sets pick. The information
+that ring S $\leftrightarrow$ ring S and ring S $\leftrightarrow$ water must not move is a property of
+the interaction matrix (Section~\ref{sec:allsets}), not of any free-energy curve, so it has to be
+supplied rather than discovered. The fork already has the mechanism for supplying it:
+\texttt{-{}-freeze-groups}. What was missing was a principled way to fill it in, and the interaction
+matrix provides one.}
+
+\subsection{One tension worth stating}
+
+Freezing the groups a bead swap cannot change makes the optimizer reproduce the bead-swap family
+exactly. That is a real gain in interpretability and it removes five of the ten free parameters. It
+also gives up the one thing a continuous optimizer has over the discrete screen it was built to
+replace, which is the ability to land between the bead types. Which of those matters more is a
+decision about the thesis, not a measurement, and it is not made here.
+
+% ======================================================================
+\section{The 1.0 kJ/mol fit tolerance}
+\label{sec:tolerance}
+
+The tolerance was chosen as the measured protocol systematic: two protocols that share no analysis
+code disagreed by 1.2\,kJ/mol on the same physical quantity, 7.80\,$\pm$\,0.45 against
+6.59\,$\pm$\,0.28\,kJ/mol for Martini 2.1-E. Fitting tighter than that was fitting the analysis.
+
+\warnbox{\textbf{That justification no longer applies, and the number has not been revisited.} The
+target was subsequently re-measured under protocol P\textsuperscript{*}, the same protocol the
+prediction uses, precisely so that no protocol offset would enter the residual. The inter-protocol
+systematic is therefore zero by construction between the target and the prediction. Meanwhile the
+per-bin bootstrap error on the target curve is 0.069 to 0.427\,kJ/mol on the dimer and 0.067 to
+0.976 on the 80-mer, so the 1.0\,kJ/mol floor binds in 21 of 21 and 22 of 22 bins --- it is the
+tolerance everywhere, and the measured statistical error never is.}
+
+The number is doing three jobs, and moving it moves all three (Figure~\ref{fig:tolerance}).
+
+\begin{enumerate}[leftmargin=1.5em]
+\item \textbf{It sets the bar for ``resolvable''}, because the sensitivity matrix is divided by it
+before the singular values are taken. The dimer curve's count runs from eight of nine at a
+0.25\,kJ/mol tolerance to two of nine at 4.0. \textbf{The 80-mer curve's does not move}: nine of nine
+from 0.25 through 1.0, still eight at 2.0. So the headline of Section~\ref{sec:twoprofile} --- that the
+80-mer resolves every direction and the dimer does not --- survives the choice, while the specific
+number ``five of nine'' for the dimer does not.
+
+\item \textbf{It sets the balance between the curve and the prior.} The curve term carries 98.8\,\% of
+the loss at a 0.25\,kJ/mol tolerance and 45.5\,\% at 4.0. At the value in use it is 91.5\,\%.
+
+\item \textbf{It sets where the Huber function bends}, at three times the tolerance. At 1.0\,kJ/mol a
+bin whose residual exceeds 3.0\,kJ/mol enters the loss linearly rather than quadratically.
+\end{enumerate}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\textwidth]{parameter_weighting/figures/fig8_tolerance.png}
+\caption{Left: how many parameter directions count as resolvable, against the fit tolerance, for each
+observable. Right: the share of the loss carried by the curve term rather than the drift prior, and
+the residual a 50-step Adagrad fit reaches, on the same frozen 39-window bank. The dashed line is the
+value in use.}
+\label{fig:tolerance}
+\end{figure}
+
+\subsection{What changing it would and would not fix}
+
+It would not fix the lockstep. At every tolerance from 0.25 to 4.0\,kJ/mol, all nine groups still move
+by 10 to 25\,\%, because Adagrad's step does not depend on the loss's scale at all.
+
+\keybox{\textbf{Recommendation.} Keep 1.0\,kJ/mol, and change its stated justification. It is no longer
+the protocol systematic, which the target rebuild removed. It is a conservative stand-in for three
+things the bootstrap error does not cover: this project has one replica per protocol, the prediction is
+a re-weighted estimate rather than a direct simulation, and the convergence package found windows near
+each well still settling. Tightening it to the bootstrap error, 0.07 to 0.43\,kJ/mol, would be claiming
+a precision none of those three supports.}
+
+
+% ======================================================================
+\section{The same question asked of a run's own answer}
+\label{sec:perrun}
+
+Everything above is measured at stock Martini 3, on the pre-flight bank. A finished run's answer sits
+somewhere else, on a bank of its own. \texttt{analyses/identifiability\_report.py} repeats the
+calculation there --- the sensitivity matrix at the run's own final multipliers, on the frames of its
+last reference iteration --- and writes it into that run's \texttt{analysis/overview/} alongside every
+other figure. It is wired into the final overview pass only, so it runs once per run and never on the
+per-iteration path.
+
+\infobox{\textbf{One detail that had to be right, and was not at first.} The re-weighting energy is
+$\sum_g (s_g - s_{g}^{\text{ref}})\,E_{g,i}$, where $s^{\text{ref}}$ is what the reference
+\emph{simulation} was run at. Using $s^{\text{ref}} = 1$ is correct only for iteration~0. On a later
+bank it adds a per-frame energy offset that shows up as a large fake residual: 6.51\,kJ/mol at
+\texttt{phase13e}'s own landing point, against 0.40 once the reference multipliers are read from that
+iteration's own \texttt{iter\_params.txt}.}
+
+Two runs, same nine groups, same target curve for the dimer, differing only in whether the 80-molecule
+detachment curve was also in the loss:
+
+\begin{table}[htbp]\centering\small
+\caption{How far each group's multiplier can be moved, with the other eight re-fitted inside
+$[0.70, 1.60]$ and the smallest per-window effective sample size held at or above 0.30, before the
+fitted curve leaves its 1.0\,kJ/mol tolerance. Seven scanned values per group. Both rows are measured
+at that run's own landing point, on its own last reference bank.}
+\label{tab:perrun}
+\begin{tabular}{lcc}
+\toprule
+group & \texttt{phase13e} (dimer only) & \texttt{phase13f} (dimer + 80-mer) \\
+\midrule
+ring S $\leftrightarrow$ ring S     & the whole box & 0.92--1.60 \\
+ring S $\leftrightarrow$ ring T     & the whole box & 0.80--1.39 \\
+ring T $\leftrightarrow$ ring T     & the whole box & \textbf{1.06--1.21} \\
+ring S $\leftrightarrow$ backbone   & the whole box & 0.70--1.39 \\
+ring T $\leftrightarrow$ backbone   & the whole box & the whole box \\
+ring S $\leftrightarrow$ water      & the whole box & 0.70--1.06 \\
+ring T $\leftrightarrow$ water      & the whole box & 0.70--1.21 \\
+backbone $\leftrightarrow$ backbone & the whole box & \textbf{1.06--1.21} \\
+backbone $\leftrightarrow$ water    & 0.70--1.21    & \textbf{0.80--0.92} \\
+\midrule
+directions above tolerance & 5 of 9 & 9 of 9 \\
+condition number & 861 & 62 \\
+median $|$corr$|$ between columns & 0.986 & 0.676 \\
+residual at the landing point & 0.400\,kJ/mol & 0.517\,kJ/mol \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\keybox{\textbf{This is the sharpest version of the two-profile result, and it corrects the tone of
+Section~\ref{sec:identifiability} for the joint runs.} On the dimer curve alone, eight of the nine
+multipliers a run prints are not measurements: any value in the whole search box fits. With the
+80-mer curve also in the loss, eight of the nine become genuine intervals, three of them narrow ---
+backbone $\leftrightarrow$ water is pinned to 0.80--0.92 and the run landed at 0.862. So
+\texttt{phase13f}'s numbers can be quoted as measurements with error bars, and \texttt{phase13e}'s
+mostly cannot.}
+
+The degeneracy is not an artefact of evaluating at stock Martini 3 either. \texttt{phase13e}'s dimer
+curve gives a condition number of 861 and a median column correlation of 0.986 at its own landing
+point, against 451 and 0.977 at stock Martini 3. It is a property of the observable, not of the point.
+
+\subsection{The same table, for every finished run --- and it corrects the framing above}
+
+Table~\ref{tab:crossrun} is the report for all seventeen runs that have one, and it says something
+sharper than ``the dimer curve is bad''.
+
+\keybox{\textbf{It is not the dimer curve that fails. It is nine parameters against the dimer curve.}
+Grouping the seventeen runs three ways:
+\begin{center}\small
+\begin{tabular}{lccc}
+\toprule
+ & runs & condition number & groups left free \\
+\midrule
+dimer only, 4 or 5 parameters & 7 & 42--135 & 1--3 of 4--5 \\
+dimer only, 9 or 10 parameters & 6 & 420--2786 & 7--8 of 9--10 \\
+dimer + 80-mer, any count & 4 & \textbf{14--62} & \textbf{0--1} \\
+\bottomrule
+\end{tabular}
+\end{center}
+The four- and five-parameter dimer-only runs are perfectly well determined. \texttt{phase6c}, four
+groups against the dimer curve, has a condition number of 62 and leaves one group free. It is the
+nine- and ten-parameter runs on that same curve that fall apart, at condition numbers up to 2786.}
+
+This is the pre-flight report's own conclusion, measured at the actual landing points rather than
+predicted: the dimer curve supports roughly four parameters. The campaigns since then trained nine and
+ten against it. Adding the 80-mer curve is what makes nine supportable, and it makes four
+\emph{extremely} well supported --- \texttt{phase8b}, four groups against both curves, has the lowest
+condition number in the project at 14.
+
+\begin{table}[htbp]\centering\small
+\caption{The identifiability report across every finished run. ``Free'' counts groups whose multiplier
+can sit anywhere in $[0.70, 1.60]$ with the other groups re-fitted and the curve still inside its
+tolerance. All measured at each run's own landing point on its own last reference bank, frames strided
+by 10.}
+\label{tab:crossrun}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccrcr}
+\toprule
+run & groups & directions & condition & free & residual \\
+ & trained & measured & number & groups & (kJ/mol) \\
+\midrule
+\texttt{phase13a-dimer-split\_2to5p-50iter} & 9 & 5 of 9 & 420 & 7 of 9 & 2.212 \\
+\texttt{phase13b-dimer-split\_3to6p-50iter} & 9 & 5 of 9 & 507 & 7 of 9 & 0.757 \\
+\texttt{phase13c-dimer-split\_4to8p-50iter} & 9 & 4 of 9 & 643 & 8 of 9 & 1.137 \\
+\texttt{phase13e-dimer-split\_5to9p-50iter} & 9 & 5 of 9 & 861 & 8 of 9 & 0.400 \\
+\texttt{phase21-dimer-split\_5to10p-50iter} & 10 & 6 of 10 & 2786 & 8 of 10 & 1.267 \\
+\texttt{phase23-dimer-split\_5to9p-50iter-sgd} & 9 & 4 of 9 & 642 & 8 of 9 & 0.660 \\
+\texttt{phase6-dimer-2p-200iter} & 4 & 4 of 4 & 44 & 1 of 4 & 0.604 \\
+\texttt{phase6b-dimer-2p-200iter-2ndstart} & 4 & 4 of 4 & 63 & 1 of 4 & 0.331 \\
+\texttt{phase6b-dimer-3p-oldgroups-200iter} & 4 & 3 of 4 & 100 & 2 of 4 & 0.871 \\
+\texttt{phase6b-dimer-3p-oldgroups-200iter-2ndstart} & 4 & 4 of 4 & 57 & 3 of 4 & 1.038 \\
+\texttt{phase6c-dimer-4p-200iter} & 4 & 4 of 4 & 62 & 1 of 4 & 0.775 \\
+\texttt{phase6c-dimer-4p-200iter-2ndstart} & 4 & 4 of 4 & 42 & 1 of 4 & 1.548 \\
+\texttt{phase9-dimer-5p-50iter} & 5 & 4 of 5 & 135 & 2 of 5 & 1.449 \\
+\midrule
+\texttt{phase13d-dimer\_80mer-split\_4to8p-50iter} & 9 & \textbf{9} of 9 & 30 & \textbf{0} of 9 & 1.314 \\
+\texttt{phase13f-dimer\_80mer-split\_5to9p-50iter} & 9 & \textbf{9} of 9 & 62 & \textbf{1} of 9 & 0.517 \\
+\texttt{phase8b-dimer\_80mer-4p-200iter} & 4 & \textbf{4} of 4 & 14 & \textbf{0} of 4 & 1.770 \\
+\texttt{phase9b-dimer\_80mer-5p-50iter} & 5 & \textbf{5} of 5 & 18 & \textbf{0} of 5 & 1.043 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\textwidth]{parameter_weighting/figures/fig9_perrun.png}
+\caption{The per-run identifiability figure, for the two runs of Table~\ref{tab:perrun}. Left column
+\texttt{phase13e}, dimer curve only; right column \texttt{phase13f}, dimer and 80-mer together. Each
+line is one group held fixed at the value on the horizontal axis while the other eight are re-fitted;
+the height is the best residual they can then reach. A line that stays under the dashed tolerance
+across the whole axis means that group was not measured by this run.}
+\label{fig:perrun}
+\end{figure}
+
+% ======================================================================
+\section{What happened after this was written}
+\label{sec:next}
+
+Three things, all on the same day, all recorded here so the report matches the repository.
+
+\textbf{The diagnostic is now a figure in every run's own overview analysis.}
+\texttt{analyses/plot\_pmf\_iteration.py} gained \texttt{plot\_update\_rule\_weighting()}, called
+from \texttt{main()} beside the existing gradient figure, so it runs on both paths the optimizer
+already uses and every future run produces it without a flag. It writes
+\texttt{analysis/overview/update\_rule\_weighting.png} with four panels --- how sensitive the loss is
+to each group, how far each group moved, the same iteration by iteration, and the run's own
+parameters recomputed from its own logged gradients --- plus a \texttt{.csv} with the numbers.
+Seventeen of the twenty-three finished runs have it; the other six are one- or two-iteration
+diagnostics with no step distribution.
+
+\textbf{A second figure, once per run, answers the identifiability question at the run's own
+landing point.} \texttt{analyses/identifiability\_report.py} writes
+\texttt{analysis/overview/identifiability.\{png,csv,json\}}, wired into the final overview pass only.
+Section~\ref{sec:perrun} is its first output.
+
+\textbf{The replicate of Section~\ref{sec:alternatives} is running.}
+\texttt{phase23-dimer-split\_5to9p-50iter-sgd} uses exactly \texttt{phase13e}'s settings with two
+flags changed, \texttt{-{}-optimizer-type sgd} and \texttt{-{}-lr 0.005}. The learning rate was
+measured rather than copied: one step from a fresh reference gives a largest per-group step of
+2.72\,\% at that rate, against Adagrad's uniform 2.00\,\%, and both leave the mean effective sample
+size at 0.99 of the stored frames. At \texttt{-{}-lr 0.02} the largest step is 10.87\,\% and the mean
+effective sample size falls to 0.857, which trips the run's own resampling threshold.
+
+\textbf{It has since finished, and Table~\ref{tab:phase23} is the result.} The live loop with
+resampling reproduces what the frozen-bank experiment in Section~\ref{sec:alternatives} predicted, and
+does so more sharply: the per-group movement spread is $7.26\times$ against \texttt{phase13e}'s
+$1.20\times$, on the same target with the same nine groups, the same fifty iterations and the same ten
+resamples. That pair is measured at the two runs' landing points, from $|\log s_g|$ of the final
+multipliers. Section~\ref{sec:whichrule} quotes a second pair, $10.07\times$ against $1.21\times$,
+which is the same comparison made from the mean $|\Delta \log s_g|$ per iteration. Both are correct
+and neither is a correction of the other; quote whichever, and say which.
+
+\begin{table}[htbp]\centering\small
+\caption{The two runs' landing points. Everything is identical except the update rule and its learning
+rate, and the learning rate was chosen so that the largest per-group step sits in the same
+effective-sample-size regime Adagrad puts every group in. Neither run touched a bound.}
+\label{tab:phase23}
+\begin{tabular}{lrr}
+\toprule
+ & \texttt{phase13e} (adagrad, lr 0.02) & \texttt{phase23} (sgd, lr 0.005) \\
+\midrule
+ring S $\leftrightarrow$ ring S     & 1.1340 & 1.0403 \\
+ring S $\leftrightarrow$ ring T     & 1.1477 & 1.0878 \\
+ring T $\leftrightarrow$ ring T     & 1.1507 & 1.0590 \\
+ring S $\leftrightarrow$ backbone   & 1.1405 & 1.0466 \\
+ring T $\leftrightarrow$ backbone   & 1.1488 & 1.0373 \\
+ring S $\leftrightarrow$ water      & 0.8828 & 0.9291 \\
+ring T $\leftrightarrow$ water      & 0.8802 & 0.9264 \\
+backbone $\leftrightarrow$ backbone & 1.1608 & 1.1106 \\
+backbone $\leftrightarrow$ water    & 0.8691 & \textbf{0.7665} \\
+\midrule
+spread of $|\log s_g|$ at the landing point & $1.20\times$ & $\mathbf{7.26\times}$ \\
+correlation with the gradient spread & $+0.37$ & $\mathbf{+1.000}$ \\
+total travel $|\theta|$ & 0.4059 & 0.3292 \\
+resamples & 10 & 10 \\
+final loss (best over the run) & 0.3252 (0.3116) & 0.4501 (0.3595) \\
+final well depth (kJ/mol) & 6.694 & \textbf{7.277} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two things are worth noticing and one is worth not over-reading. \texttt{phase23} travels
+\emph{less} in total, 0.329 against 0.406, and spends what it does move on one channel:
+backbone $\leftrightarrow$ water goes to 0.767 while ring T $\leftrightarrow$ backbone barely leaves
+1.000. And it lands on a well depth of 7.277\,kJ/mol against the target's 7.242, where
+\texttt{phase13e} lands 0.55\,kJ/mol short.
+
+\warnbox{\textbf{What this does not show.} \texttt{phase23}'s loss is \emph{higher}, 0.450 against
+0.325, because the loss fits the whole 21-point curve and not the depth alone. One replica, one
+learning rate, and no held-out 800-molecule test has been run at this parameter set. The claim
+supported here is narrow and it is the one that was being tested: the per-group answer moves when the
+update rule moves, in the real loop, at comparable fit quality.}
+
+\subsection{Its held-out 800-molecule test has since returned, and it answers a question this report
+listed as open}
+\label{sec:heldout}
+
+\texttt{phase23}'s parameter set was run forward in an independent 800-molecule self-assembly
+simulation, 1.25\,$\mu$s, on the same protocol every other run's test uses. The analysis finished on
+22~August 2026. Nothing about the test was tuned to the result.
+
+\textbf{It produced no tube.} The tube index reports \texttt{tube\_count} $=0$ in the final frame, as
+it does for all fourteen tests analysed to date. \texttt{phase23} did register a transient detection
+in 67 of 1001 frames, the second highest count after \texttt{phase13a}'s 148, and none survived to
+the end. Its final frame holds 3 aggregates containing 6398 of the 6400 protein beads, 6 sheets, 2
+vesicles and no fibers; \texttt{phase13e}'s holds 2 aggregates containing all 6400, 3 sheets, 2
+vesicles and 1 fiber.
+
+\textbf{The two trusted metrics then disagree about it, and both are right.}
+Figure~\ref{fig:heldout} is the pair.
+
+\begin{table}[htbp]\centering\small
+\caption{The held-out 800-molecule tests, ranked on each metric. Aggregation propensity is
+SASA(first frame) divided by the mean over the last five frames, from \texttt{gmx sasa} at 25000\,ps
+sampling. The contact share is the backbone-to-backbone fraction of all intra-peptide-pair contacts
+in the final frame. The reference rows are separate simulations, not optimizer runs.}
+\label{tab:heldout}
+\footnotesize
+\begin{tabular}{lrr}
+\toprule
+ & aggregation propensity & backbone $\leftrightarrow$ backbone share \\
+\midrule
+Martini 2.1 reference, 6 simulations & --- & 7.15--7.30\,\% \\
+stock Martini 3, 4 simulations & --- & 3.16--5.09\,\% \\
+\midrule
+\texttt{phase23} (plain gradient descent) & \textbf{4.048} \emph{best of 14} & \textbf{12.60\,\%} \emph{worst of 14} \\
+\texttt{phase13a} & 4.360 & 6.05\,\% \emph{best of 14} \\
+\texttt{phase13e} (the Adagrad twin) & 4.474 & 10.81\,\% \\
+\texttt{phase13f} & 4.435 & 11.23\,\% \\
+\texttt{phase13c} & 4.995 \emph{worst of 14} & 8.50\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{parameter_weighting/figures/fig11_heldout_tests.png}
+\caption{Left: every held-out test placed on the two metrics. \texttt{phase23} and its Adagrad twin
+\texttt{phase13e} differ only in the update rule, and the dashed line joins them; they move in
+opposite directions on the two axes. The shaded band on the left is where the source paper's own
+tubes clustered on aggregation propensity --- no run in this project reaches it. Right: the same
+runs against the one trained parameter that predicts the contact share, with the least-squares line
+and its correlation.}
+\label{fig:heldout}
+\end{figure}
+
+By aggregation propensity \texttt{phase23} is the best of the fourteen at 4.048, against its twin's
+4.474. It is the first optimized set in this project to reach the 4.0 line at all. That is worth
+stating and worth not over-reading: the 4.0 boundary is untested in this project, the run's own
+\texttt{ap\_summary.txt} says so in its output, and no run comes near the 3.3--3.8 band where the
+source paper's tubes actually sat.
+
+By backbone-to-backbone contact share \texttt{phase23} is the worst of the fourteen at 12.60\,\%,
+against a Martini 2.1 reference band of 7.15--7.30\,\% measured over six separate reference
+simulations. This is the guardrail chosen precisely because it is free of the $\sigma$ artefact that
+makes the other contact channels hard to read. Stock Martini 3 misses the band from below at
+3.16--5.09\,\%; every optimized run overshoots it from above; \texttt{phase23} overshoots hardest, at
+1.73 times the top of the band.
+
+\textbf{And it got there through the water channel rather than the direct one.} \texttt{phase23}'s
+backbone-to-backbone multiplier is 1.1106, which is \emph{lower} than \texttt{phase13e}'s 1.1608 and
+\texttt{phase13f}'s 1.1559. What is extreme about it is its backbone-to-water multiplier, 0.7665, the
+lowest of all fourteen runs. Weakening how well the backbone is solvated drives backbones onto each
+other without the optimizer ever raising the term that couples them. Measured across all fourteen
+tests:
+
+\begin{center}\small
+\begin{tabular}{lrrr}
+\toprule
+trained group & corr.\ with backbone-backbone share & corr.\ with ring-backbone share & $n$ \\
+\midrule
+backbone $\leftrightarrow$ water & $\mathbf{-0.733}$ & $+0.097$ & 14 \\
+backbone $\leftrightarrow$ backbone & $\mathbf{+0.854}$ & $\mathbf{-0.911}$ & 10 \\
+ring S $\leftrightarrow$ backbone & $-0.622$ & $+0.070$ & 8 \\
+ring T $\leftrightarrow$ backbone & $-0.654$ & $+0.120$ & 8 \\
+ring S $\leftrightarrow$ water & $-0.093$ & $-0.460$ & 8 \\
+ring T $\leftrightarrow$ water & $-0.233$ & $-0.273$ & 8 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\keybox{\textbf{What this settles.} The update rule changes the held-out morphology
+\emph{measurably}. Two runs identical in every respect except the rule that turns a gradient into a
+step land 0.425 apart on aggregation propensity and 1.79 percentage points apart on the guardrail.
+So the choice of rule is not cosmetic. But neither run produced a tube, and the rule that moved the
+guardrail moved it the wrong way. This is the fourth independent line of evidence for
+Section~\ref{sec:whichrule}'s conclusion, and the first one that is a forward simulation rather than
+an argument.}
+
+% ======================================================================
+\section{Which way each group moves, and the reference parameters do not predict it}
+\label{sec:direction}
+
+Every section above asks how \emph{far} a group moves. This one asks which \emph{way}, because the
+directions turn out to be fixed while the distances are not.
+
+The question came from a reading of the interaction matrices. Martini 3 attracts backbone bead to
+backbone bead more strongly than Martini 2.1-E does, at $\epsilon = 6.450$ against 5.300\,kJ/mol.
+It also attracts backbone bead to water more strongly, at 6.340 against 5.600\,kJ/mol. Both are
+already above the reference. Every run nonetheless raises the first and lowers the second.
+
+\subsection{The census: 117 moved groups, no exceptions}
+
+\textbf{Across every run in \texttt{output/} that logged more than one iteration, the direction a
+group takes is decided by which side of the peptide-to-solvent interface it sits on, and by nothing
+else.} Table~\ref{tab:direction} is the count. A group is counted once per run. Frozen groups are
+excluded, and the exclusion respects the fact that \texttt{-{}-freeze-groups} is written in the
+five lumped names even for a run in the nine-group split scheme, so \texttt{aromatic\_water} in that
+field freezes both ring-to-water groups.
+
+\begin{table}[htbp]\centering\small
+\caption{Direction taken by every trained group, over the 20 runs that logged more than one
+iteration. Read down the last two columns: no peptide-to-peptide group has ever gone down, and no
+peptide-to-water group has ever gone up. 117 group-instances moved and none of them broke the
+split.}
+\label{tab:direction}
+\begin{tabular}{lrrr}
+\toprule
+group & up & down & frozen \\
+\midrule
+\multicolumn{4}{l}{\emph{peptide to peptide}}\\
+ring S $\leftrightarrow$ ring S     & 10 & 0 & 0 \\
+ring S $\leftrightarrow$ ring T     & 10 & 0 & 0 \\
+ring T $\leftrightarrow$ ring T     & 10 & 0 & 0 \\
+ring S $\leftrightarrow$ backbone   &  9 & 0 & 1 \\
+ring T $\leftrightarrow$ backbone   &  9 & 0 & 1 \\
+aromatic $\leftrightarrow$ aromatic (lumped) & 10 & 0 & 0 \\
+aromatic $\leftrightarrow$ backbone (lumped) &  8 & 0 & 2 \\
+backbone $\leftrightarrow$ backbone &  8 & 0 & 4 \\
+\midrule
+\multicolumn{4}{l}{\emph{peptide to water}}\\
+ring S $\leftrightarrow$ water      &  0 & 9  & 1 \\
+ring T $\leftrightarrow$ water      &  0 & 9  & 1 \\
+aromatic $\leftrightarrow$ water (lumped) & 0 & 7 & 3 \\
+backbone $\leftrightarrow$ water    &  0 & 16 & 4 \\
+\midrule
+\multicolumn{4}{l}{\emph{water to water}}\\
+water $\leftrightarrow$ water       &  2 & 0 & 0 \\
+\midrule
+\textbf{peptide to peptide, total} & \textbf{74} & \textbf{0} & \\
+\textbf{peptide to water, total}   & \textbf{0}  & \textbf{41} & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The runs in that count are not alike. They span two to ten trainable parameters, two observable
+sets, two update rules, two starting points and iteration counts from 2 to 200. A pattern that
+survives all of that is a property of the objective, not of any one campaign.
+
+\subsection{The loss never sees a parameter set}
+
+The objective compares one curve against another curve. It reads the target from
+\texttt{targets/ff\_dimer\_303K/reference/pmf\_m21E\_Pstar.npz}, which holds 21 free-energy values
+against separation. Martini 2.1-E's $\epsilon$ values are not in that file, are not read anywhere
+else in the loop, and cannot enter a gradient. So the fact that Martini 3 is already stronger than
+Martini 2.1-E in both backbone channels is invisible to the optimizer.
+
+What the optimizer can see is the effect of each group on the depth of its own curve. Raising a
+peptide-to-peptide $\epsilon$ makes two molecules stick together better, which deepens the well.
+Raising a peptide-to-water $\epsilon$ makes water a better solvent for the peptide, which competes
+with the peptide-to-peptide contact and makes the well shallower. Those are opposite effects, so
+they get opposite signs, whatever the numbers happen to be.
+
+\keybox{\textbf{The split is the evidence, not a puzzle.} If the optimizer were quietly reproducing
+Martini 2.1-E's parameters, both backbone channels would fall: 6.450 would move toward 5.300 and
+6.340 toward 5.600. Instead \texttt{phase23-dimer-split\_5to9p-50iter-sgd} lands at
+$1.1106 \times 6.450 = 7.163$\,kJ/mol on backbone to backbone, further \emph{from} the reference
+than it started, and at $0.7665 \times 6.340 = 4.860$\,kJ/mol on backbone to water, past the
+reference on the other side. One rises and one falls because the target is a curve. A parameter
+target could not produce that.}
+
+\subsection{Why both levers get pulled at once}
+
+Stock Martini 3's dimer well is $0.520 \pm 0.286$\,kJ/mol, the mean over the 17 iteration-0 builds
+listed in Section~\ref{sec:pstar}. The target is 7.242\,kJ/mol. The starting model is fourteen times
+too shallow, and a potential of mean force between two molecules in water has only two levers:
+strengthen what holds them together, or weaken what pulls them apart. Every group is on one lever or
+the other, so every group is pushed to its limit in the same direction at once. There is no depth
+this objective could ask for that would make a peptide-to-water group rise.
+
+\subsection{One group the loss changes its mind about, and the rule does not let it}
+
+Backbone to backbone is the only group whose gradient reverses partway through a run. In
+\texttt{phase13f-dimer\_80mer-split\_5to9p-50iter}, the split of phase 9b that trains nine
+parameters against the dimer and 80-molecule curves together, its gradient is positive in 6 of the
+first 25 iterations and in 22 of the last 25. A positive gradient means the update is downward, so
+the second half of that run is asking for the group to come back down. It still finishes up, at a
+multiplier of 1.1559. Adagrad's accumulator has grown by then, so each late step is a fraction of
+each early one and the early direction wins. Backbone to water is the mirror image in the same run:
+positive in 22 of the first 25 iterations and in 8 of the last 25.
+
+That is one run, and the claim it supports is narrow. It does not say the group should have ended
+below 1.000. It says the objective stopped asking for more backbone-to-backbone attraction long
+before the run stopped supplying it.
+
+% ======================================================================
+\section{Two different reasons a group does not get its own step size}
+\label{sec:tworeasons}
+
+A parameter can fail to get a step size of its own for two reasons that look identical in the output
+and need opposite fixes. Both are live in this project at the same time, which is why neither fix
+finishes the job alone.
+
+\subsection{Reason A: the loss knows and the rule deletes it}
+
+\texttt{phase13e-dimer-split\_5to9p-50iter} and \texttt{phase23-dimer-split\_5to9p-50iter-sgd} are
+the same run twice. Same nine groups, same dimer target, same 50 iterations, same 10 resamples, same
+bounds. The update rule differs and its learning rate differs with it. Table~\ref{tab:tworules}
+shows what each rule did with the same information.
+
+\begin{table}[htbp]\centering\small
+\caption{The loss says these nine groups should move by amounts that differ eightfold. Adagrad
+delivers a range of $1.37\times$; plain gradient descent delivers $6.26\times$. The gradient column
+is the mean of $|\partial L / \partial \log s_g|$ over \texttt{phase13e}'s own 50 iterations. The
+two movement columns are $|s_g - 1|$ at each run's landing point, as a percentage.}
+\label{tab:tworules}
+\begin{tabular}{lrrr}
+\toprule
+group & mean $|$gradient$|$ & adagrad move & plain-gradient move \\
+\midrule
+ring T $\leftrightarrow$ backbone   & 0.377 & 14.9\,\% & 3.7\,\% \\
+ring S $\leftrightarrow$ ring S     & 0.385 & 13.4\,\% & 4.0\,\% \\
+ring S $\leftrightarrow$ backbone   & 0.480 & 14.1\,\% & 4.7\,\% \\
+ring T $\leftrightarrow$ ring T     & 0.570 & 15.1\,\% & 5.9\,\% \\
+ring S $\leftrightarrow$ water      & 0.710 & 11.7\,\% & 7.1\,\% \\
+ring T $\leftrightarrow$ water      & 0.801 & 12.0\,\% & 7.4\,\% \\
+ring S $\leftrightarrow$ ring T     & 0.810 & 14.8\,\% & 8.8\,\% \\
+backbone $\leftrightarrow$ backbone & 1.326 & 16.1\,\% & 11.1\,\% \\
+backbone $\leftrightarrow$ water    & \textbf{3.060} & 13.1\,\% & \textbf{23.4\,\%} \\
+\midrule
+spread, largest over smallest & $\mathbf{8.11\times}$ & $1.37\times$ & $\mathbf{6.26\times}$ \\
+correlation with the gradient &  & $-0.101$ & $\mathbf{+0.995}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{The information exists before the update rule touches it.} The loss says backbone to water
+is eight times more consequential than ring T to backbone. Adagrad moves the two by 13.1\,\% and
+14.9\,\%, and its correlation with the gradient is $-0.101$, i.e.\ none. Plain gradient descent moves
+them by 23.4\,\% and 3.7\,\%, and its correlation is $+0.995$.
+
+\keybox{\textbf{Nothing has to be told to the algorithm.} A per-group weight would be a guess. The
+per-group weight the data supports is already computed, once per iteration, and discarded at the
+step. Reason A is fixed by changing the step, not by adding a term.}
+
+\subsection{Reason B: the loss does not know}
+
+Section~\ref{sec:perrun} measured the opposite failure. Nine parameters against the dimer curve
+alone give a condition number between 420 and 2786, and 7 to 8 of the 9 groups are free to move
+across the whole allowed box without leaving the fit tolerance. Where the objective genuinely cannot
+tell two directions apart, its gradient in that plane is near zero. No update rule can turn a zero
+into a per-group answer, because there is nothing there to preserve.
+
+Adding the 80-molecule detachment curve is what changes that. Four runs train against both curves,
+and their condition numbers run from 14 to 62, with 0 or 1 group left free.
+
+\subsection{The two reasons, side by side}
+
+\begin{table}[htbp]\centering\small
+\caption{Which fix applies depends on whether the objective can see the difference in the first
+place. Both rows are true of the present nine-parameter dimer-only runs at the same time.}
+\label{tab:tworeasons}
+\begin{tabular}{p{5.4cm}p{4.0cm}p{5.0cm}}
+\toprule
+situation & symptom & fix \\
+\midrule
+The objective sees the difference. Gradients span $8.11\times$ across the nine groups. &
+Every group lands 12--16\,\% from where it started. &
+Change the update rule. Levenberg-Marquardt keeps the weighting at $+0.995$ and holds the smallest
+effective sample size at 0.472, the highest of any rule that moved. \\
+\addlinespace
+The objective does not see the difference. 7--8 of 9 directions are flat within tolerance. &
+The same symptom, and it survives every rule. &
+Add an observable. The dimer and 80-molecule curves together resolve 9 of 9. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The cost of the first fix is already known and is not the obstacle. An exact Jacobian for nine or ten
+parameters is about ten forward-mode evaluations of a function whose gradient already costs 8.46
+seconds against a 5867-second reference resample, which is 0.46\,\% of one iteration of
+\texttt{phase13f}. What is missing is the code: \texttt{-{}-optimizer-type} has never offered a
+curvature-preconditioned rule, and the one curvature entry it does list, \texttt{lbfgs}, has never
+been callable in this fork.
+
+% ======================================================================
+\section{The three published bead-swap sets, measured on the same dimer curve}
+\label{sec:pstar}
+
+Section~\ref{sec:allsets} read the published tube-forming sets off the interaction matrix and asked
+what multipliers they correspond to. It could not say what those sets do on the objective this
+project trains against, because none of them had ever been run through it. Three of them now have.
+
+\subsection{What was run}
+
+Nine runs, named \texttt{pstar-<set>-rep\{1,2,3\}}: three replicas each of the three bead swaps in
+this project's 800-molecule panel. Each is a measurement, not a training. Every group is frozen and
+the learning rate is zero, so only iteration 0 is ever read, and iteration 0 is a full potential of
+mean force under protocol P\textsuperscript{*}: 31 umbrella windows from 0.30 to 1.80\,nm at
+0.05\,nm spacing, force constant 1000\,kJ/mol/nm$^2$, 2\,ns of equilibration and 20\,ns of
+production per window, 1000 stored frames per window, at 303\,K.
+
+Stock Martini 3 needed no dedicated run. Every training run's own iteration 0 is a stock-Martini-3
+build at exactly that protocol, and 17 of them qualify: all $\epsilon$ multipliers starting at
+1.000, the seven protocol fields matching, and an unmodified target directory. The eighteenth,
+\texttt{phase24}, is excluded only because it is training as this is written.
+
+\textbf{Martini 2.1-C was not measured, and this is a decision rather than an omission.} Its
+\texttt{[nonbond\_params]} block holds $C_6$ and $C_{12}$ coefficients, under the same section
+header and the same function type 1 that Martini 3 uses for $\sigma$ and $\epsilon$. The fork's
+\texttt{utils.read\_lj\_params} takes columns 4 and 5 as $\sigma$ and $\epsilon$. It would read
+$C_6 = 0.24145$ as a bead radius of 0.241\,nm, raise nothing, and finish. The run would produce a
+number that means nothing, so it was not run. Martini 2.1-E has the same file format and is in this
+report only because its curve was measured by a separate umbrella campaign and stored as 21 points in
+\texttt{pmf\_m21E\_Pstar.npz}; that curve never passes through the reader.
+
+\subsection{A fault in those nine runs, and what it cost}
+\label{sec:pullfault}
+
+\warnbox{\textbf{The first reading of these nine runs was wrong, and by a factor of eighty.} It put
+all three bead swaps at 0.06--0.51\,kJ/mol, i.e.\ unbound. The correct values are 4.5--7.0\,kJ/mol.
+The cause was a hardcoded constant that is right for every topology this project had ever run and
+wrong for the first one that changes a bead size.}
+
+GROMACS computes a pull group's centre as $\sum_i w_i m_i x_i / \sum_i w_i m_i$. Setting $w_i$
+proportional to $1/m_i$ collapses that to a plain geometric centroid, which is the coordinate
+\texttt{plan\_FF\_PMF.md} \S6.2 specifies. \texttt{opt\_wet\_m3.py} carried those weights as a module
+constant, \texttt{FF\_M3\_PULL\_WEIGHTS = "1.000000 1.333333 2.000000 2.000000 \dots"}, which is
+$1/m$ for the stock Martini 3 bead masses 72/54/36/36\,g/mol.
+
+A bead swap turns the two outer ring beads from the Tiny class (36\,g/mol) into the Small class
+(54\,g/mol). The stock weights are then no longer $1/m$: the products $w_i m_i$ become
+72/72/108/108, so the outer ring beads carry 0.30 of the centre each and the backbone and inner ring
+0.20 each, where all four should carry 0.25. \textbf{Nothing raises.} The run finishes and prints a
+plausible number.
+
+The damage is larger than that 0.05 sounds, for a reason worth stating. The fork's own
+\texttt{compute\_pull\_coordinate} returns the \emph{unweighted} geometric centre, and its docstring
+states the contract in as many words: ``the same quantity GROMACS's pull-group-weights $= 1/m_i$
+biases''. So the bias acted on one coordinate and umbrella integration estimated a different one,
+subtracting a mean force $k(\xi - \xi_0)$ that was never applied. Measured over three windows of each
+swap, the two coordinates differ by $0.028$\,nm on average at contact, falling below $0.005$\,nm at
+1.45\,nm, and reaching $0.089$\,nm on individual frames. The window width is
+$\sigma = \sqrt{kT/k} = 0.0502$\,nm, so the mean discrepancy at contact is more than half a window and
+the largest is nearly two. Across every stock-Martini-3 build the same measurement returns
+\textbf{0.0000\,nm}, which is what a correct weight set looks like. Because the discrepancy is
+distance-dependent it does not cancel: it adds a spurious repulsive mean
+force of $k \times 0.028 = 28$\,kJ/mol/nm at contact, decaying to zero at the plateau. Integrating
+that across the fit range gives of order 14\,kJ/mol of spurious repulsion, from a three-point
+trapezoid, which is more than enough to turn a 5.5\,kJ/mol well into the monotone 17.8\,kJ/mol wall
+the first reading showed.
+
+\textbf{How it was caught, and how it was not.} Not by an error, a warning or an implausible number:
+0.06\,kJ/mol for a bead-swapped Martini 3 dimer is entirely believable, and it was written up and
+reported before anyone doubted it. It surfaced on a request to re-check the campaign's inputs, by
+reading the generated \texttt{.mdp} rather than the results, and noticing that a topology whose ring
+beads had all become Small still carried weights written for two Tiny ones.
+
+\subsection{The fault is confined to those nine runs}
+
+Every place in the project that writes pull weights was then checked against the bead masses of the
+topology sitting beside it, one window per family rather than 29\,000 files.
+Table~\ref{tab:weightaudit} is the result: every other family is correct, including the ones that
+would have mattered most.
+
+\begin{table}[htbp]\centering\small
+\caption{Is $w_i m_i$ the same for every bead, i.e.\ is the restrained coordinate the geometric
+centre? One sampled window per family. The three P\textsuperscript{*} rows are the only failures in
+the project, and they are the only place a bead-swapped topology has ever been driven through
+\texttt{opt\_wet\_m3.py}.}
+\label{tab:weightaudit}
+\begin{tabular}{llll}
+\toprule
+family & bead types & weights & verdict \\
+\midrule
+pre-flight P\textsuperscript{*}, stock & Q5 SC4 TC5 TC5 & 1, 1.333, 2, 2 & correct \\
+pre-flight P\textsuperscript{*}, SC4/SC4-Q4 & Q4 SC4 SC4 SC4 & 1, 1.333, 1.333, 1.333 & correct \\
+pre-flight P\textsuperscript{*}, SC3/TC3-Q3 & Q3 SC3 TC3 TC3 & 1, 1.333, 2, 2 & correct \\
+pre-flight P\textsuperscript{*}, Martini 2.1-E & Qd SC4 SC4 SC4 & 1, 1.6, 1.6, 1.6 & correct \\
+tube target, all three force fields & --- & --- & correct \\
+dimer free energy, Martini 2.1-E and 2.1-C & Qd SC4 SC4 SC4 & 1, 1.6, 1.6, 1.6 & correct \\
+every optimizer run, dimer and 80-mer & Q5 SC4 TC5 TC5 & 1, 1.333, 2, 2 & correct \\
+\midrule
+\texttt{pstar-sc4sc4q4} & Q4 SC4 SC4 SC4 & 1, 1.333, \textbf{2, 2} & \textbf{wrong} \\
+\texttt{pstar-sc3sc3q3} & Q3 SC3 SC3 SC3 & 1, 1.333, \textbf{2, 2} & \textbf{wrong} \\
+\texttt{pstar-sc4sc5q4} & Q4 SC4 SC5 SC5 & 1, 1.333, \textbf{2, 2} & \textbf{wrong} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two rows in that table deserve a sentence each. Martini 2.1 gives its ring beads a mass of 45\,g/mol
+against Martini 3's 36, so the Martini 2.1 windows need $1, 1.6, 1.6, 1.6$ and they have it --- if
+they did not, the target curve itself would be on the wrong coordinate and every well depth in this
+project would be compared against it wrongly. And the pre-flight campaign built the correct
+bead-swap weights on 13 August 2026, which is how a cross-check exists at all.
+
+\subsection{The corrected result}
+
+No new simulation was needed. MBAR requires only the coordinate of interest in each frame and the
+bias energy actually applied to that frame, and both are recoverable: the geometric centre from the
+trajectory, and the bias from GROMACS's own record of the restrained coordinate. Running that on
+the frames already on disk gives the potential of mean force along the coordinate that was intended.
+
+\textbf{Three independent routes agree.} Table~\ref{tab:pstarcheck} puts them side by side for the
+one set where all three exist. Running the same MBAR on a stock-Martini-3 run, where the two
+coordinates coincide to 0.0002\,nm, reproduces that run's own logged depth --- which is the
+validation of the re-analysis rather than an assumption about it.
+
+\begin{table}[htbp]\centering\small
+\caption{SC4/SC4-Q4's dimer well depth, three ways. The pre-flight campaign is a physically separate
+set of simulations: different starting configurations (steered rather than taken from a frozen bank),
+different sampling, correct weights from the start. Agreement across it and the two re-analyses is
+what makes the correction trustworthy.}
+\label{tab:pstarcheck}
+\begin{tabular}{lll}
+\toprule
+route & depth (kJ/mol) & what it tests \\
+\midrule
+MBAR on the geometric centre & $5.391 \pm 0.321$ & the intended coordinate, re-analysed \\
+umbrella integration, restrained coordinate & $5.641 \pm 0.427$ & a valid but different coordinate \\
+pre-flight campaign, Aug 2026, correct weights & $5.499 \pm 0.194$ & an independent set of simulations \\
+\midrule
+\emph{the first, wrong reading} & \emph{0.064} & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]\centering\small
+\caption{Dimer potential of mean force under protocol P\textsuperscript{*}, by MBAR on the
+geometric-centre coordinate, quoted as mean $\pm$ standard deviation over independent builds. A
+negative second virial coefficient means net attraction. Every published bead swap reaches a well
+that stock Martini 3 misses by a factor of fourteen, and SC3/SC3-Q3 closes 96\,\% of the gap between them, inside the success band.}
+\label{tab:pstar}
+\begin{tabular}{lrrrr}
+\toprule
+force field & builds & depth (kJ/mol) & position (nm) & $B_{22}$ (nm$^3$) \\
+\midrule
+Martini 2.1-E (the target) & --- & \textbf{7.2418} & 0.600 & $\mathbf{-17.055}$ \\
+\midrule
+stock Martini 3 (SC4/TC5-Q5) & 17 & $+0.520 \pm 0.286$ & 0.90--1.30 & $-0.248 \pm 0.552$ \\
+bead swap SC4/SC4-Q4 & 3 & $+5.391 \pm 0.321$ & 0.65--0.70 & $-12.584 \pm 2.718$ \\
+bead swap SC3/SC3-Q3 & 3 & $\mathbf{+6.966 \pm 0.204}$ & 0.650 & $-21.324 \pm 0.889$ \\
+bead swap SC4/SC5-Q4 & 3 & $+4.492 \pm 0.117$ & 0.700 & $-9.561 \pm 1.324$ \\
+\midrule
+SC3/TC3-Q3, the one $\epsilon$-reachable set & 1 & $+3.697 \pm 0.214$ & 0.650 & --- \\
+\midrule
+trained sets, 17 finished runs & 1 each & $+5.099$ to $+8.050$ & --- & $-9.47$ to $-23.01$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{parameter_weighting/figures/fig12_pstar_beadswaps.png}
+\caption{The same numbers as Table~\ref{tab:pstar}. Bars are means with standard deviations over
+independent builds; the blue points are the 17 finished training runs at their own landing points; the
+purple diamonds are the independent pre-flight campaign. A run enters the strip if it logged at least
+40 of its 50 iterations, which excludes the two-step smoke test and anything caught mid-flight.}
+\label{fig:pstar}
+\end{figure}
+
+Three things follow, and the third is the one that matters for this report.
+
+\textbf{Every published bead swap crosses most of the gap that $\epsilon$ alone had to be trained
+to cross.} Stock Martini 3's dimer well is 0.520\,kJ/mol against a target of 7.242, a gap of
+6.72\,kJ/mol. The three swaps reach 4.49, 5.39 and 6.97\,kJ/mol, closing 59, 72 and 96\,\% of it by
+changing bead types and nothing else --- no fitting, no optimization, no iterations. Every trained set
+in this project arrives in the same range after 50 iterations of gradient descent on nine $\epsilon$
+multipliers.
+
+\textbf{The one set inside an $\epsilon$-only search space closes the least of it.} SC3/TC3-Q3 keeps
+its outer ring beads Tiny, which is what makes its multipliers reachable without touching $\sigma$
+(Section~\ref{sec:pertarget}). It reaches 3.697\,kJ/mol, 47\,\% of the gap and below the success
+band's 5.50. Every set that closes more moves the outer ring beads from Tiny to Small, i.e.\ $\sigma$
+from 0.340 to 0.410\,nm, which is the axis the optimizer cannot touch.
+
+\keybox{\textbf{And none of them makes a tube in this project's own 800-molecule panel.} Three
+published sets now sit in or beside the dimer free-energy success band, alongside fourteen trained
+sets that also sit there, and all seventeen fail the tube test at 800 molecules. That is a fourth
+independent demonstration that the dimer curve is necessary and not sufficient --- arrived at, this
+time, from the published sets rather than from the optimizer.}
+
+\subsection{What it changes for the per-parameter-target route}
+
+Section~\ref{sec:pertarget} proposed centring the drift prior on SC3/TC3-Q3, and named the condition
+under which that stays honest: any run using it must report that prior and data disagree. That
+disagreement can now be quoted rather than assumed. SC3/TC3-Q3's own dimer curve is 3.697\,kJ/mol
+deep where the data pulls toward 7.242, a gap of 3.5\,kJ/mol on the single number the objective is
+most sensitive to. The prior is usable at modest weight and is not a hard target, which is what
+Section~\ref{sec:pertarget} already concluded --- but the size of the disagreement is now a
+measurement.
+
+\subsection{Two things this does not show}
+
+\textbf{It is not independent evidence that these sets form tubes.} They do not, in this project's
+own 800-molecule panel. All three fail the tube test here, so their status as tube-formers rests on
+the paper and not on anything measured in this fork.
+
+\textbf{The starting bank was built with stock Martini 3, and the swaps enlarge three of the four
+side-chain beads.} The first frames of each window are therefore compressed relative to what the
+swapped model prefers. The evidence that this is absorbed is not the replica scatter --- all three
+replicas start from the same bank, so a bank bias would be common to them and invisible in their
+spread. It is the pre-flight campaign, whose SC4/SC4-Q4 windows were steered rather than taken from
+any bank and which lands at $5.499 \pm 0.194$ against this campaign's $5.391 \pm 0.321$.
+
+\subsection{The code no longer carries the assumption}
+
+\texttt{opt\_wet\_m3.py} now derives the weights from each target's own declared topology, at the
+point the target is loaded, instead of reading a constant. Three small readers
+(\texttt{read\_atomtype\_masses}, \texttt{first\_molecule\_bead\_types},
+\texttt{geometric\_centre\_pull\_weights}) and one resolver that prints a line to the run log
+whenever the derived string differs from the stock one, so a bead swap announces itself. For all
+seven targets that existed before this change the derived string equals the old constant character
+for character, and an abstract-syntax-tree comparison against the previous file shows four new
+functions and one changed one (\texttt{load\_ff\_targets}) out of 69 --- so no run that has already
+happened is affected.
+
+% ======================================================================
+\section{Levenberg-Marquardt against plain gradient descent, on paper}
+\label{sec:lmtheory}
+
+Section~\ref{sec:tworeasons} named curvature preconditioning as the fix for the half of the problem
+the loss can see. Only plain gradient descent has actually been run
+(\texttt{phase23-dimer-split\_5to9p-50iter-sgd}), so this section argues the comparison from the
+structure of the problem instead, and attaches a measured number wherever one exists. Nothing here
+is a result; it is the case for spending three hours of processor time on the experiment.
+
+\subsection{The loss is a nonlinear least-squares problem, and that decides most of it}
+
+The objective is
+\[
+L(\theta) \;=\; \sum_{m=1}^{21} \gamma_m \, h_\delta\!\left(\frac{w_\theta(r_m) - w^*(r_m)}{s_m}\right)
+\;+\; \sum_g \lambda_g (\log s_g)^2 ,
+\]
+a sum of 21 residuals of a model against data, plus a quadratic prior. That shape is not incidental
+and it is what Levenberg-Marquardt is for. Write $J$ for the $21 \times 9$ matrix of derivatives of
+the residuals with respect to $\theta = \log s_g$ --- the same sensitivity matrix
+Sections~\ref{sec:identifiability} and~\ref{sec:perrun} already compute and tabulate. The two
+updates are then
+
+\begin{align*}
+\text{gradient descent:}&\quad \Delta\theta = -\eta\, J^\top r , \\[2pt]
+\text{Levenberg-Marquardt:}&\quad
+\left(J^\top J + \lambda\,\mathrm{diag}(J^\top J)\right)\Delta\theta = -J^\top r .
+\end{align*}
+
+Both use the same $J^\top r$. Levenberg-Marquardt divides it by a curvature estimate; gradient
+descent divides it by a number chosen in advance.
+
+\subsection{Five differences, and the third is decisive}
+
+\textbf{1. Invariance.} A Gauss-Newton step is unchanged by any linear reparametrisation of
+$\theta$. Train $\epsilon$, or $\log \epsilon$, or $\epsilon$ in units of kT, and the same step comes
+out. Gradient descent's step changes with all three, because a gradient is not a vector in the space
+its own coordinates live in. This report exists because the nine per-group answers depend on the
+rule rather than the data; an invariant rule removes one whole source of that dependence.
+
+\textbf{2. Convergence rate.} On a quadratic, gradient descent with the best possible fixed step
+converges linearly at rate $(\kappa-1)/(\kappa+1)$, so it needs about $(\kappa+1)/2$ iterations to
+reduce the error by one factor of $e$, where $\kappa$ is the condition number of the Hessian.
+Levenberg-Marquardt at small $\lambda$ solves the linear system outright and converges quadratically
+near the solution, at a rate that does not depend on $\kappa$ at all.
+
+\textbf{3. What $\kappa$ actually is here, measured.} Table~\ref{tab:perrun} already reports the
+condition number of $J$ at each run's own landing point. For a least-squares loss the Hessian is
+$J^\top J$ to leading order, whose condition number is $\kappa(J)^2$. Table~\ref{tab:kappa} turns
+the measured values into an iteration budget.
+
+\begin{table}[htbp]\centering\small
+\caption{Gradient descent's own convergence bound, evaluated at the condition numbers this project
+has measured. The last column is $(\kappa(J)^2+1)/2$, the iterations needed to reduce the error in
+the worst-determined direction by one factor of $e$. Every run in this project stopped at 50 or 200.}
+\label{tab:kappa}
+\begin{tabular}{llrrr}
+\toprule
+runs & objective & parameters & $\kappa(J)$ & iterations per $e$-fold \\
+\midrule
+\texttt{phase8b}/\texttt{9b}/\texttt{13d}/\texttt{13f} & 80-mer curve & 4--9 & 17.8--73.6 & $1.6\times10^{2}$--$2.7\times10^{3}$ \\
+\texttt{phase6} family & dimer curve & 4 & 42.3--100.2 & $9.0\times10^{2}$--$5.0\times10^{3}$ \\
+\texttt{phase9} & dimer curve & 5 & 134.8 & $9.1\times10^{3}$ \\
+\texttt{phase13a}--\texttt{e}, \texttt{phase23} & dimer curve & 9 & 420.3--860.7 & $8.8\times10^{4}$--$3.7\times10^{5}$ \\
+\texttt{phase21} & dimer curve & 10 & 2786.4 & $3.9\times10^{6}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\keybox{\textbf{\texttt{phase23} could not have converged, and its own numbers say so.} Its
+$\kappa(J)$ is 642.2, so a first-order method needs of order $2\times10^{5}$ iterations to settle its
+worst direction. It ran 50. What it did instead is exactly what the theory predicts of gradient
+descent in a long narrow valley: it spent 23.4\,\% of its movement on \texttt{backbone\_water}, the
+one direction the data sees sharply, and 3.7\,\% on \texttt{T\_ring\_backbone}, which the data barely
+sees. Table~\ref{tab:tworules} reads as a convergence diagnosis, not only as a weighting result.}
+
+That number is large enough to invite disbelief, so two qualifications. It is the budget for the
+\emph{worst-determined} direction, and most of the loss lives in the few well-determined ones, which
+is why 50 iterations still reduce the loss from 1.36 to 0.45. And $\kappa(J)^2$ is the Gauss-Newton
+Hessian; the full Hessian carries a second term in the residuals' curvature that matters while the
+residuals are large, as they are at the start. The order of magnitude survives both.
+
+\textbf{4. Behaviour where the data says nothing.} In a direction with singular value
+$\sigma_i \approx 0$ --- and 7 to 8 of the 9 are like that against the dimer curve alone --- the
+Levenberg-Marquardt step is bounded by $(J^\top r)_i / (\sigma_i^2 + \lambda)$, i.e.\ by $\lambda$.
+Gradient descent's step there is proportional to $(J^\top r)_i$, which in an undetermined direction is
+noise from the reweighted estimate. So the two rules differ in kind, not degree: gradient descent
+moves the undetermined directions in proportion to the noise in them, and Levenberg-Marquardt damps
+them. \textbf{$\lambda$ is Tikhonov regularisation of exactly the directions
+Section~\ref{sec:perrun} found undetermined}, and it is the same $\lambda$ that provides the trust
+region, not a second knob.
+
+\textbf{5. Step-size control.} The step must not only reduce the loss, it must keep the reweighting
+valid, and this is the constraint no textbook comparison includes. Gradient descent's step length is
+proportional to $\lVert J^\top r \rVert$, so it is largest when the model is furthest from the
+target --- which is the start, when the reweighting is most fragile. That is the wrong way round.
+Levenberg-Marquardt adapts $\lambda$ by accepting or rejecting each step on the loss, so its step
+length is controlled directly and shrinks when a step goes badly. The measured effect on the frozen
+bank: smallest effective sample size 0.472 for Levenberg-Marquardt, 0.447 for Adagrad, 0.277 for
+plain gradient descent at $\eta = 0.005$ and 0.266 at $\eta = 0.02$.
+
+\subsection{Where the argument could fail}
+
+\textbf{The Jacobian is noisy, and Gauss-Newton amplifies noise in the soft directions.} A step of
+$(J^\top r)_i/\sigma_i^2$ multiplies the error in $(J^\top r)_i$ by $1/\sigma_i^2$, and here
+$\sigma_{\min}$ is small by construction. This is the one genuine risk. It is also what $\lambda$ is
+for, provided $\lambda$ is chosen large enough to dominate the gradient's own noise rather than just
+large enough for numerical stability. \textbf{Recommendation, concrete: set the $\lambda$ floor from
+the measured spread of $J^\top r$ across disjoint frame halves}, which
+\texttt{analyses/identifiability\_report.py} already computes for its split-half check. A textbook
+default would be a guess where a measurement is available.
+
+\textbf{Gauss-Newton assumes the residuals are small, and here they start large.} At stock Martini 3,
+11 of the 21 fit points have $|r_m|/s_m > 3$, with a maximum of 9.72. $J^\top J$ is then a poor
+Hessian. The failure mode is benign: large residuals make steps fail, failed steps raise $\lambda$,
+and a large $\lambda$ degrades the method to a short gradient step. Levenberg-Marquardt becomes slow
+in that regime, not wrong.
+
+\textbf{The Huber function is not a square beyond $\delta = 3$, and half the fit range starts
+beyond it.} The Gauss-Newton matrix must therefore be built as $J^\top W J$ with
+$W = \mathrm{diag}(h_\delta''(r_m/s_m))$ --- iteratively reweighted least squares, which is the
+standard treatment and one line of code. Building $J^\top J$ without $W$ would put curvature on bins
+whose penalty is locally linear and has none.
+
+\textbf{A bound on $\lVert \Delta\theta \rVert$ is not a bound on the effective sample size.} The
+sampling cost of a step depends on how much total energy it moves, which is $\Delta\theta$ weighted
+by the group base energies, not $\Delta\theta$ itself. The measured 0.472 says this is not a problem
+in practice; the correct implementation would put the effective-sample-size test into the
+accept-or-reject rule beside the loss test.
+
+\subsection{The verdict, and it is not about fit quality}
+
+\begin{table}[htbp]\centering\small
+\caption{The comparison in one place. The measured column is the frozen 39-window bank, 50 steps,
+identical loss and bounds (Table~\ref{tab:ninerules}).}
+\label{tab:lmvssgd}
+\begin{tabular}{lll}
+\toprule
+ & plain gradient descent & Levenberg-Marquardt \\
+\midrule
+information used & first derivative & first derivative and curvature \\
+invariant under reparametrisation & no & yes, at small $\lambda$ \\
+rate on a quadratic & linear, $(\kappa-1)/(\kappa+1)$ & quadratic near the solution \\
+undetermined directions & moved in proportion to noise & damped by $\lambda$ \\
+step-size control & one $\eta$, fixed in advance & $\lambda$, adapted by accept or reject \\
+extra cost per iteration & none & ${\sim}10$ forward evaluations, $0.46\,\%$ \\
+\midrule
+loss after 50 steps & 0.7254 & 0.7624 \\
+smallest effective sample size & 0.277 & \textbf{0.472} \\
+corr(sensitivity, distance moved) & $+0.765$ & $\mathbf{+0.995}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\warnbox{\textbf{Levenberg-Marquardt does not fit better in 50 steps, and the case for it is not
+that it would.} On the frozen bank its loss is 0.7624 against plain gradient descent's 0.7254 and
+Adagrad's 0.4548 --- the worst of the three. The case is that it is the only rule whose per-group
+answer is a statement about the data: it is the only one that keeps the loss's own weighting
+($+0.995$) and the sampling (0.472) at the same time, and the only one that treats a direction the
+data cannot see differently from one it can. Since this whole report is about whether the nine
+numbers a run prints mean anything, that is the property worth buying.}
+
+For this project specifically, the ranking is: Levenberg-Marquardt for a defensible per-group answer,
+\texttt{adam} or \texttt{yogi} for the lowest loss at 50 steps
+(Section~\ref{sec:whichrule}), and Adagrad for neither. What none of them is, is a route to a tube ---
+Section~\ref{sec:pstar} has now added a fourth independent reason for that, and it is about the
+observable rather than the optimizer.
+
+% ======================================================================
+\section{Which optimizers can learn how far each parameter should move}
+\label{sec:capacity}
+
+Section~\ref{sec:lmtheory} compared two rules. This section asks the same question of all nine that
+\texttt{-{}-optimizer-type} accepts, and the question is narrower than ``which fits best''. It is:
+\textbf{when the loss says one $\epsilon$ group matters eight times more than another, does the rule
+pass that on to the step, or throw it away?}
+
+\subsection{A test that isolates the rule}
+
+Every rule is handed the \emph{same} fixed gradient vector for 50 steps, starting from
+$\log s_g = 0$, which is where every run in this fork starts. No loss, no simulation, no resampling.
+So the distance each group travels is a property of the update rule and of nothing else.
+
+The gradient is the measured per-group mean of $|\partial L/\partial \log s_g|$ over
+\texttt{phase13e}'s own 50 iterations. Its nine components span a factor of \textbf{8.12}. Read the
+result on one number:
+
+\begin{itemize}[leftmargin=1.4em]
+\item A rule that passes the loss's weighting through moves the nine groups by distances that also
+span \textbf{8.12}.
+\item A rule that throws it away moves them all the same distance, spread \textbf{1.00}.
+\end{itemize}
+
+\begin{table}[htbp]\centering\small
+\caption{Every name \texttt{-{}-optimizer-type} accepts, plus Levenberg-Marquardt, which it does not.
+The spread column is the isolated test above. The smallest effective sample size is from the 50-step
+frozen-bank run of Table~\ref{tab:ninerules}, and is here because a rule that walks out of the region
+where re-weighting is valid returns a number that means nothing however well weighted it is.}
+\label{tab:capacity}
+\begin{tabular}{llp{4.3cm}rrl}
+\toprule
+rule & family & divides the gradient by & spread & min $N_{\text{eff}}/N$ & verdict \\
+\midrule
+\texttt{sgd} 0.005 & plain & nothing & \textbf{8.12} & 0.277 & keeps it \\
+\texttt{sgd} 0.02  & plain & nothing & \textbf{8.12} & 0.266 & keeps it \\
+\midrule
+\texttt{adagrad} & per-coord. & its own gradient history & 1.05 & 0.447 & erases it \\
+\texttt{adam}    & per-coord. & its own gradient history & 1.00 & 0.460 & erases it \\
+\texttt{yogi}    & per-coord. & its own gradient history & 1.00 & 0.459 & erases it \\
+\texttt{rmsprop} & per-coord. & its own gradient history & 1.00 & 0.401 & erases it \\
+\midrule
+\texttt{lamb}    & layer-wise & that, then the vector's length & 1.00 & 0.850 & erases it \\
+\texttt{lars}    & layer-wise & the vector's length & \textit{8.12} & \textbf{0.035} & artefact \\
+\texttt{fromage} & layer-wise & the vector's length & \textit{8.12} & 1.000 & never moves \\
+\midrule
+\texttt{lbfgs}   & curvature & --- & --- & --- & \textbf{not callable} \\
+Lev.-Marquardt & curvature & the curvature, damped & --- & \textbf{0.472} & keeps it \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{parameter_weighting/figures/fig13_optimizer_capacity.png}
+\caption{The spread column of Table~\ref{tab:capacity}. Pale hatched bars are artefacts: their
+numbers are real but they are not the rule working, and the notes beside them say why. The grey bar
+is \texttt{lbfgs}, drawn at full width only to hold its place --- it has never run. No bar is drawn in
+the curvature colour because the one curvature rule on the flag is that one.}
+\label{fig:capacity}
+\end{figure}
+
+\subsection{Four families, and each one's answer follows from what it divides by}
+
+\textbf{Plain --- \texttt{sgd}.} Divides by nothing, so the gradient's own magnitude survives into the
+step. It is the only rule on the flag that can answer the question, and it answers it exactly:
+spread 8.12, correlation with the gradient $+1.000$. \textbf{It was added as a control, not as a
+recommendation.} It has no trust region, so its step is largest when the model is furthest from the
+target, and its smallest effective sample size is the worst of every rule that moved.
+
+\textbf{Per-coordinate --- \texttt{adagrad}, \texttt{adam}, \texttt{yogi}, \texttt{rmsprop}.} Each
+divides a coordinate's gradient by an accumulated size of that same coordinate's gradient. The size
+cancels and only the sign survives. That is the whole mechanism, and it makes these four incapable of
+the task by construction. \texttt{adagrad}'s 1.05 rather than 1.00 is its accumulator's small offset,
+not a trace of the weighting. In the real loop these four go further than erasing it: their
+correlation between how sensitive the loss is to a group and how far that group moved is
+\emph{negative}, between $-0.267$ and $-0.361$ (Table~\ref{tab:ninerules}). The group the loss cares
+about most builds the largest divisor first, so it is the first one slowed down.
+
+\textbf{Layer-wise --- \texttt{lamb}, \texttt{lars}, \texttt{fromage}.} These set one step size for a
+whole layer, which is a sensible idea in a network with many layers and a meaningless one here: all
+nine $\epsilon$ multipliers are a single array, so a ``layer'' is the entire parameter set.
+\texttt{lamb} normalises per coordinate first and then rescales, so it erases the weighting like the
+four above, and more thoroughly --- its nine groups moved 0.0524 to 0.0532 in $\log s_g$, a spread of
+1.02. \texttt{lars} and \texttt{fromage} multiply the raw gradient by a single scalar, which does
+preserve the ratios, but the scalar is the length of the parameter vector and that has nothing to do
+with the loss. Both then break at $\log s_g = 0$, where that length is zero: \texttt{fromage}'s
+largest step there is $1.6\times10^{-8}$ and it never moves, while \texttt{lars} falls back to a raw
+gradient step and drives the smallest effective sample size to 0.035. Displace the start to
+$\log s_g = 0.1$ and they swap: \texttt{fromage} takes a $5.6\times10^{-3}$ step and \texttt{lars}
+freezes at $4.1\times10^{-5}$. \textbf{Neither has a usable regime at this scale.}
+
+\textbf{Curvature --- \texttt{lbfgs}, and Levenberg-Marquardt, which is not on the flag.} Divides by
+the curvature, which is the quantity that says how far the valley floor is in each direction. This is
+the only family that can both keep the weighting and control the step size, for the reasons
+Section~\ref{sec:lmtheory} sets out. \texttt{lbfgs} has never been callable here: \texttt{optax}
+0.2.6 builds it with a line search that needs \texttt{value}, \texttt{grad} and \texttt{value\_fn},
+and the call site passes only the gradient. The name has been on the flag since the fork was created.
+
+\subsection{The answer in one line}
+
+\keybox{\textbf{No rule on the flag does both halves of the job.} Of the nine, one keeps the loss's
+per-group weighting (\texttt{sgd}) and it has the worst sampling of any rule that moved. Four erase
+the weighting and invert it in the loop. Three are layer-wise rules that do not apply to a
+single nine-element parameter vector, and two of those cannot move at all from this fork's own
+starting point. One has never run. The family that can do both has one entry on the flag and that
+entry is the one that does not run.}
+
+That is not an argument for switching the default. \texttt{adagrad} reaches a better fit than
+\texttt{sgd} at both learning rates tested, and \texttt{adam} and \texttt{yogi} reach a better fit
+than \texttt{adagrad} while holding the sampling slightly higher (Table~\ref{tab:ninerules}). If the
+goal is the lowest loss in 50 steps, the flag already has better options than the default. If the goal
+is a per-group answer that means something, the flag has none, and the missing piece is a
+curvature-preconditioned rule that runs.
+
+\subsection{What this test does not settle}
+
+\textbf{It is not a fit-quality comparison.} A fixed gradient has no minimum to reach, so no row here
+can be read as ``this rule fits better''. Table~\ref{tab:ninerules} is where the fit numbers are.
+
+\textbf{It uses one gradient vector.} It is a measured one, from a real run's own 50 iterations, but a
+rule could behave differently on a gradient whose components change sign or order during the run.
+That is exactly what the real loop does, and it is why the per-coordinate rules' correlation is
+negative there and mildly positive here: this test measures capacity in isolation,
+Table~\ref{tab:ninerules} measures what happens in practice, and the two are consistent.
+
+\textbf{Learning rates are not tuned per rule.} Every row except \texttt{sgd} is at 0.02, the value
+every run in this fork has used. The spread column cannot change with the learning rate --- it is a
+ratio --- but the effective-sample-size column can.
+
+% ======================================================================
+\section{What this review does not settle}
+
+\textbf{Whether a different rule changes the held-out result --- \emph{answered since this
+was written}.} It does. \texttt{phase23}'s 800-molecule test returned on 22~August 2026 and
+Section~\ref{sec:heldout} is the result: measurably different aggregation propensity and a
+measurably worse contact-share guardrail than its Adagrad twin, and still no tube. What remains
+unsettled is the narrower question of whether a \emph{preconditioned} step would differ, since
+Levenberg-Marquardt has never been run in the live loop.
+
+\textbf{Whether the 80-mer's conditioning survives without position restraints.} See the second
+caveat in Section~\ref{sec:twoprofile}. The result is reproduced across frame subsets and strides,
+which rules out noise, but not the restraint.
+
+\textbf{Whether a curvature-preconditioned rule would behave as Sections~\ref{sec:lmtheory}
+and~\ref{sec:capacity} argue.} Everything about Levenberg-Marquardt in this report is theory plus one
+frozen-bank calculation over 50 steps with no resampling. The frozen bank cannot test the one thing
+that matters most in the live loop, which is how a step rule interacts with the resampling schedule.
+Confirming it means implementing the rule and running one dimer-only replicate.
+
+\textbf{Whether nine parameters is the right number at all.} The pre-flight report argued for two and
+the campaigns since have trained four, five, eight, nine and now ten. Table~\ref{tab:ident} says the
+two-profile loss can support nine. It does not say that nine is wise, because every extra parameter
+also costs effective sample size, and \texttt{important.md} Q87 already records
+water-to-water's gradient as noisy and expensive for exactly that reason.
+
+\textbf{Whether freezing to the bead-swap pattern is the right move.} Section~\ref{sec:allsets}
+makes it defensible and Section~\ref{sec:sparsity} states the cost, but which matters more --- the
+interpretability of reproducing a published family exactly, or the freedom to land between bead types
+--- is a decision about the thesis and is not made here.
+
+\textbf{Whether the per-group intervals of Section~\ref{sec:perrun} survive fresh simulation.} They
+are computed by re-weighting one reference bank, with the smallest effective sample size held at or
+above 0.30. Confirming an interval endpoint means running the umbrella windows there, which nothing
+in this report does.
+
+\textbf{Nothing here touches the free-energy results themselves.} The well depths, the target curves
+and the tube crystal-growth measurement are unaffected. What is affected is the interpretation of the
+nine or ten numbers a run prints at the end.
+
+% ======================================================================
+\section{How every number in this report was computed}
+\label{sec:method}
+
+The \texttt{checks/} scripts live in \texttt{FF\_self\_assembly\_PMF/} and need no new
+simulation. One measurement in this report is the exception and is marked as such below: the dimer
+potentials of mean force of Section~\ref{sec:pstar} are nine real umbrella campaigns.
+
+\begin{itemize}[leftmargin=1.4em]
+\item \textbf{\texttt{check\_update\_rule\_weighting.py}} --- Table~\ref{tab:runs},
+Figures~\ref{fig:saturation} and \ref{fig:gradstep}. Parses \texttt{log/grads.txt},
+\texttt{log/group\_scales.txt} and \texttt{log/params.txt} for every run under \texttt{output/}.
+Maps the gradient columns, which are written in \texttt{GROUP\_ORDER}, onto the alphabetical
+\texttt{group\_scales} dictionary before comparing anything. The replay applies
+\texttt{--freeze-groups} --- \texttt{grads.txt} is written before the mask --- and starts from each
+run's own initial multipliers.
+\item \textbf{\texttt{check\_two\_profile\_identifiability.py}} --- Table~\ref{tab:ident},
+Figure~\ref{fig:ident}. Reads \texttt{phase13f}'s \texttt{ref\_traj/iter0/} windows through the
+fork's own \texttt{load\_selected\_reference\_data} and \texttt{compute\_group\_base\_energies},
+computes the pull coordinate with each system's own group split (1 against 1 for the dimer, 1
+against 79 for the 80-mer), and differentiates \texttt{observables/pmf.py} exactly with
+\texttt{jax.jacrev}. Window spacings, umbrella force constants, fit ranges and plateau ranges are
+taken from the two target YAML files rather than restated.
+\item \textbf{\texttt{check\_group\_profile.py}} --- Figures~\ref{fig:profile} and \ref{fig:twoff}.
+Uses the cached 39-window pre-flight bank that \texttt{check\_identifiability.py} already builds, so
+the two scripts share a reference set. Each re-fit is a bounded L-BFGS-B solve with exact jax
+gradients, started twice (from the run's landing point and from stock Martini 3) and the better
+result kept.
+\item \textbf{\texttt{check\_update\_rule\_alternatives.py}} --- Tables~\ref{tab:alternatives}
+and~\ref{tab:ninerules}, Figure~\ref{fig:families}. Same bank, same loss including the drift term,
+same bounds, same step count for every rule. Extended on 22~August 2026 to every name
+\texttt{-{}-optimizer-type} accepts, plus Levenberg-Marquardt. ``Weighting kept'' is the Pearson
+correlation between $|\partial L / \partial \log s_g|$ evaluated once at stock Martini 3 and the
+total distance each group travelled over the 50 steps. The starting-point dependence of
+\texttt{fromage} and \texttt{lars} is a separate direct test: one step of each rule from
+$\log s_g = 0$ and from $\log s_g = 0.1$, on the identical gradient.
+\item \textbf{\texttt{check\_optimizer\_capacity.py}} --- Table~\ref{tab:capacity},
+Figure~\ref{fig:capacity}. Hands every name \texttt{choose\_optimizer} accepts the SAME fixed gradient
+for 50 steps and sums $|\Delta \log s_g|$ per group. No loss and no simulation are involved, which is
+the point: the spread it reports cannot be a property of anything but the rule. It runs from both
+$\log s_g = 0$ and $\log s_g = 0.1$ because three of the rules scale by the length of the parameter
+vector, which is zero at the first. A rule whose largest group travels less than $10^{-4}$ over the
+whole run is reported as frozen rather than by its spread, since a ratio of two numbers near zero
+carries no information.
+\item \textbf{\texttt{check\_direction\_and\_pstar.py}} --- Tables~\ref{tab:direction}
+and~\ref{tab:pstar}, Figure~\ref{fig:pstar}. Two counts over \texttt{output/}, no new simulation of
+its own. The direction census reads each run's first and last \texttt{log/group\_scales.txt} block
+and excludes frozen groups, resolving \texttt{-{}-freeze-groups} both as the name itself and as its
+split children, because a lumped run freezes \texttt{aromatic\_water} under that very name while a
+split run freezes the two ring-to-water groups under it. Reading only the children reported five
+lumped runs as ``did not move''; the census now has no unexplained flat entry. The stock-Martini-3
+baseline is selected by rule and not by a list: every $\epsilon$ multiplier starting at 1.000, seven
+umbrella-protocol fields matching protocol P\textsuperscript{*}, and an unmodified target directory.
+\item \textbf{The nine \texttt{pstar-*} runs} --- Tables~\ref{tab:pstarcheck} and~\ref{tab:pstar},
+Figure~\ref{fig:pstar}. These are the one place in this report where new simulation was run: 9
+campaigns $\times$ 31 windows $\times$ 22\,ns. Launched by
+\texttt{analyses/queue\_pstar\_beadswaps.sh} with every group frozen and the learning rate at zero,
+so the optimizer builds iteration 0 and stops. The lumped five-group scheme is used rather than the
+split nine because the split scheme refuses a topology whose ring beads are all one size class, and
+the choice cannot affect the result when nothing is trained.
+\item \textbf{The pull-weight audit} --- Table~\ref{tab:weightaudit}. For one sampled window per
+family it reads the peptide topology's bead types, looks their masses up in the interaction matrix
+sitting beside it, multiplies each by the weight the \texttt{.mdp} gives it, and asks whether all
+eight products are equal. Sampling one window per family rather than walking all 29\,000
+\texttt{.mdp} files is deliberate: every window in a family is generated by the same code path from
+the same topology, so one is representative, and an exhaustive walk did not finish.
+\item \textbf{The MBAR re-analysis} --- Tables~\ref{tab:pstarcheck} and~\ref{tab:pstar}. Reads each
+window's trajectory, computes both the geometric centre and the coordinate GROMACS actually
+restrained (each molecule made whole by minimum image against its own first bead first), forms the
+reduced potential $\beta \frac{k}{2}(\xi_{\text{restrained}} - \xi_{0,i})^2$ for every frame in every
+window, and solves the MBAR equations by fixed-point iteration in log space. An extra state with zero
+bias and zero samples supplies the unbiased weights; without it the first column of the weight matrix
+is the $r = 0.30$ window's own biased ensemble, which is a silent way to get a curve that looks
+plausible and is not. The solver is written in \texttt{numpy} because \texttt{pymbar} 4.0.3 routes
+its own through JAX and was killed twice on the loaded machine; the two agree to four decimal places
+where both ran. Validation is the stock-Martini-3 runs, where the two coordinates coincide to
+0.0002\,nm: MBAR returns 0.858 and 0.686\,kJ/mol against the fork's own logged 0.766 and 0.675.
+\item \textbf{\texttt{analyses/identifiability\_report.py}} --- Table~\ref{tab:perrun},
+Figures~\ref{fig:perrun} and the per-run figure itself. Reads a run's own
+\texttt{ref\_traj/iter\textless N\textgreater /} at the latest reference iteration, takes the reference
+multipliers from that iteration's own \texttt{iter\_params.txt}, and evaluates everything at the run's
+final multipliers. Wired into \texttt{plot\_pmf\_overview.sh} on the final pass only, so it runs once
+per run; it traps its own failures and always exits~0.
+\end{itemize}
+
+Table~\ref{tab:allsets} is computed directly from \texttt{martini\_v3.0.0.itp}'s
+\texttt{[ nonbond\_params ]} block. The bead assignments come from the source paper's own
+\texttt{SC1/SC2,3-BB} naming and are cross-checked against the six-force-field panel's own directory
+names (\texttt{run2\_SC4SC4-Q4}, \texttt{run3\_SC3SC3-Q3}, \texttt{run4\_SC4SC5-Q4}). The tube
+fractions are the paper's Figure~4d averages over systems of at least 600 molecules, read from its
+text. Figures~\ref{fig:sparsity} and~\ref{fig:tolerance} come from the sparsity and tolerance sweeps
+described in their own captions; both are linearised at the point stated and both are bounded to
+$[0.70, 1.60]$.
+
+Figures are regenerated by \texttt{reports/parameter\_weighting/make\_figures.py}, which reads
+\texttt{reports/parameter\_weighting/data.json}; that file is assembled from the four scripts' own
+\texttt{-{}-json} output. The report is rebuilt by
+\texttt{reports/build\_parameter\_weighting.sh}.
+
+\end{document}

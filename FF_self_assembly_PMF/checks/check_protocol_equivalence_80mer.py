@@ -5,7 +5,7 @@ Sibling of check_protocol_equivalence.py, same method, different system:
 generate window w2p70's md.mdp with the fork's own template machinery
 (utils.fill_template + the fork's own build_pull_block, reproduced here
 exactly since it is a closure inside run()) and diff it against
-equilibrium_measurements_2026_08/05_assembly_free_energy/windows_martini3_restrained/windows/w2p70/umb.mdp.
+PMF_prework/05_assembly_free_energy/windows_martini3_restrained/windows/w2p70/umb.mdp.
 Every physics-relevant line must match exactly. Only nsteps,
 nstxout-compressed, pull-coord1-init, gen_vel/gen_seed may differ (same list
 the dimer check uses), plus this system's own POSRES/refcoord-scaling lines
@@ -26,7 +26,7 @@ import utils
 import opt_wet_m3 as m
 
 REFERENCE_MDP = (
-    REPO / "equilibrium_measurements_2026_08" / "05_assembly_free_energy" / "windows_martini3_restrained"
+    REPO / "PMF_prework" / "05_assembly_free_energy" / "windows_martini3_restrained"
     / "windows" / "w2p70" / "umb.mdp"
 )
 

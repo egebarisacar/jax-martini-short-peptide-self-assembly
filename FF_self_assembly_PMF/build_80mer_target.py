@@ -2,7 +2,7 @@
 """build_80mer_target.py -- assemble targets/ff_80mer_303K/ (plan_FF_PMF.md Phase 8).
 
 Mirrors build_dimer_target.py exactly, for the monomer-detachment-from-an-
-80-mer profile (Task C2 protocol: equilibrium_measurements_2026_08/05_assembly_free_energy/).
+80-mer profile (Task C2 protocol: PMF_prework/05_assembly_free_energy/).
 Does NOT re-run any GROMACS -- the restrained-aggregate windows already exist
 for both force fields. This script only computes the Martini 2.1-E target
 curve via the fork's own observables/pmf.py (umbrella_integration_pmf, the
@@ -23,8 +23,8 @@ import numpy as onp
 
 FORK = Path(__file__).resolve().parent
 REPO = FORK.parent
-SRC_M21E = REPO / "equilibrium_measurements_2026_08" / "05_assembly_free_energy" / "windows_martini21E_restrained"
-REF_JSON = REPO / "equilibrium_measurements_2026_08" / "05_assembly_free_energy" / "pmf_results" / "pmf_m21E_r.json"
+SRC_M21E = REPO / "PMF_prework" / "05_assembly_free_energy" / "windows_martini21E_restrained"
+REF_JSON = REPO / "PMF_prework" / "05_assembly_free_energy" / "pmf_results" / "pmf_m21E_r.json"
 TARGET_DIR = FORK / "targets" / "ff_80mer_303K"
 
 import sys

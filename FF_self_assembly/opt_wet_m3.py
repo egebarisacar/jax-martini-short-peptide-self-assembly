@@ -558,6 +558,17 @@ def apply_group_scales_to_epsilons(base_epsilons, group_masks, group_scales):
 
 
 def choose_optimizer(optimizer_type, learning_rate):
+    if optimizer_type == "sgd":
+        # Plain gradient descent: the ONLY rule on this list under which the
+        # gradient's own magnitude sets the step size. Every other entry
+        # divides the gradient by an accumulated norm (adam/rmsprop/adagrad/
+        # yogi, per coordinate; lamb/lars/fromage, per layer), which is what
+        # makes every trained group move by nearly the same amount whatever
+        # the loss asked for -- measured across all sixteen finished runs,
+        # important.md Q88 and reports/parameter_weighting.pdf. Added
+        # 2026-08-22 so the comparison can be run inside the real loop; the
+        # default is unchanged, so no existing run is affected.
+        return optax.sgd(learning_rate=learning_rate)
     if optimizer_type == "adam":
         return optax.adam(learning_rate=learning_rate)
     if optimizer_type == "rmsprop":
@@ -1929,7 +1940,7 @@ def get_parser():
         "--optimizer-type",
         type=str,
         default="adagrad",
-        choices=["adam", "rmsprop", "lamb", "adagrad", "lbfgs", "lars", "fromage", "yogi"],
+        choices=["adam", "rmsprop", "lamb", "adagrad", "lbfgs", "lars", "fromage", "yogi", "sgd"],
         help="Type of optimizer",
     )
     parser.add_argument(

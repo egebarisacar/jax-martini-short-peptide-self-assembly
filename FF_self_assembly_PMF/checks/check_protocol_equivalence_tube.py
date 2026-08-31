@@ -4,7 +4,7 @@
 running anything").
 
 Sibling of check_protocol_equivalence.py / check_protocol_equivalence_80mer.py,
-same method. Reference: phase0_preflight/pstar/stock/windows/w0p65/umb.mdp,
+same method. Reference: PMF_prework/pstar_beadswap_validation/preflight/stock/windows/w0p65/umb.mdp,
 an ACTUAL, already-existing, already-validated production window mdp built by
 this same directory's run_dimer_pmf_sbeads.py -- the steer-then-extract-frames
 methodology phase0_preflight/run_tube_pmf.py explicitly reuses for the tube
@@ -26,7 +26,7 @@ FORK = Path(__file__).resolve().parent.parent
 REPO = FORK.parent
 sys.path.insert(0, str(REPO / "phase0_preflight"))
 
-REFERENCE_MDP = REPO / "phase0_preflight" / "pstar" / "stock" / "windows" / "w0p65" / "umb.mdp"
+REFERENCE_MDP = REPO / "PMF_prework" / "pstar_beadswap_validation" / "preflight" / "stock" / "windows" / "w0p65" / "umb.mdp"
 
 MUST_MATCH_KEYS = [
     "dt", "Pcoupl", "Pcoupltype", "tau_p", "compressibility", "ref_p",

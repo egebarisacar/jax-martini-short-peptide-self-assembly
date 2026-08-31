@@ -48,7 +48,7 @@ THE THREE GROUP STATES. A group in the run's own scheme
 Determined FROM THE DATA (was the scale ever != 1.0 at any logged
 iteration), not from params.txt's freeze_groups alone -- that field records
 only the LAST invocation of a possibly-resumed run and is not authoritative
-on its own (phase9-dimer-5p-50iter's own params.txt says n_iters: 10,
+on its own (dimer-5p-50iter-adagrad's, formerly phase9-dimer-5p-50iter, own params.txt says n_iters: 10,
 continue_opt: True, i.e. this "50iter"-named run actually logged 60
 iterations, 0-59, because it was resumed for 10 more).
 

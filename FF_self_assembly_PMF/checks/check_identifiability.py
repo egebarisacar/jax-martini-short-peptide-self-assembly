@@ -37,7 +37,7 @@ import jax.numpy as jnp
 import opt_wet_m3 as m
 from observables import pmf as pmf_obs
 
-WINDOWS_ROOT = REPO / "equilibrium_measurements_2026_08" / "03_dimer_free_energy" / "windows_martini3" / "windows"
+WINDOWS_ROOT = REPO / "PMF_prework" / "03_dimer_free_energy" / "windows_martini3" / "windows"
 KB = 0.008314462618
 TEMP = 303.0
 KT = KB * TEMP

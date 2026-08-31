@@ -1,0 +1,1654 @@
+% ---------------------------------------------------------------------------
+%  The complete force-field parameter space of FF + water in Martini
+%  Written 2026-08-13. Every number in Part I-IV is read directly from the
+%  .itp / .mdp files shipped in this repository -- see Appendix B.
+% ---------------------------------------------------------------------------
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.1cm]{geometry}
+\usepackage{booktabs,longtable,array,xcolor,colortbl,amsmath,amssymb}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\usepackage{tabularx}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage[most]{tcolorbox}
+\usepackage{pdflscape}
+
+\definecolor{hdr}{RGB}{28,52,84}
+\definecolor{lightrow}{RGB}{238,243,249}
+\definecolor{good}{RGB}{22,110,60}
+\definecolor{bad}{RGB}{163,32,32}
+\definecolor{warn}{RGB}{176,110,0}
+\definecolor{boxbg}{RGB}{245,247,250}
+
+\newcommand{\up}[1]{\textcolor{bad}{\textbf{#1}}}
+\newcommand{\dn}[1]{\textcolor{good}{\textbf{#1}}}
+\newcommand{\NO}{\textcolor{bad}{\textbf{no}}}
+\newcommand{\YES}{\textcolor{good}{\textbf{yes}}}
+% Colour convention, stated once and used everywhere: \up = bold red = the
+% Martini 3 value is the LARGER one, or the value that differs from the other
+% two models; \dn = bold green = the Martini 3 value is the SMALLER one. Every
+% caption that uses either macro repeats what it means in that table.
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+
+\titleformat{\section}{\Large\bfseries\color{hdr}}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\large\bfseries\color{hdr}}{\thesubsection}{0.7em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection}{0.7em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{hdr}Martini parameter space for FF + water}
+\fancyhead[R]{\small\color{hdr}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newtcolorbox{keybox}{
+  breakable, enhanced, colback=boxbg, colframe=hdr!35,
+  boxrule=0.6pt, left=8pt, right=8pt, top=7pt, bottom=7pt,
+  arc=2pt, fontupper=\small}
+
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.12}
+
+\setlist[itemize]{leftmargin=1.3em,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=1.6em,itemsep=2pt,topsep=3pt}
+
+\begin{document}
+\thispagestyle{empty}
+
+% =========================================================== TITLE
+\begin{center}
+{\LARGE\bfseries\color{hdr} The Complete Force-Field Parameter Space of\\[2pt]
+Diphenylalanine + Water in Martini}\\[10pt]
+{\large Every parameter that exists, what Martini 2.1 and Martini 3 set it to,\\
+why this thesis trains a small subset of them, and which others are worth opening}\\[14pt]
+{\normalsize 13 August 2026, revised and extended 20 August 2026
+\quad$\cdot$\quad \texttt{jax-martini} thesis, TU Munich}\\[6pt]
+\end{center}
+
+\vspace{4pt}
+\begin{keybox}
+\textbf{What this document is.} A complete census of the force-field parameters that govern a box of
+diphenylalanine (FF) peptides in water, under Martini 2.1 and under Martini 3. Every number in
+Parts I--IV was read directly out of the \texttt{.itp} and \texttt{.mdp} files shipped in this
+repository (paths in Appendix~B) and recomputed with a short script that is also in the repository:
+none of it is quoted from memory or from a paper's prose. Part~V explains, with the project's own
+measurements, why only four numbers out of roughly forty were trained when this was written. Part~VI
+ranks every other parameter you \emph{could} open, with what it would buy and what it would cost.
+Part~VII, added a week later, lists every parameter of all three force fields at once, and writes the
+six force fields of the 800-molecule panel out in the nine terms the optimizer trains today.
+
+\textbf{The short answer to the question that prompted this.} You are not training four parameters
+because four is enough. You are training four because (a) four \emph{families} cover the interaction
+roles the literature diagnoses as broken, (b) the observables you have measured can only determine
+about one to two independent directions, and (c) the single largest real difference between the two
+force fields, the \emph{size} of the aromatic ring beads, is not an $\varepsilon$ at all and
+cannot be reached by scaling any $\varepsilon$. \hyperref[sec:why]{Part~IV} and \hyperref[sec:sigma]{Part~V} make
+that precise.
+\end{keybox}
+
+\vspace{8pt}
+\begin{tcolorbox}[breakable, enhanced, colback=boxbg, colframe=warn!60, boxrule=0.6pt,
+left=8pt, right=8pt, top=7pt, bottom=7pt, arc=2pt, fontupper=\small]
+\textbf{What changed on 20 August 2026, and what did not.} Three tables were added, as
+\hyperref[sec:census-complete]{Part~VII}: a complete nonbonded census, a complete bonded census, and a
+comparison of the six force fields of the 800-molecule panel written out in the nine interaction
+terms the optimizer now trains. Two corrections were made to the original text, both marked where
+they occur: the angle force constants of Table~\ref{tab:bonded} are in kJ~mol$^{-1}$, not
+kJ~mol$^{-1}$~rad$^{-2}$, and the grouping hierarchy of Table~\ref{tab:hierarchy} now lists the
+levels the project actually passed through.
+
+\textbf{The trainable space grew from four terms to nine between 13 and 20 August 2026.}
+\hyperref[sec:why]{Parts~IV} to \hyperref[sec:catalogue]{VI} argue about the four-term configuration as it stood on
+13 August, and that argument is left as written, because it is the reasoning that led to the
+expansion. Two of the items it recommends have since been carried out: \texttt{backbone\_backbone}
+was added as a fifth term, and the three ring terms were split by bead size into six, giving nine.
+Where a sentence in those Parts says ``four'', read it as a statement about 13 August. Table~\ref{tab:panel-nine} in
+\hyperref[sec:census-complete]{Part~VII} carries the nine-term result.
+\end{tcolorbox}
+
+\vspace{6pt}
+\hrule
+\vspace{4pt}
+\clearpage
+{\small\tableofcontents}
+\vspace{4pt}
+\hrule
+
+% =========================================================== PART 0
+\section{Executive summary}
+
+\subsection{Notation, and how to read every table in this document}
+\label{sec:notation}
+
+Everything below is written in the same handful of symbols, and every table uses the same colour
+convention. Both are defined once, here.
+
+\par\medskip
+\begin{center}
+\small
+\captionof{table}{Every symbol, abbreviation and colour used in this document. The value of $kT$ is
+quoted at 303 K, which is the temperature of every simulation in this project.}
+\label{tab:notation}
+\footnotesize
+\rowcolors{2}{lightrow}{white}
+\begin{tabular}{L{3.0cm}L{12.9cm}}
+\toprule
+\textbf{symbol} & \textbf{what it means}\\
+\midrule
+$\sigma$ & the Lennard-Jones size parameter, in nm. The separation at which the pair potential
+crosses zero, so in practice how close two beads can get.\\
+$\varepsilon$ & the Lennard-Jones well depth, in kJ/mol. How strongly two beads attract.\\
+$r_{\min}$, $u_{\min}$ & where the pair potential is deepest (nm) and how deep it is there
+(kJ/mol), computed with the shifted form GROMACS actually integrates rather than the textbook one.\\
+$kT$ & the thermal energy scale, $2.5193$ kJ/mol at 303 K. A well worth less than $1\,kT$ is
+routinely broken by thermal motion.\\
+$C_{ij}$ & the magnitude of the second-virial integral of one bead pair, in nm$^3$. One number that
+combines depth and range. Defined and qualified in \hyperref[sec:strength]{Part~III}.\\
+$C_{pp}$, $C_{pw}$ & the same integral summed over the bead pairs between two peptide molecules,
+and between one peptide molecule and one water bead.\\
+$\mathcal{R}$ & the cohesion ratio, $|C_{pp}|/|C_{pw}|$. Bookkeeping, not thermodynamics; see the
+honesty box in \hyperref[sec:strength]{Part~III}.\\
+$\times n$, ``pairs'' & how many bead pairs of that row exist between two diphenylalanine molecules,
+or between one diphenylalanine molecule and one water bead.\\
+\midrule
+\textbf{abbreviation} & \textbf{written out}\\
+\midrule
+FF & diphenylalanine, the dipeptide of two phenylalanine residues that this project simulates.\\
+M3, M2.1-E, M2.1-C & Martini 3; Martini 2.1 built with extended secondary structure; Martini 2.1
+built with coil secondary structure.\\
+BB, SC1, SC2, SC3 & the bead names inside one residue: the backbone bead, the ring bead bonded to
+it, and the two outer ring beads.\\
+R, S, T & the three Martini 3 bead sizes: regular ($\sigma = 0.47$ nm), small (0.41 nm), tiny
+(0.34 nm).\\
+PMF & potential of mean force, the free-energy curve along one chosen distance.\\
+$N_{\text{eff}}$ & effective sample size, how many stored snapshots still carry useful weight.\\
+DiffTRe & differentiable trajectory reweighting.\\
+\texttt{.itp}, \texttt{.mdp} & a GROMACS topology or parameter file; a GROMACS run-settings file.\\
+\midrule
+\textbf{bead names} & \textbf{how to read one}\\
+\midrule
+\texttt{TC5}, \texttt{SC4}, \texttt{Q5} & The letter prefix is the \emph{size} (\texttt{T} tiny,
+\texttt{S} small, no prefix regular). The next letter is the chemical class (\texttt{C} apolar,
+\texttt{Q} charged, \texttt{P} polar, \texttt{N} intermediate, \texttt{W} water). The number is the
+level inside that class, which sets $\varepsilon$ only. So \texttt{SC4} and \texttt{TC5} differ in
+both size and level, while \texttt{SC4} and \texttt{SC3} differ only in level.\\
+\texttt{SC4/TC5-Q5} & The naming this project and the assessment paper use for a whole parameter
+set: the \texttt{SC1} bead, then the \texttt{SC2} and \texttt{SC3} beads, then the backbone bead.\\
+\midrule
+\textbf{colour} & \textbf{what it marks}\\
+\midrule
+\up{bold red} & the Martini 3 value is the larger one, or it is the value that differs from the
+other two models. Each caption repeats which of the two applies in that table.\\
+\dn{bold green} & the Martini 3 value is the smaller one.\\
+\YES{} / \NO & a verdict, never a number.\\
+\bottomrule
+\end{tabular}
+\end{center}
+\par\medskip
+
+\subsection{Six numbers that contain the whole story}
+
+Both force fields describe the same molecule with the same eight beads and the same connectivity.
+The only thing that differs is what the beads \emph{are}. Grouping every intermolecular bead pair by
+its physical role, and averaging the Lennard-Jones well depth $\varepsilon$ over the pairs of that
+role (weighted by how many such pairs exist between two FF molecules), gives Table~\ref{tab:roles}.
+Nothing else in this document is more important.
+
+\par\medskip
+\begin{center}
+\small
+\captionof{table}{Role-averaged intermolecular Lennard-Jones well depth $\varepsilon$ (kJ/mol). ``pairs'' is
+how many bead pairs of that role exist between two FF molecules (peptide--peptide roles) or between
+one FF molecule and one water bead (solvation roles). Read directly from
+\texttt{martini\_v2.1.itp} and \texttt{martini\_v3.0.0.itp}. In the ratio column,
+\up{bold red} marks an interaction that is \emph{stronger} in Martini 3 and \dn{bold green} one
+that is \emph{weaker}. The last column describes the state on 13 August 2026, when four terms were
+trained; all six roles except water$\leftrightarrow$water are trainable today, and
+Table~\ref{tab:panel-nine} carries the current set.}
+\label{tab:roles}
+\footnotesize
+\rowcolors{2}{lightrow}{white}
+\begin{tabular}{L{3.8cm}C{0.9cm}R{1.9cm}R{1.6cm}R{1.5cm}L{4.5cm}}
+\toprule
+\textbf{Interaction role} & \textbf{pairs} & \textbf{Martini 2.1-E} & \textbf{Martini 3} &
+\textbf{M3 / M2.1} & \textbf{trainable today?}\\
+\midrule
+ring $\leftrightarrow$ ring            & 36 & 2.625 & 1.781 & \dn{0.68} & yes: \texttt{aromatic\_aromatic}\\
+ring $\leftrightarrow$ backbone        & 24 & 2.700 & 1.391 & \dn{0.52} & yes: \texttt{aromatic\_backbone} (added 2026-08-09)\\
+ring $\leftrightarrow$ water           &  6 & 2.700 & 1.507 & \dn{0.56} & yes: \texttt{aromatic\_water} (frozen in Stage 1)\\
+backbone $\leftrightarrow$ water       &  2 & 5.600 & 6.340 & \up{1.13} & yes: \texttt{backbone\_water} (frozen in Stage 1)\\
+backbone $\leftrightarrow$ backbone    &  4 & 5.300 & 6.450 & \up{1.22} & \NO{}: in no mask\\
+water $\leftrightarrow$ water          &  1 & 5.000 & 4.650 & 0.93 & \NO{}: and should stay so\\
+\bottomrule
+\end{tabular}
+\end{center}
+\par\medskip
+
+Every interaction that involves an aromatic ring became \emph{weaker} in Martini 3, by between 32\%
+and 48\%. Every interaction that involves the charged backbone became \emph{stronger}, by 13\% to
+22\%. That is the entire chemical content of ``Martini 3 fails on FF''. The largest single change is
+ring$\leftrightarrow$backbone, at $-48\%$: exactly the group that had no mask in the
+optimizer until nine days ago, and exactly the group the assessment paper names in prose.
+
+\subsection{The four things a reader should take away}
+
+\begin{enumerate}
+\item \textbf{The system has $\approx$40 independent force-field numbers, not four.} A precise
+census is Table~\ref{tab:census}: 20 nonbonded ($\sigma$, $\varepsilon$ for 10 bead pairs), 2
+charges, 2 electrostatics settings, 3 masses, and 12 bonded constants. The four trained scalars
+control 8 of the 20 nonbonded numbers and nothing else. \emph{As of 20 August 2026 there are nine
+trained scalars, and they control 9 of the 20; only water$\leftrightarrow$water is left out. Nothing
+else in this list has moved.}
+
+\item \textbf{Martini has no combination rules.} Both matrices are fully explicit: Martini 3 lists
+355{,}746 bead pairs among 843 types, Martini 2.1 lists 780 among 39, and in both files every
+\texttt{[atomtypes]} entry has $C_6 = C_{12} = 0$. If a pair is absent from
+\texttt{[nonbond\_params]} its interaction is exactly zero. This is what makes multiplicative
+$\varepsilon$ scaling on masks both possible and safe, and it is also why nothing you change
+propagates anywhere by itself.
+
+\item \textbf{One scalar computed from the shipped matrix, with no simulation, orders every known
+parameter set correctly.} Define the cohesion ratio $\mathcal{R} = |C_{pp}| / |C_{pw}|$
+where $C$ sums the pairwise second-virial integrals over the bead pairs of an FF--FF pair
+($pp$) or an FF--water pair ($pw$). All four sets with tube fraction $\geq 0.42$ sit at
+$\mathcal{R} \in [4.65, 4.98]$; the one \emph{marginal} tube-former (fraction $< 0.4$) sits at 3.68;
+stock Martini 3, which does not aggregate at all, sits at 3.06
+(Table~\ref{tab:cohesion}). The two-profile campaign's own optimum, found by gradient descent
+against a free-energy curve and knowing nothing about this index, lands at $\mathcal{R} = 4.72$,
+inside the band, one per cent from Martini 2.1-E's 4.70.
+
+\item \textbf{The best parameter sets are out of reach for a reason that has nothing to do with
+$\varepsilon$.} All three of the paper's sets above tube fraction 0.4 enlarge the two ring beads
+from tiny ($\sigma = 0.340$ nm) to small ($\sigma = 0.410$ nm), a $+20.6\%$ size change.
+$\sigma$ is frozen in every fork. \hyperref[sec:sigma]{Part~V} shows exactly how much of the gap this
+accounts for and gives three ways to attack it.
+\end{enumerate}
+
+% =========================================================== PART I
+\section{Part I --- What a Martini force field actually is}
+
+\subsection{The three files, and which numbers live in each}
+
+For a box of FF peptides in water, GROMACS reads exactly three kinds of definition. Everything a
+parameter optimizer could ever touch is in one of them.
+
+\par\medskip
+\begin{center}
+\small
+\captionof{table}{Where every parameter lives.}
+\rowcolors{2}{lightrow}{white}
+\begin{tabular}{L{3.7cm}L{5.3cm}L{6.6cm}}
+\toprule
+\textbf{File} & \textbf{Martini 3 name} & \textbf{What it defines}\\
+\midrule
+Particle definitions & \texttt{martini\_v3.0.0.itp} &
+bead types, masses, and the \emph{full explicit} $(\sigma,\varepsilon)$ matrix for every bead pair\\
+Molecule topology & \texttt{FF\_cg.itp}, \texttt{martini\_v3.0.0\_solvents\_v1.itp} &
+which bead type each atom is, its charge, bonds, constraints, angles, dihedrals, exclusions\\
+Run settings & \texttt{md.mdp} &
+cutoffs, the vdW modifier, the electrostatics model, $\varepsilon_r$, thermostat, barostat, timestep\\
+\bottomrule
+\end{tabular}
+\end{center}
+\par\medskip
+
+The third one is easy to dismiss as ``just simulation settings'', but in Martini it is not. Martini
+is parameterised \emph{against} a specific cutoff scheme; $\varepsilon_r = 15$ with a reaction field
+at 1.1~nm is part of the model's definition, not a numerical convenience. Changing it changes the
+force field.
+
+\subsection{There are no combination rules --- both matrices are explicit}
+
+This is worth stating precisely because it governs what ``optimizing a nonbonded parameter'' can
+even mean.
+
+\par\medskip
+\begin{center}
+\small
+\captionof{table}{Size and structure of the two shipped interaction matrices, counted directly from the
+files.}
+\rowcolors{2}{lightrow}{white}
+\begin{tabular}{L{6.4cm}R{4.0cm}R{4.4cm}}
+\toprule
+& \textbf{Martini 2.1} & \textbf{Martini 3.0.0}\\
+\midrule
+\texttt{[defaults]} line & \texttt{1 1} ($C_6/C_{12}$) & \texttt{1 2} ($\sigma/\varepsilon$)\\
+bead types in \texttt{[atomtypes]} & 39 & 844\\
+explicit pairs in \texttt{[nonbond\_params]} & 780 & 355{,}746\\
+$= \binom{n}{2} + n$ (complete matrix)? & yes ($n=39$) & yes ($n=843$)\\
+$C_6$, $C_{12}$ in \texttt{[atomtypes]} & 0.0, 0.0 & 0.0, 0.0\\
+distinct $\sigma$ values in the file & 4 & 109\\
+distinct $\varepsilon$ values in the file & 19 & 4{,}497\\
+design interaction levels (papers) & 10 (labelled O--IX) & 22\\
+bead sizes & R $0.47$; ring $0.43$ & R $0.47$, S $0.41$, T $0.34$ nm\\
+masses & 72 (regular), 45 (ring) & 72 (R), 54 (S), 36 (T), 24\\
+\bottomrule
+\end{tabular}
+\end{center}
+\par\medskip
+
+Two consequences. First, because \texttt{[atomtypes]} carries zeros, a missing pair means \emph{no
+interaction at all}, not a Lorentz--Berthelot fallback, so the matrix must be complete, and it
+is. Second, the shipped Martini 3 file contains 4{,}497 distinct $\varepsilon$ values, far more than
+the 22 design levels the paper describes. The 22 levels are the design grammar for regular-bead
+chemistry; the size variants, the label modifiers and later refinements fill in the rest. For an
+optimizer this means there is no discrete lattice to snap back to: the parameter space really is
+continuous, which is the premise of this thesis.
+
+\begin{keybox}
+\textbf{Martini 2.1's interaction levels, verbatim from the file header.}
+O supra attractive $\varepsilon=5.6$; I attractive 5.0; II almost attractive 4.5; III semi
+attractive 4.0; IV intermediate 3.5; V almost intermediate 3.1; VI semi repulsive 2.7;
+VII almost repulsive 2.3; VIII repulsive 2.0; IX super repulsive 2.0 at $\sigma = 0.62$,
+all at $\sigma = 0.47$ unless stated. \emph{``RINGS: for ring--ring interactions eps is reduced to
+75\%, sigma=0.43.''}
+
+This last rule matters for reading the literature. The assessment paper states that SC4--SC4 fell
+from 3.5 to 2.35 kJ/mol between Martini 2 and 3. The 3.5 is the \emph{level} value; the actual
+SC4--SC4 entry in \texttt{martini\_v2.1.itp} is $0.75 \times 3.5 = 2.625$ kJ/mol at
+$\sigma = 0.43$. The real drop in the shipped files is $-10.5\%$, not $-33\%$. Neither number is
+wrong; they answer different questions. Every number in this report is the shipped one.
+\end{keybox}
+
+% =========================================================== PART II
+\section{Part II --- The FF + water system, parameter by parameter}
+
+\subsection{The molecule}
+
+\par\medskip
+\begin{center}
+\small
+\captionof{table}{The eight beads of one FF molecule, both force fields. Bead names (BB, SC1, SC2, SC3) and
+connectivity are identical, which is why coordinates can be transferred between the two models
+without remapping.}
+\rowcolors{2}{lightrow}{white}
+\begin{tabular}{C{0.8cm}C{1.2cm}L{4.6cm}C{1.3cm}C{1.1cm}C{1.3cm}C{1.1cm}C{1.3cm}}
+\toprule
+\textbf{\#} & \textbf{name} & \textbf{chemical role} & \multicolumn{2}{c}{\textbf{Martini 2.1}} &
+\multicolumn{2}{c}{\textbf{Martini 3}} & \textbf{charge}\\
+& & & type & mass & type & mass & \\
+\midrule
+1 & BB  & residue 1 backbone, N-terminus & Qd  & 72 & Q5  & 72 & $+1$\\
+2 & SC1 & ring bead nearest backbone     & SC4 & 45 & SC4 & 54 & 0\\
+3 & SC2 & ring bead                      & SC4 & 45 & TC5 & 36 & 0\\
+4 & SC3 & ring bead                      & SC4 & 45 & TC5 & 36 & 0\\
+5 & BB  & residue 2 backbone, C-terminus & Qa  & 72 & Q5  & 72 & $-1$\\
+6 & SC1 & ring bead nearest backbone     & SC4 & 45 & SC4 & 54 & 0\\
+7 & SC2 & ring bead                      & SC4 & 45 & TC5 & 36 & 0\\
+8 & SC3 & ring bead                      & SC4 & 45 & TC5 & 36 & 0\\
+\midrule
+\multicolumn{3}{l}{water bead (4 real waters)} & \multicolumn{2}{c}{P4, 72} &
+\multicolumn{2}{c}{W, 72} & 0\\
+\bottomrule
+\end{tabular}
+\end{center}
+\par\medskip
+
+Three structural differences are visible already, and each has consequences later:
+
+\begin{itemize}
+\item \textbf{Martini 3 splits the phenyl ring into one small and two tiny beads} (SC4 + 2$\times$TC5),
+where Martini 2.1 used three identical ring beads. The ring's total mass drops from 135 to 126, but
+more importantly its \emph{geometry} changes from an equilateral to an isosceles triangle
+(Table~\ref{tab:bonded}).
+\item \textbf{Martini 2.1 distinguishes the two termini chemically}, as a hydrogen-bond donor (Qd)
+and an acceptor (Qa). Martini 3 uses one type, Q5, for both. In Martini 2.1 the LJ well between
+\emph{opposite} termini is 5.6 kJ/mol and between \emph{like} termini 5.0, an explicit
+$+0.6$ kJ/mol reward for head-to-tail pairing, on top of the Coulomb term. Martini 3 has no such
+distinction. Given that both all-atom studies of FF assembly describe the first association step as
+electrostatically steered head-to-tail ladder formation, this is a real, unremarked loss of
+chemical specificity.
+\item \textbf{The system has exactly four distinct bead types under either model} (M3: Q5, SC4,
+TC5, W; M2.1: Qd, Qa, SC4, P4), hence exactly ten unordered pairs. Everything nonbonded is those
+ten pairs.
+\end{itemize}
+
+\subsection{Table A --- every nonbonded pair, Martini 3}
+
+\par\medskip
+\begin{center}
+\small
+\captionof{table}{All ten Lennard-Jones pairs of the FF + water system under Martini 3.0.0.
+$r_{\min}$ and $u_{\min}$ are computed with the shifted-LJ form GROMACS actually uses
+(\texttt{vdw-modifier = Potential-shift-verlet}, $r_c = 1.1$ nm).
+$C_{ij} = |B_2^{ij}|$ is the magnitude of the pairwise second-virial integral at 303 K in nm$^3$,
+a single number that combines depth \emph{and} size. ``pairs'' counts how many such bead pairs exist
+between two FF molecules (or per FF molecule for the water column).}
+\label{tab:m3pairs}
+\footnotesize
+\rowcolors{2}{lightrow}{white}
+\begin{tabular}{L{2.1cm}C{0.8cm}R{1.3cm}R{1.5cm}R{1.2cm}R{1.3cm}R{1.1cm}R{1.2cm}L{3.1cm}}
+\toprule
+\textbf{pair} & \textbf{pairs} & $\boldsymbol{\sigma}$ \textbf{(nm)} &
+$\boldsymbol{\varepsilon}$ \textbf{(kJ/mol)} & $\boldsymbol{r_{\min}}$ & $\boldsymbol{u_{\min}}$ &
+$\boldsymbol{\varepsilon/kT}$ & $\boldsymbol{C_{ij}}$ & \textbf{trainable group}\\
+\midrule
+Q5--Q5   & 4  & 0.470 & 6.450 & 0.528 & $-6.294$ & 2.56 & 2.641 & \textcolor{bad}{none}\\
+Q5--SC4  & 8  & 0.443 & 1.740 & 0.497 & $-1.710$ & 0.69 & 0.167 & \texttt{aromatic\_backbone}\\
+Q5--TC5  & 16 & 0.401 & 1.216 & 0.450 & $-1.205$ & 0.48 & 0.052 & \texttt{aromatic\_backbone}\\
+SC4--SC4 & 4  & 0.410 & 2.350 & 0.460 & $-2.325$ & 0.93 & 0.266 & \texttt{aromatic\_aromatic}\\
+SC4--TC5 & 16 & 0.365 & 1.910 & 0.410 & $-1.900$ & 0.76 & 0.134 & \texttt{aromatic\_aromatic}\\
+TC5--TC5 & 16 & 0.340 & 1.510 & 0.382 & $-1.505$ & 0.60 & 0.067 & \texttt{aromatic\_aromatic}\\
+\midrule
+Q5--W    & 2  & 0.465 & 6.340 & 0.522 & $-6.196$ & 2.52 & 2.478 & \texttt{backbone\_water}\\
+SC4--W   & 2  & 0.425 & 1.800 & 0.477 & $-1.776$ & 0.71 & 0.167 & \texttt{aromatic\_water}\\
+TC5--W   & 4  & 0.387 & 1.360 & 0.434 & $-1.350$ & 0.54 & 0.069 & \texttt{aromatic\_water}\\
+W--W     & 1  & 0.470 & 4.650 & 0.528 & $-4.538$ & 1.85 & 1.314 & \textcolor{bad}{none}\\
+\bottomrule
+\end{tabular}
+\end{center}
+\par\medskip
+
+Read the $\varepsilon/kT$ column and the failure mode is obvious without any simulation. At 303~K,
+$kT = 2.52$ kJ/mol. Every ring--ring and ring--water contact in Martini 3 is worth
+\emph{less than one $kT$}. Thermal motion beats them individually; only many simultaneous contacts
+can hold anything together. Meanwhile Q5--W, the backbone's attraction to water, is worth 2.52~$kT$,
+the strongest thing in the peptide's environment apart from Q5--Q5 itself. The peptide's charged
+ends are glued to the solvent while its rings barely notice each other.
+
+\begin{keybox}
+\textbf{The \texttt{Q5} row hides an unused alternative.} \texttt{Q5} is one bead type used for
+\emph{both} the positive and the negative terminus, so every LJ entry above is identical between
+the two ends of the molecule. Martini 3 also ships charge-resolved backbone beads,
+\texttt{Q5p} (positive) and \texttt{Q5n} (negative), whose matrix does distinguish the two ends:
+\texttt{Q5p--Q5n} $= 6.450$ kJ/mol against \texttt{Q5p--Q5p} $=$ \texttt{Q5n--Q5n} $= 5.700$
+kJ/mol, a $+0.750$ kJ/mol reward for an opposite-charge backbone contact that plain \texttt{Q5}
+cannot express, with smaller differences on the ring beads. This topology, like the published
+screen it follows, uses plain \texttt{Q5} for both termini; the charge-resolved variants exist in
+the force field but are not instantiated anywhere in this system.
+\end{keybox}
+
+\begin{tcolorbox}[breakable, enhanced, colback=boxbg, colframe=bad!60, boxrule=0.6pt, left=8pt,
+right=8pt, top=7pt, bottom=7pt, arc=2pt, fontupper=\small]
+\textbf{Flagged, not resolved: the published screen's own numbers do not match this file.}
+Sasselli \& Coluzza quote \texttt{Q5--Q5} $= 5.79$, \texttt{Q5--W} $= 5.64$ and
+\texttt{SC4--Q5} $= 1.48$ kJ/mol. The shipped \texttt{martini\_v3.0.0.itp} this project actually
+simulates with gives \textbf{6.450}, \textbf{6.340} and \textbf{1.740}, the values in
+Table~\ref{tab:m3pairs} above. Their apolar numbers, \texttt{SC4--SC4} $= 2.35$ and
+\texttt{SC4--W} $= 1.80$ kJ/mol, match the shipped file exactly, so this is \emph{not} a uniform
+level-versus-value confusion of the kind explained for Martini 2.1's own design levels earlier in
+this Part: it is specifically the charged-bead values that differ, not the whole table scaled by
+one factor. The cause has not been identified. Nothing downstream in this document changes,
+because every number here is read from the file this project actually runs, not from the paper's
+prose, but the discrepancy itself is an open question and is recorded here rather than explained
+away.
+\end{tcolorbox}
+
+\subsection{Table B --- every nonbonded pair, Martini 2.1-E}
+
+\par\medskip
+\begin{center}
+\small
+\captionof{table}{The same ten pairs under Martini 2.1. The file stores $C_6/C_{12}$; $\sigma$ and
+$\varepsilon$ here are converted as $\sigma = (C_{12}/C_6)^{1/6}$, $\varepsilon = C_6^2/(4C_{12})$.}
+\label{tab:m21pairs}
+\footnotesize
+\rowcolors{2}{lightrow}{white}
+\begin{tabular}{L{2.1cm}C{0.8cm}R{1.3cm}R{1.5cm}R{1.2cm}R{1.3cm}R{1.1cm}R{1.2cm}L{3.2cm}}
+\toprule
+\textbf{pair} & \textbf{pairs} & $\boldsymbol{\sigma}$ \textbf{(nm)} &
+$\boldsymbol{\varepsilon}$ \textbf{(kJ/mol)} & $\boldsymbol{r_{\min}}$ & $\boldsymbol{u_{\min}}$ &
+$\boldsymbol{\varepsilon/kT}$ & $\boldsymbol{C_{ij}}$ & \textbf{Martini level}\\
+\midrule
+Qd--Qd   & 1  & 0.470 & 5.000 & 0.528 & $-4.879$ & 1.98 & 1.521 & I attractive\\
+Qd--Qa   & 2  & 0.470 & 5.600 & 0.528 & $-5.464$ & 2.22 & 1.928 & O supra attractive\\
+Qa--Qa   & 1  & 0.470 & 5.000 & 0.528 & $-4.879$ & 1.98 & 1.521 & I attractive\\
+Qd--SC4  & 12 & 0.470 & 2.700 & 0.528 & $-2.635$ & 1.07 & 0.464 & VI semi repulsive\\
+Qa--SC4  & 12 & 0.470 & 2.700 & 0.528 & $-2.635$ & 1.07 & 0.464 & VI semi repulsive\\
+SC4--SC4 & 36 & 0.430 & 2.625 & 0.483 & $-2.588$ & 1.04 & 0.365 & 75\% of IV intermediate\\
+\midrule
+Qd--P4   & 1  & 0.470 & 5.600 & 0.528 & $-5.464$ & 2.22 & 1.928 & O supra attractive\\
+Qa--P4   & 1  & 0.470 & 5.600 & 0.528 & $-5.464$ & 2.22 & 1.928 & O supra attractive\\
+SC4--P4  & 6  & 0.470 & 2.700 & 0.528 & $-2.635$ & 1.07 & 0.464 & VI semi repulsive\\
+P4--P4   & 1  & 0.470 & 5.000 & 0.528 & $-4.879$ & 1.98 & 1.521 & I attractive\\
+\bottomrule
+\end{tabular}
+\end{center}
+\par\medskip
+
+In Martini 2.1 \emph{every} peptide--peptide and peptide--water pair is worth at least one $kT$, and
+all of them except SC4--SC4 sit at the same distance, $\sigma = 0.47$ nm. That single fact is the
+mechanical origin of the RDF observation the assessment paper makes and this project reproduced on
+its own trajectories: in Martini 2.1 the side-chain shell sits 110 pm outside the backbone shell; in
+Martini 3 only 20 pm. Martini 3's $\sigma$ values span 0.340 to 0.470 nm: the ring, the backbone
+and the water all want different contact distances, and they cannot all be satisfied at once.
+
+\subsection{Table C --- the head-to-head comparison by role}
+
+Table~\ref{tab:roles} in the summary is the compressed version. Table~\ref{tab:headtohead} is the
+uncompressed one, matched pair by pair.
+
+\par\medskip
+\begin{center}
+\small
+\captionof{table}{Every FF + water interaction, matched between the two force fields by chemical role.
+$\Delta\sigma$ and $\Delta\varepsilon$ are the Martini 3 value relative to Martini 2.1, in per cent.
+\dn{Bold green} marks a change of more than 20\,\% downward, \up{bold red} one upward; unmarked
+numbers are smaller changes. The ``(S,S)'', ``(S,T)'' and ``(T,T)'' labels say which two bead sizes
+the Martini 3 pair uses.}
+\label{tab:headtohead}
+\footnotesize
+\rowcolors{2}{lightrow}{white}
+\begin{tabular}{L{3.0cm}L{1.9cm}R{1.1cm}R{1.1cm}L{1.9cm}R{1.1cm}R{1.1cm}R{1.3cm}R{1.3cm}}
+\toprule
+\textbf{role} & \textbf{M2.1 pair} & $\sigma$ & $\varepsilon$ & \textbf{M3 pair} & $\sigma$ &
+$\varepsilon$ & $\Delta\sigma$ & $\Delta\varepsilon$\\
+\midrule
+ring--ring (S,S)      & SC4--SC4 & 0.430 & 2.625 & SC4--SC4 & 0.410 & 2.350 & $-4.7\%$  & \dn{$-10\%$}\\
+ring--ring (S,T)      & SC4--SC4 & 0.430 & 2.625 & SC4--TC5 & 0.365 & 1.910 & $-15.1\%$ & \dn{$-27\%$}\\
+ring--ring (T,T)      & SC4--SC4 & 0.430 & 2.625 & TC5--TC5 & 0.340 & 1.510 & \dn{$-20.9\%$} & \dn{$-42\%$}\\
+ring--backbone (S)    & SC4--Qd/a& 0.470 & 2.700 & SC4--Q5  & 0.443 & 1.740 & $-5.7\%$  & \dn{$-36\%$}\\
+ring--backbone (T)    & SC4--Qd/a& 0.470 & 2.700 & TC5--Q5  & 0.401 & 1.216 & $-14.7\%$ & \dn{$-55\%$}\\
+ring--water (S)       & SC4--P4  & 0.470 & 2.700 & SC4--W   & 0.425 & 1.800 & $-9.6\%$  & \dn{$-33\%$}\\
+ring--water (T)       & SC4--P4  & 0.470 & 2.700 & TC5--W   & 0.387 & 1.360 & $-17.7\%$ & \dn{$-50\%$}\\
+backbone--water       & Qd/a--P4 & 0.470 & 5.600 & Q5--W    & 0.465 & 6.340 & $-1.1\%$  & \up{$+13\%$}\\
+backbone--backbone (opposite) & Qd--Qa & 0.470 & 5.600 & Q5--Q5 & 0.470 & 6.450 & 0 & \up{$+15\%$}\\
+backbone--backbone (like)     & Qd--Qd & 0.470 & 5.000 & Q5--Q5 & 0.470 & 6.450 & 0 & \up{$+29\%$}\\
+water--water          & P4--P4   & 0.470 & 5.000 & W--W     & 0.470 & 4.650 & 0 & $-7\%$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\par\medskip
+
+\begin{keybox}
+\textbf{The two numbers to remember from Table~\ref{tab:headtohead}.} The tiny ring bead's
+attraction to the charged backbone fell by \textbf{55\%}, and its contact distance shrank by
+\textbf{15\%}. That is the single largest change anywhere in the system. It is also the change the
+optimizer was structurally unable to make until the \texttt{aromatic\_backbone} group was added
+on 2026-08-09, and it is what the assessment paper means by \emph{``the alterations introduced in
+MARTINI 3 to the balance of interactions of charged beads with the apolar side chains and water
+critically impact the model's ability to accurately replicate the self-assembly of FF.''}
+\end{keybox}
+
+\subsection{Table D --- the complete bonded inventory}
+
+\par\medskip
+\begin{center}
+\small
+\captionof{table}{Every bonded term in \texttt{FF\_cg.itp}. ``$\times n$'' is how many instances of that term
+exist in one FF molecule. \up{Bold red} marks the Martini 3 value where it differs from both
+Martini 2.1 columns. \textbf{Force-constant units differ by row and are not all
+kJ mol$^{-1}$ rad$^{-2}$}: bonds are kJ mol$^{-1}$ nm$^{-2}$, the angles are GROMACS type 2
+(cosine-based) so their $k$ is in kJ mol$^{-1}$, and the improper dihedral is harmonic so its $k$
+is in kJ mol$^{-1}$ rad$^{-2}$. Table~\ref{tab:bonded-all} gives each functional form in full.
+\emph{Corrected 20 August 2026: the original caption gave one unit for angles and impropers
+together, which was wrong for the angles.}}
+\label{tab:bonded}
+\footnotesize
+\rowcolors{2}{lightrow}{white}
+\begin{tabular}{L{4.1cm}C{0.8cm}L{3.2cm}L{3.2cm}L{3.2cm}}
+\toprule
+\textbf{term} & $\times n$ & \textbf{Martini 2.1-C} & \textbf{Martini 2.1-E} & \textbf{Martini 3}\\
+\midrule
+BB--BB bond            & 1 & 0.350 nm, $k=400$  & 0.350 nm, $k=1250$ & 0.350 nm, \up{$k=4000$}\\
+BB--SC1 bond           & 2 & 0.310 nm, $k=7500$ & 0.310 nm, $k=7500$ & 0.325 nm, $k=7500$\\
+SC1--SC2 constraint    & 2 & 0.270 nm           & 0.270 nm           & \up{0.340 nm}\\
+SC1--SC3 constraint    & 2 & 0.270 nm           & 0.270 nm           & \up{0.340 nm}\\
+SC2--SC3 constraint    & 2 & 0.270 nm           & 0.270 nm           & \up{0.290 nm}\\
+SC1--BB--BB angle      & 2 & $100^\circ$, $k=25$& $100^\circ$, $k=25$& $100^\circ$, $k=25$\\
+BB--SC1--SC2/3 angle   & 4 & $150^\circ$, $k=50$& $150^\circ$, $k=50$& \up{$120^\circ$}, $k=50$\\
+ring improper dihedral & 2 & $0^\circ$, $k=50$, type 2 & $0^\circ$, $k=50$, type 2 & $0^\circ$, $k=50$, type 2\\
+\textbf{proper dihedral} & \textbf{0} & \multicolumn{3}{l}{\textbf{none in any of the three models}}\\
+exclusions             & --& \texttt{nrexcl 1}  & \texttt{nrexcl 1}  & explicit 1--2--3--4 block\\
+\texttt{\#ifdef FLEXIBLE} & --& absent & absent & present ($k = 10^6$ bonds)\\
+\midrule
+\textbf{distinct numbers} & & \textbf{11} & \textbf{11} & \textbf{12}\\
+\bottomrule
+\end{tabular}
+\end{center}
+\par\medskip
+
+Four observations, all of which constrain what bonded optimization could achieve:
+
+\begin{enumerate}
+\item \textbf{Bond lengths barely changed.} BB--BB is 0.350 nm in all three; BB--SC1 moves 0.310 to
+0.325 nm. Unbiased 1.25~\textmu s trajectories confirm this: the measured mean BB--BB length is
+0.3447, 0.3452 and 0.3442 nm respectively.
+\item \textbf{The ring changed shape, not just size.} Martini 2.1's ring is an equilateral triangle
+of side 0.270 nm; Martini 3's is isosceles, 0.340/0.340/0.290. Together with the
+$150^\circ \to 120^\circ$ angle change this alters how a ring presents itself to a neighbouring
+ring, which is the geometric half of the $\pi$-stacking argument.
+\item \textbf{The backbone stiffened tenfold} ($400 \to 1250 \to 4000$). The measured bond-width
+distributions match the harmonic prediction $\sqrt{kT/k}$ to 1.6\% for Martini 3. This is the
+largest bonded difference and it is completely frozen in every fork.
+\item \textbf{Neither model has a proper dihedral.} The all-atom literature says FF must undergo an
+internal \emph{trans}$\to$\emph{cis} side-chain rearrangement during nanotube assembly. Neither
+coarse-grained model has any torsional term that could resist or bias that rearrangement. This is a
+\emph{shared} limitation: it cannot explain why 2.1 works and 3 does not, but it bounds how
+faithful either model's assembly pathway can be.
+\end{enumerate}
+
+Note also that the 2.1-C / 2.1-E distinction is \emph{one number}: the BB--BB force constant. It has
+been measured to make no difference to any intermolecular observable in this project (dimer PMF,
+short for potential of mean force, the free-energy curve along one chosen distance: depth 6.59 vs
+6.51 kJ/mol; contact fractions identical to 0.001), which is why it was dropped as an
+optimization axis.
+
+\subsection{Table E --- charges, electrostatics and run settings}
+
+\par\medskip
+\begin{center}
+\small
+\captionof{table}{The parameters that are not in the pair matrix or the topology's bonded blocks. These are
+\emph{identical} between the two force fields for this system, which is itself an important
+result: none of the Martini 2.1 / Martini 3 difference is electrostatic. The timestep and barostat
+rows are the exception, and they describe each model's own reference protocol rather than a
+property of the model. Every simulation compared in \hyperref[sec:census-complete]{Part~VII} uses
+one shared value for both, given in Tables~\ref{tab:nonbonded-all} and~\ref{tab:bonded-all}.
+Martini 2.1 ships an antifreeze bead, \texttt{WF} of type \texttt{BP4}, because its water freezes
+spuriously near 290 K without one; no run in this project instantiates a single \texttt{WF} bead.}
+\label{tab:elec}
+\footnotesize
+\rowcolors{2}{lightrow}{white}
+\begin{tabular}{L{4.6cm}L{4.4cm}L{4.4cm}L{1.9cm}}
+\toprule
+\textbf{parameter} & \textbf{Martini 2.1-E} & \textbf{Martini 3} & \textbf{same?}\\
+\midrule
+terminal charges & $+1$ / $-1$ & $+1$ / $-1$ & yes\\
+net molecular charge & 0 & 0 & yes\\
+\texttt{coulombtype} & reaction-field & reaction-field & yes\\
+\texttt{epsilon\_r} & 15 & 15 & yes\\
+\texttt{epsilon\_rf} & 0 (conducting) & 0 (conducting) & yes\\
+\texttt{rcoulomb} & 1.1 nm & 1.1 nm & yes\\
+\texttt{vdw\_type} / modifier & cutoff / potential-shift & cutoff / potential-shift & yes\\
+\texttt{rvdw} & 1.1 nm & 1.1 nm & yes\\
+timestep & 25 fs & 20 fs & no\\
+thermostat & v-rescale, $\tau=1.0$, 303 K & v-rescale, $\tau=1.0$, 303 K & yes\\
+barostat & Berendsen / C-rescale, 1 bar & C-rescale, 1 bar & (protocol)\\
+water mapping & 4:1; antifreeze bead \texttt{WF} exists & 4:1; no antifreeze bead exists & no\\
+\bottomrule
+\end{tabular}
+\end{center}
+\par\medskip
+
+The Coulomb energy between two terminal beads at $r = 0.47$ nm, under the reaction field with
+$\varepsilon_r = 15$, is $\mp 7.85$ kJ/mol, larger in magnitude than any LJ well in the system.
+It is exactly the same in both force fields. Between two FF molecules the four backbone--backbone
+Coulomb terms cancel to first order in a symmetric arrangement, but they steer the \emph{orientation}
+strongly, and in Martini 2.1 that steering is reinforced by the Qd/Qa LJ asymmetry that Martini 3
+dropped.
+
+\subsection{Table F --- the degrees-of-freedom census}
+
+\par\medskip
+\begin{center}
+\small
+\captionof{table}{Every independent number that defines the FF + water system, and whether the optimizer can
+move it. ``Trained today'' counts the $\varepsilon$ group scales of
+\texttt{FF\_self\_assembly\_PMF}. \emph{Updated 20 August 2026}: that fork trained four scales when
+this table was first written and trains nine now, after \texttt{backbone\_backbone} was added and
+the three ring groups were split by bead size. The nine cover nine of the ten $\varepsilon$ values;
+only water$\leftrightarrow$water is left out. Every other row is unchanged.}
+\label{tab:census}
+\footnotesize
+\rowcolors{2}{lightrow}{white}
+\begin{tabular}{L{4.9cm}C{1.9cm}C{1.9cm}C{2.2cm}L{4.4cm}}
+\toprule
+\textbf{parameter class} & \textbf{count (M3)} & \textbf{count (M2.1)} & \textbf{trained today} &
+\textbf{why not}\\
+\midrule
+LJ $\varepsilon$, 10 bead pairs        & 10 & 10 & 9 via 9 scales & only W--W is in no mask\\
+LJ $\sigma$, 10 bead pairs             & 10 & 10 & \textbf{0} & frozen by decision R3.1\\
+bead charges                           & 2  & 2  & \textbf{0} & frozen; changes hydration + screening at once\\
+electrostatics settings ($\varepsilon_r$, $\varepsilon_{rf}$) & 2 & 2 & \textbf{0} & part of Martini's definition\\
+bead masses                            & 3  & 2  & \textbf{0} & thermodynamically irrelevant\\
+bonded constants (Table~\ref{tab:bonded}) & 12 & 11 & \textbf{0} & identifiability (\hyperref[sec:why]{Part~IV})\\
+\midrule
+\rowcolor{lightrow}
+charge-resolved backbone beads$^\dagger$ & 2 exist, 0 used & n/a & \textbf{0} & Martini 3 ships \texttt{Q5p}/\texttt{Q5n}; this topology uses plain \texttt{Q5} for both termini instead, so it carries \texttt{Q5n}'s ring values and the opposite-charge \texttt{Q5--Q5} value throughout\\
+\midrule
+\textbf{total}                         & \textbf{39} & \textbf{37} & \textbf{9 scalars} & \\
+\bottomrule
+\end{tabular}
+\end{center}
+{\footnotesize $^\dagger$Not part of the 39/37 totals above: \texttt{Q5p} and \texttt{Q5n} are
+alternative Martini 3 bead types this system's topology does not instantiate, not additional
+degrees of freedom of the system as built. See the discussion after Table~\ref{tab:m3pairs}.}
+\par\medskip
+
+\subsection{Table G --- all the ways these ten pairs can be grouped}
+
+The question ``how many parameters should we train?'' is really the question ``how coarsely should
+the ten $\varepsilon$ values be tied together?'' There is a natural nested hierarchy, and the
+project sits at level 5 as of 20 August 2026. It sat at level 3 when this table was first written.
+
+\par\medskip
+\begin{center}
+\small
+\captionof{table}{The grouping hierarchy for the ten Martini 3 $\varepsilon$ values of the FF + water system.
+Each level refines the one above it. ``DOF'' is degrees of freedom, the number of independent
+scalars that level trains. \emph{Rewritten 20 August 2026} so that the levels match the ones the
+project actually passed through; the earlier version listed a six- and an eight-parameter level
+that were never built.}
+\label{tab:hierarchy}
+\footnotesize
+\rowcolors{2}{lightrow}{white}
+\begin{tabular}{C{0.7cm}C{1.0cm}L{6.4cm}L{7.0cm}}
+\toprule
+\textbf{lvl} & \textbf{DOF} & \textbf{grouping} & \textbf{status / precedent}\\
+\midrule
+0 & 1  & one global $\lambda$ on everything & meaningless (rescales temperature)\\
+1 & 2  & $\lambda_{PP}$, $\lambda_{PW}$ & the community standard: Thomasen et al.\ use $\lambda_{PP}=0.88$ / $\lambda_{PW}=1.10$ for disordered proteins\\
+2 & 3  & \texttt{aromatic\_ff\_ff}, \texttt{aromatic\_water}, \texttt{backbone\_water} & the original three forks (2026-04 to 2026-08)\\
+\rowcolor{lightrow}
+3 & 4 & + \texttt{aromatic\_backbone} & added 2026-08-09; runs \texttt{phase6c}, \texttt{phase8b}\\
+4 & 5 & + \texttt{backbone\_backbone} & added 2026-08-14, the item this report's \hyperref[sec:catalogue]{Part~VI} T1.2 asked for; runs \texttt{phase9}, \texttt{phase9b}\\
+\rowcolor{lightrow}
+5 & \textbf{9} & \textbf{split the three ring groups by bead size} & \textbf{current}: the six \texttt{phase13} runs, of which \texttt{phase13f} is the joint two-profile one. \hyperref[sec:catalogue]{Part~VI} T1.1 asked for part of this\\
+6 & 10 & + \texttt{water\_water} & every $\varepsilon$ free; the maximum $\varepsilon$-only space\\
+7 & 20 & every $\varepsilon$ \emph{and} every $\sigma$ free & requires unfreezing $\sigma$; \hyperref[sec:sigma]{Part~V}\\
+8 & 34 & + charges + bonded & the whole force field for this system\\
+\bottomrule
+\end{tabular}
+\end{center}
+\par\medskip
+
+% =========================================================== PART III
+\section{Part III --- Which force field is ``stronger''?}
+\label{sec:strength}
+
+\subsection{Why $\varepsilon$ alone is the wrong metric}
+
+Comparing $\varepsilon$ values across the two force fields is misleading because $\sigma$ changed
+too. A tiny bead with $\sigma = 0.34$ nm and $\varepsilon = 1.51$ kJ/mol is not simply ``57\% as
+strong'' as a regular bead with $\sigma = 0.47$ and $\varepsilon = 2.625$: it also sweeps out a
+much smaller volume in which the attraction acts, so it recruits fewer neighbours.
+
+The standard way to combine depth and range into one number is the second virial coefficient of the
+pair potential,
+\[
+B_2^{ij} = -2\pi \int_0^{r_c}\!\Big[e^{-u_{ij}(r)/kT} - 1\Big]\, r^2\,\mathrm{d}r ,
+\]
+computed here with exactly the potential GROMACS uses (12-6 LJ, potential-shifted at
+$r_c = 1.1$~nm) at 303~K. A more negative $B_2$ means a stronger net attraction \emph{per unit of
+accessible space}. Summing $|B_2^{ij}|$ over the bead pairs that exist between two molecules gives a
+\emph{cohesion index} $C_{pp}$; doing the same for one molecule against a water bead gives a
+\emph{hydration index} $C_{pw}$.
+
+\begin{keybox}
+\textbf{Honesty about what these indices are.} $C_{pp}$ and $C_{pw}$ are pair-counting bookkeeping,
+not thermodynamics. They ignore molecular geometry, exclusions, connectivity and many-body packing
+entirely, so they are \emph{not} the molecular second virial coefficient and should never be quoted
+as one. What they are good for is exactly what they are used for here: a cheap, deterministic,
+zero-simulation index that compares parameter sets on a common footing and that turns out to rank
+them correctly. Whenever a claim in this document rests on an index rather than a measurement, it
+says so.
+\end{keybox}
+
+\subsection{The cohesion ratio ranks every known parameter set correctly}
+
+\par\medskip
+\begin{center}
+\small
+\captionof{table}{Cohesion and hydration indices for every FF parameter set with a known experimental-scale
+outcome. ``tube fraction'' is the assessment paper's average over systems with $\geq 600$ molecules.
+$\mathcal{R} = |C_{pp}|/|C_{pw}|$. Every row is computed from the shipped matrices with no
+simulation. Here the colours mark a verdict, not a direction: \up{bold red} is a set outside the
+tube-forming band, \textcolor{warn}{\textbf{orange}} the one marginal set, and bold black a set
+inside the band.}
+\label{tab:cohesion}
+\footnotesize
+\rowcolors{2}{lightrow}{white}
+\begin{tabular}{L{4.6cm}C{1.7cm}R{1.8cm}R{1.8cm}R{1.6cm}R{1.6cm}R{1.5cm}}
+\toprule
+\textbf{parameter set} & \textbf{tube frac.} & $\boldsymbol{\Sigma\varepsilon_{pp}}$ &
+$\boldsymbol{\Sigma\varepsilon_{pw}}$ & $\boldsymbol{C_{pp}}$ & $\boldsymbol{C_{pw}}$ &
+$\boldsymbol{\mathcal{R}}$\\
+\midrule
+\rowcolor{white}
+\textbf{Martini 2.1-E} & \textbf{0.58} & 180.5 & 27.40 & 31.19 & 6.64 & \textbf{4.70}\\
+M3 \texttt{SC3/SC3-Q3} & 0.54 & 164.6 & 22.18 & 24.38 & 4.90 & \textbf{4.98}\\
+M3 \texttt{SC4/SC5-Q4} & 0.42 & 165.9 & 23.60 & 25.76 & 5.50 & \textbf{4.69}\\
+M3 \texttt{SC4/SC4-Q4} \emph{(paper's best)} & \textbf{0.58} & 161.7 & 22.72 & 24.72 & 5.31 & \textbf{4.65}\\
+\midrule
+M3 \texttt{SC3/TC3-Q3} \emph{(marginal)} & $<0.4$ & 132.3 & 19.46 & 16.08 & 4.38 & \textcolor{warn}{\textbf{3.68}}\\
+\textbf{M3 stock \texttt{SC4/TC5-Q5}} & $\approx 0$ & 123.3 & 21.72 & 17.01 & 5.57 & \up{3.06}\\
+\bottomrule
+\end{tabular}
+\end{center}
+\par\medskip
+
+The separation is clean and it is monotone in the right direction. Everything that reliably builds
+tubes sits at $\mathcal{R} \in [4.65, 4.98]$. The one marginal tube-former sits at 3.68. Stock
+Martini 3 sits at 3.06: it needs to gain about 52\% in this ratio.
+
+Two things make this more than a coincidence. First, it recovers the paper's own ordering including
+the fact that \texttt{SC3/TC3-Q3} is the weakest of the tube-formers, something the raw
+$\Sigma\varepsilon$ ratio does \emph{not} do. Second, and independently:
+
+\begin{keybox}
+\textbf{The optimizer found the band without being told about it.} The two-profile campaign
+(\texttt{phase8}, dimer PMF + 80-mer monomer-detachment PMF, four free groups, 200 iterations of
+Adagrad against free-energy curves) converged to multipliers
+$(1.324,\ 1.204,\ 0.855,\ 0.924)$ on (\texttt{aromatic\_aromatic}, \texttt{aromatic\_backbone},
+\texttt{aromatic\_water}, \texttt{backbone\_water}). Feeding those multipliers into the index above
+gives $\mathcal{R} = \mathbf{4.72}$: inside the tube-former band, and 0.4\% from Martini 2.1-E's
+4.70. The optimizer was matching a free-energy curve; the index was computed afterwards from the
+shipped matrix. They agree.
+\end{keybox}
+
+For completeness, the same index evaluated on the project's other optima:
+
+\par\medskip
+\begin{center}
+\small
+\captionof{table}{Where each optimizer run's answer lands on the cohesion index. The tube-former band is
+$\mathcal{R} \in [4.65, 4.98]$. ``AP'' is aggregation propensity, the starting surface area divided
+by the final one, the metric the ``AP-only'' run below was fitted against.}
+\rowcolors{2}{lightrow}{white}
+\begin{tabular}{L{5.9cm}L{4.2cm}R{2.1cm}R{1.7cm}C{1.7cm}}
+\toprule
+\textbf{run} & \textbf{multipliers (aa, ab, aw, bw)} & $\boldsymbol{\Sigma\varepsilon_{pp}}$ &
+$\boldsymbol{\mathcal{R}}$ & \textbf{in band?}\\
+\midrule
+stock Martini 3 & 1.000, 1.000, 1.000, 1.000 & 123.3 & 3.06 & no\\
+AP-only, 1200-FF (the sphere) & 1.060, ---, 0.943, 0.942 & 127.1 & 3.62 & no\\
+Route A (emulates \texttt{SC3/TC3-Q3}) & 1.000, 1.393, 0.900, 0.897 & 136.4 & 4.50 & marginal\\
+\texttt{phase6} dimer, 2 params & 1.426, 1.380, 1.000, 1.000 & 163.3 & 4.26 & no\\
+\texttt{phase6b} dimer, 3 old groups & 1.234, ---, 0.841, 0.844 & 138.3 & 5.07 & just above\\
+\texttt{phase6c} dimer, 4 params & 1.204, 1.167, 0.860, 0.870 & 142.0 & 4.93 & \YES\\
+\rowcolor{lightrow}
+\textbf{\texttt{phase8} dimer + 80-mer, 4 params} & \textbf{1.324, 1.204, 0.855, 0.924} & \textbf{150.9} & \textbf{4.72} & \YES\\
+\bottomrule
+\end{tabular}
+\end{center}
+\par\medskip
+
+The pattern is informative. The two-parameter run reached the right \emph{total} $\varepsilon$ but
+the wrong \emph{balance} (it could not touch water, so $\mathcal{R}$ stayed low even at
+$\Sigma\varepsilon_{pp} = 163$). The three-parameter run overshot in the other direction. Only the
+runs that had all four groups \emph{and} a second observable landed inside. This is the clearest
+single argument in this document for why four groups rather than two or three. It is also
+where the argument for a fifth begins.
+
+\subsection{How much of the gap is $\varepsilon$ and how much is $\sigma$?}
+
+\par\medskip
+\begin{center}
+\small
+\captionof{table}{Route to each published tube-forming set from stock Martini 3, expressed as
+$\varepsilon$ multipliers on the four trainable groups plus the resulting $\sigma$ deviation.
+$\sigma$ is frozen, so the last column decides reachability. ``bb'' is the backbone, ``W'' water.
+A multiplier in brackets is one the optimizer could not apply on 13 August 2026 because that group
+had no mask; \texttt{backbone\_backbone} has had one since 16 August 2026.
+Where two numbers appear separated by a slash they are the small-bead and tiny-bead values.}
+\label{tab:reach}
+\footnotesize
+\rowcolors{2}{lightrow}{white}
+\begin{tabular}{L{3.1cm}R{1.9cm}R{2.1cm}R{1.9cm}R{1.4cm}R{1.5cm}C{2.5cm}}
+\toprule
+\textbf{target set} & \textbf{ring$\leftrightarrow$ring} & \textbf{ring$\leftrightarrow$bb} &
+\textbf{ring$\leftrightarrow$W} & \textbf{bb$\leftrightarrow$W} & \textbf{bb$\leftrightarrow$bb} &
+\textbf{max} $|\Delta\sigma|$, \textbf{reachable?}\\
+\midrule
+\texttt{SC3/TC3-Q3} & 1.000 & \textbf{1.393 / 1.387} & 1.000 / 0.824 & 0.897 & (0.845) & 2.9\% \YES\\
+\texttt{SC4/SC4-Q4} & 1.000--1.556 & 1.276 / 1.826 & 1.000 / 1.324 & 0.940 & (0.922) & 20.6\% \NO\\
+\texttt{SC3/SC3-Q3} & 1.000--1.556 & 1.393 / 1.993 & 1.000 / 1.324 & 0.897 & (0.845) & 20.6\% \NO\\
+\texttt{SC4/SC5-Q4} & 1.000--1.556 & 1.276 / 2.044 & 1.000 / 1.485 & 0.940 & (0.922) & 20.6\% \NO\\
+\bottomrule
+\end{tabular}
+\end{center}
+\par\medskip
+
+Where two numbers appear, they are the S-bead and T-bead values: a single scalar per group cannot
+produce both, which is a real approximation the current scheme makes
+(see \hyperref[sec:catalogue]{Part~VI}, T1.1).
+
+Three readings of Table~\ref{tab:reach}:
+
+\begin{enumerate}
+\item Only \texttt{SC3/TC3-Q3} is reachable, and it is the \emph{weakest} tube-former, not the best
+one. Its measured dimer well is 3.70 kJ/mol against the paper's best set at 5.50 and Martini 2.1-E
+at 7.24. Treat 3.70 as a floor, never as a goal.
+\item Every route raises ring$\leftrightarrow$backbone, by between 28\% and 104\%. No other group
+moves in a consistent direction across all four routes. This is the strongest parameter-level
+evidence for the fourth group.
+\item Every route also \emph{lowers} backbone$\leftrightarrow$backbone (0.845--0.922), and that group
+is in no mask. It is a consistent, measurable, currently unreachable move.
+\end{enumerate}
+
+% =========================================================== PART IV
+\section{Part IV --- Why four, and not forty}
+\label{sec:why}
+
+This is the direct answer to the question. There are four independent reasons, and they are not
+all of the same kind: one is mathematical, one is about the physics of the search space, one is
+about what a force field is \emph{for}, and one is about the estimator.
+
+\subsection{Reason 1 --- the measurement can only determine one or two directions}
+
+This is the hard one, and it was measured rather than argued. Build the sensitivity matrix
+$J_{mg} = \partial w(r_m)/\partial \log s_g$ (how much the dimer free-energy curve moves at grid
+point $r_m$ when group $g$ is scaled) on the 21-point fitting grid, scaled by the per-point
+tolerance. Its singular values are:
+
+\begin{center}\small
+\begin{tabular}{lrrrr}
+\toprule
+singular value & 1 & 2 & 3 & 4\\
+\midrule
+magnitude & 84.34 & 4.57 & 2.72 & 0.61\\
+relative & 1.000 & 0.054 & 0.032 & 0.007\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Condition number 137.6, and the four sensitivity profiles have pairwise correlations
+$|\mathrm{corr}| = 0.99$--$1.00$: every group moves the curve with the \emph{same} shape, differing
+only in size and sign. The leading direction is $(+0.379, +0.167, -0.463, -0.783)$:
+peptide--peptide attraction minus peptide--water attraction, i.e.\ exactly the desolvation balance
+that $\mathcal{R}$ measures.
+
+\begin{keybox}
+\textbf{What this means in plain terms.} One free-energy curve tells you \emph{how sticky} the
+molecule should be. It does not tell you \emph{through which channel} the stickiness should be
+delivered. Fitting four free numbers to it leaves three nearly flat directions along which the
+optimizer wanders and the answer is decided by the regularizer, not by the data. Adding a
+\emph{second, physically different} profile (the 80-mer monomer-detachment PMF) is what makes the
+extra directions determinable. That is precisely what \texttt{phase8} did, and why its answer
+is the one that lands in the cohesion band.
+\end{keybox}
+
+The practical rule this gives: \textbf{the number of parameters you may train is the number of
+singular values above 1, not the number of parameters you can imagine.} Opening more parameters
+without opening more observables does not buy resolution; it buys drift.
+
+\subsection{Reason 2 --- the answer partly lives outside the $\varepsilon$ space}
+
+\hyperref[sec:sigma]{Part~V} treats this at length. In one sentence: the three parameter sets that build
+tubes reliably all do it by making the ring beads \emph{bigger}, and $\sigma$ is frozen, so those
+sets are permanently unreachable no matter how many $\varepsilon$ groups you open.
+
+\subsection{Reason 3 --- the water $\varepsilon$'s are the externally anchored part of Martini}
+
+Martini's bead--water interaction strengths are not free numbers. They are calibrated against
+\emph{experimental partitioning free energies} between water and organic phases: that calibration
+is what makes Martini transferable at all. Changing \texttt{backbone\_water} or
+\texttt{aromatic\_water} silently changes the hydration thermodynamics of every peptide the
+parameter set is later applied to.
+
+This is why Stage 1 of the free-energy fork holds both water groups at stock and trains only the two
+peptide--peptide groups. It is a deliberate choice to preserve by construction the part of the model
+that has external evidence behind it, rather than hoping a regularizer will preserve it. Note the
+tension this creates: the dimer PMF's leading singular direction is dominated by the water groups
+(weights $-0.463$ and $-0.783$), i.e.\ the measurement most wants to move exactly the parameters we
+least want to move. The drift regularizer is not a nicety here; it is what stops the optimizer
+buying its stickiness in the cheapest rather than the most defensible currency.
+
+\subsection{Reason 4 --- DiffTRe can only see parameters the reference frames respond to}
+
+This project's optimizer is built on DiffTRe, short for differentiable trajectory reweighting: a
+method that re-uses one set of already-run simulation frames to estimate how an observable would
+change under a slightly different force field, instead of re-running the simulation at every trial
+parameter. The reweighting gradient is a covariance:
+\[
+\frac{\partial \langle O\rangle}{\partial s_g} = -\beta\,\mathrm{Cov}\big(O,\ U_g\big),
+\]
+taken across the frames GROMACS already produced. A parameter enters only through $U_g$, the energy
+of the corresponding interaction group evaluated on \emph{fixed} coordinates. Two consequences:
+
+\begin{itemize}
+\item \textbf{$\varepsilon$ is exactly linear in the energy}, so $U_g$ is a fixed frames-by-groups
+matrix computed once per reference trajectory and the reweighting is exact at $\theta = \theta_{ref}$.
+This is why $\varepsilon$ scaling is the natural trainable coordinate for this engine.
+\item \textbf{$\sigma$, charges and bonded constants are not linear}, and worse, bonded parameters
+barely change the \emph{intermolecular} observables at all on fixed frames: a stiffer BB--BB bond
+changes the intramolecular energy of every frame by nearly the same amount, which cancels in the
+weight ratio. The covariance is structurally near zero. The optimizer would report a gradient of
+approximately nothing and then wander.
+\end{itemize}
+
+Measured confirmation of the same principle from the other side: the morphology descriptor axes had
+$|\mathrm{corr}| \leq 0.37$ with every trainable group, which is why the sibling fork training
+directly against shape descriptors (aggregation propensity and the tube-formation index, ``AP+TFI'')
+could not drive anything; the dimer PMF's own within-window sensitivity is 0.7--3.4 kJ/mol per $\pm 10\%$ step
+against a 1 kJ/mol tolerance, with $N_{\text{eff}}/N \geq 0.80$, which is why it can.
+
+\subsection{The history in one paragraph}
+
+Three groups were chosen in 2026-04 because they map one-to-one onto the three root causes the
+assessment paper diagnoses. The fourth, \texttt{aromatic\_backbone}, was added on 2026-08-09 after
+three independent lines converged on it: the reachability table says it needs $\times 1.39$ and is
+the only group that moves consistently on every route; the paper names it in prose; and a direct
+measurement on a restrained 80-mer at matched contact count found Martini 3 making 24\% fewer
+side-chain$\leftrightarrow$backbone contacts (0.146 vs 0.193). Before that addition the optimizer had
+been raising \texttt{aromatic\_ff\_ff}, the one group the reachability table says should stay at
+exactly 1.000.
+
+% =========================================================== PART V
+\section{Part V --- The $\sigma$ problem, stated precisely}
+\label{sec:sigma}
+
+\subsection{What the bead-size change actually did}
+
+Martini 3 replaced two of the three ring beads with tiny beads. The consequences, all read from the
+files:
+
+\begin{itemize}
+\item $\sigma$ for a T--T ring contact is 0.340 nm against Martini 2.1's 0.430: a $21\%$
+reduction in preferred contact distance.
+\item The T--T well depth is 1.510 kJ/mol against 2.625: 42\% shallower.
+\item The ring's internal geometry changed from equilateral 0.270 to isosceles 0.340/0.340/0.290,
+and the BB--SC1--SC2/3 angle from $150^\circ$ to $120^\circ$.
+\item The result, measured on this project's own 1.25 \textmu s trajectories: the intermolecular
+side-chain RDF peak moved from 0.625 nm to 0.545 nm, while the backbone peak barely moved (0.515 to
+0.525 nm). The gap between the two shells collapsed from 110 pm to 20 pm.
+\end{itemize}
+
+The last point is the mechanism. In Martini 2.1 a molecule can satisfy its backbone contacts at
+0.515 nm and its side-chain contacts at 0.625 nm simultaneously, because the two shells are far
+enough apart that a layered, ordered packing exists that satisfies both. In Martini 3 the two shells
+almost coincide, so satisfying one frustrates the other. \textbf{No amount of $\varepsilon$ scaling
+moves a shell position.} The paper says as much: \emph{``the RDF depends only on the bead size.''}
+
+\subsection{Quantifying the ceiling this imposes}
+
+Combining Table~\ref{tab:reach} and Table~\ref{tab:cohesion}: pure $\varepsilon$ scaling can raise
+$\mathcal{R}$ from 3.06 into the band (\texttt{phase8} reaches 4.72), so the \emph{energetic}
+balance is reachable. What is not reachable is the \emph{geometric} one. The measured consequence is
+visible in the direct simulations:
+
+\begin{center}\small
+\rowcolors{2}{lightrow}{white}
+\begin{tabular}{L{6.2cm}R{2.6cm}R{2.4cm}R{3.4cm}}
+\toprule
+& \textbf{well depth} & \textbf{position} & \textbf{rms vs 2.1-E curve}\\
+\midrule
+Martini 2.1-E (target) & 7.24 kJ/mol & 0.600 nm & 0\\
+M3 \texttt{SC4/SC4-Q4} (real beads) & 5.50 & 0.675 nm & 1.29\\
+M3 \texttt{SC3/TC3-Q3} (real beads) & 3.70 & 0.650 nm & 1.95\\
+M3 \texttt{SC3/TC3-Q3} ($\varepsilon$-emulated) & 3.77 & 0.625 nm & 1.86\\
+M3 stock & 0.58 & 1.050 nm & 5.26\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Note the $\varepsilon$-emulation of \texttt{SC3/TC3-Q3} reproduces the real bead swap to 0.07
+kJ/mol, fourteen times smaller than the protocol systematic, so \emph{when the target set
+preserves bead sizes, $\varepsilon$ multipliers are a faithful substitute}. When it does not, they
+are not: \texttt{SC4/SC4-Q4}'s well sits 75 pm further out than Martini 2.1-E's, which is the
+$+21\%$ $\sigma$ showing up directly, and an $\varepsilon$-only fit cannot move it.
+
+\subsection{Three ways to attack it, ranked}
+
+\par\medskip
+\begin{center}
+\small
+\rowcolors{2}{lightrow}{white}
+\footnotesize
+\begin{tabular}{C{0.6cm}L{4.2cm}L{6.0cm}L{5.0cm}}
+\toprule
+& \textbf{approach} & \textbf{what it costs} & \textbf{verdict}\\
+\midrule
+S1 & Train $\sigma$ on the two ring bead pairs only (T--T, S--T), 2 extra numbers &
+Needs a $\sigma$-sensitive observable (an RDF peak position, or the PMF \emph{position} rather than
+depth); $\sigma$ enters the energy nonlinearly, so reweighting is no longer exact and $N_{\text{eff}}$
+will fall faster & \textbf{The right next step} if the position residual survives after
+$\varepsilon$ converges. Small, targeted, interpretable.\\
+S2 & Accept the discrete bead swap: run the optimizer \emph{starting from} S-beads &
+Abandons ``no bead-type screening''; but it is one substitution, not a screen, and the paper already
+did the screen & Defensible as a \emph{second} campaign to show the $\varepsilon$ optimizer improves
+the best hand-found set too.\\
+S3 & Do nothing; report the ceiling &
+Nothing & \textbf{Currently correct and already documented.} The thesis claim becomes ``the best
+achievable inside an $\varepsilon$-only space'', which is honest and defensible.\\
+\bottomrule
+\end{tabular}
+\end{center}
+\par\medskip
+
+% =========================================================== PART VI
+\section{Part VI --- Everything else you could train, ranked}
+\label{sec:catalogue}
+
+Each entry gives what it is, what the evidence says, what it would buy, what it would cost, and a
+verdict. Tier 1 items are worth doing; Tier 2 need a second observable first; Tier 3 should stay
+closed.
+
+\subsection{Tier 1 --- worth opening next}
+
+\paragraph{T1.1 --- Split \texttt{aromatic\_water} into an S-bead and a T-bead scale (+1 parameter).}
+The reachability table shows the S bead wants $1.000$ and the two T beads want $0.824$ on Route A.
+One scalar cannot do both; the project currently uses a blended 0.900. The measured cost of that
+blend is bounded: the $\varepsilon$-emulated and real \texttt{SC3/TC3-Q3} dimer curves differ by 0.07
+kJ/mol. \textbf{Buys:} exact reproduction of the one reachable published set, and a cleaner claim.
+\textbf{Costs:} one extra flat direction unless the second profile is in the loss. \textbf{Verdict:}
+do it, but only together with the 80-mer profile.
+\emph{Done on 16 August 2026, and wider than proposed here: all three ring groups were split by bead
+size, not only \texttt{aromatic\_water}, and \texttt{phase13f} ran the nine-term version against
+both profiles together. Table~\ref{tab:panel-nine} carries the result.}
+
+\paragraph{T1.2 --- Add \texttt{backbone\_backbone} (Q5$\times$Q5) (+1 parameter).}
+This is the finding of this report. Q5--Q5 is the deepest LJ well in the entire system (6.45 kJ/mol,
+2.56 $kT$), there are four such pairs between every molecule pair, it contributes 21\% of
+$\Sigma\varepsilon_{pp}$, it rose \textbf{22\%} from Martini 2.1, \emph{every} published tube-forming
+route lowers it (0.845--0.922), and it is in no mask.
+\textbf{Buys:} the last uncovered role; a direction that all four reachability routes agree on.
+\textbf{Costs:} it is partly redundant with the Coulomb term at the same distance, so it may be hard
+to separate; and lowering it makes the termini less self-attracting, which is the opposite of
+what the head-to-tail steering argument wants, so it must be watched, not assumed helpful.
+\textbf{Verdict:} add the mask and \emph{log} its sensitivity in the next campaign before training
+it. The measurement is nearly free.
+\emph{Done on 14 August 2026. It is now trained, and \texttt{phase13f} raises it by a factor of
+1.156, the third largest of that run's nine multipliers, behind the two ring$\leftrightarrow$ring
+terms at 1.186 and 1.183.}
+
+\paragraph{T1.3 --- Ring-bead $\sigma$ (+2 parameters).}
+See \hyperref[sec:sigma]{Part~V} S1. \textbf{Buys:} the only route to the 110 pm shell separation and hence to
+the paper's best sets. \textbf{Costs:} nonlinear in the energy, faster $N_{\text{eff}}$ decay, needs
+a position-sensitive target. \textbf{Verdict:} the highest-ceiling item on this list and the one most
+likely to be a thesis chapter of its own. Do it after $\varepsilon$ converges and only if the
+position residual is real.
+
+\paragraph{T1.4 --- Terminal charge magnitude (+1 parameter).}
+Both models put $\pm 1$ on the termini and both use $\varepsilon_r = 15$. He et al.\ (JPCB 2026)
+screened 40 dipeptides against TEM and found that \textbf{terminal charge state is the single
+strongest determinant of predicted assembly}: with charged termini the predictive accuracy was
+67.5\% with a 100\% false-negative rate, and with neutral termini it rose to 77.5\%. That is a direct
+experimental statement that the charged-terminus treatment is where Martini's short-peptide error
+lives. Scaling $q$ from 1.0 continuously is a legitimate, differentiable parameter that the current
+space does not contain.
+\textbf{Buys:} access to the mechanism the literature says dominates, and one that $\varepsilon$
+cannot reach (Coulomb is $-7.85$ kJ/mol at contact, larger than any LJ well here).
+\textbf{Costs:} it changes hydration, screening and orientation steering simultaneously (exactly
+the aliasing the strategy report warns against), and it breaks compatibility with every other
+Martini topology. \textbf{Verdict:} do not train it. \emph{Do} run it as a two- or three-point
+\emph{scan} ($q = 1.0, 0.8, 0.6$) as a diagnostic, measuring the dimer PMF at each. It costs about
+30 minutes per point under protocol P$^*$, this project's own standard, validated dimer-PMF
+simulation setup, and would settle a question the literature says is central.
+
+\subsection{Tier 2 --- defensible only with a second observable}
+
+\paragraph{T2.1 --- Free all ten $\varepsilon$ values (+6 over current).}
+The maximum $\varepsilon$-only space. With one profile the SVD says four are already three too many;
+with two profiles perhaps three or four are determined. \textbf{Verdict:} no, unless the
+identifiability analysis on the two-profile loss shows more than four singular values above 1.
+That analysis is cheap and should be run. It is the same script that produced \hyperref[sec:why]{Part~IV}.
+
+\paragraph{T2.2 --- BB--SC1 bond length (1 number, 0.325 vs 0.310 nm).}
+The only bond length that differs. It sets how far the ring sits from the backbone, so it is one of
+the few bonded numbers that could plausibly move the side-chain shell relative to the backbone shell:
+the 110 pm vs 20 pm quantity. \textbf{Costs:} bonded parameters are nearly invisible to DiffTRe
+on fixed frames (Reason 4). \textbf{Verdict:} not trainable in this engine, but worth a two-point
+\emph{scan} (0.310 vs 0.325) exactly as for T1.4, because it is a direct test of the geometric
+hypothesis.
+
+\paragraph{T2.3 --- Ring constraint lengths / the BB--SC1--SC2 angle.}
+The ring geometry is the other half of the $\pi$-stacking argument. \textbf{Costs:} the same
+DiffTRe blindness, plus a real risk of producing a ring geometry no other Martini 3 aromatic has.
+\textbf{Verdict:} scan, do not train. Reverting the angle to $150^\circ$ is a single-line experiment
+that directly tests the paper's geometric claim.
+
+\paragraph{T2.4 --- BB--BB bond force constant (400 / 1250 / 4000).}
+The largest bonded difference. \textbf{Verdict:} \textbf{closed by measurement.} Martini 2.1-C and
+2.1-E differ only in this number and are indistinguishable on the dimer PMF (6.59 vs 6.51 kJ/mol),
+on $c_{\text{sat}}$, on contacts per molecule (44.5 vs 45.0) and on contact composition (identical to
+0.001). It is intramolecular and the observables are intermolecular. Do not reopen it.
+
+\subsection{Tier 3 --- leave closed, with reasons}
+
+\par\medskip
+\begin{center}
+\small
+\rowcolors{2}{lightrow}{white}
+\begin{tabular}{L{4.2cm}L{11.9cm}}
+\toprule
+\textbf{parameter} & \textbf{why it stays closed}\\
+\midrule
+\texttt{water\_water} $\varepsilon$ &
+Rescaling water against itself rescales the entire solvent thermodynamics of the model. It is
+mathematically equivalent to a temperature change plus a hydration change and would invalidate every
+other Martini parameter simultaneously.\\
+$\varepsilon_r$, $\varepsilon_{rf}$, cutoffs &
+Part of Martini's definition, not free parameters. Martini's own $\varepsilon$ values were fitted
+\emph{under} these settings.\\
+Bead masses &
+Thermodynamically irrelevant (they do not appear in the configurational partition function). They
+matter only for dynamics and for how GROMACS defines a pull-group centre, which is a real
+practical trap, not a parameter.\\
+Proper dihedrals &
+There are none to train. Adding one would be inventing a term neither model has, with no reference
+data to fit it to and no other Martini peptide carrying it.\\
+Improper dihedral $k$ &
+Keeps the ring planar. Both models use $k=50$. There is no evidence it is wrong and no observable
+that constrains it.\\
+Water model (4:1 mapping, polarizable water) &
+A different water model is a different force field, not a parameter. Worth naming as future work,
+not as an axis.\\
+\bottomrule
+\end{tabular}
+\end{center}
+\par\medskip
+
+\subsection{The catalogue in one table}
+
+\par\medskip
+\begin{center}
+\small
+\captionof{table}{Every parameter of the FF + water system, with a verdict. ``$\Delta$'' is the Martini 3
+value relative to Martini 2.1 where a comparison exists.}
+\rowcolors{2}{lightrow}{white}
+\begin{tabular}{L{4.2cm}C{1.1cm}C{1.3cm}C{1.2cm}L{7.5cm}}
+\toprule
+\textbf{parameter / family} & \textbf{count} & $\boldsymbol{\Delta}$ & \textbf{tier} &
+\textbf{verdict}\\
+\midrule
+\texttt{aromatic\_aromatic} $\varepsilon$ & 3 & $-32\%$ & --- & \YES{} trained since 2026-04\\
+\texttt{aromatic\_backbone} $\varepsilon$ & 2 & $-48\%$ & --- & \YES{} trained since 2026-08-09\\
+\texttt{aromatic\_water} $\varepsilon$ & 2 & $-44\%$ & --- & trained, frozen in Stage 1\\
+\texttt{backbone\_water} $\varepsilon$ & 1 & $+13\%$ & --- & trained, frozen in Stage 1\\
+\rowcolor{white}
+S/T split of \texttt{aromatic\_water} & +1 & --- & T1.1 & add with the second profile\\
+\texttt{backbone\_backbone} $\varepsilon$ & 1 & \up{$+22\%$} & T1.2 & \textbf{log first, then train}\\
+ring-bead $\sigma$ (T--T, S--T) & 2 & \up{$-21\%$} & T1.3 & highest ceiling; needs a position target\\
+terminal charge $q$ & 1 & $0$ & T1.4 & scan, do not train\\
+\rowcolor{white}
+all ten $\varepsilon$ free & 10 & --- & T2.1 & only if the SVD supports it\\
+BB--SC1 bond length & 1 & $+4.8\%$ & T2.2 & scan\\
+ring constraints, SC angle & 3 & up to $+26\%$ & T2.3 & scan\\
+BB--BB force constant & 1 & \up{$\times 3.2$} & T2.4 & \NO{}: closed by measurement\\
+\rowcolor{white}
+\texttt{water\_water} $\varepsilon$ & 1 & $-7\%$ & T3 & \NO\\
+$\varepsilon_r$, cutoffs, masses & 5 & 0 & T3 & \NO\\
+improper dihedral $k$ & 1 & 0 & T3 & \NO\\
+\bottomrule
+\end{tabular}
+\end{center}
+\par\medskip
+
+% =========================================================== PART VII
+\section{Part VII --- The complete census: every parameter, every model, side by side}
+\label{sec:census-complete}
+
+\emph{Added 20 August 2026.}
+
+Parts I to VI quote whichever parameter the argument needed. This Part lists every one of them at
+once, in three tables. The first two cover the three force fields this project simulates: Martini 3,
+Martini 2.1 built with extended secondary structure (2.1-E), and Martini 2.1 built with coil
+secondary structure (2.1-C). The third covers the six force fields of the 800-molecule panel, and
+writes each of them out in the nine interaction terms the optimizer now trains.
+
+A parameter appears in these tables even when all three models set it to the same number. That is
+deliberate. ``Identical in all three'' is a result, and a reader cannot see it in a table that lists
+only the differences. Table~\ref{tab:elec} already made this point for the electrostatics; these
+tables make it for everything else.
+
+\subsection{How to read the three tables}
+
+Four things are worth fixing in mind before the tables, beyond the symbols already defined in
+Table~\ref{tab:notation}.
+
+\textbf{The system has exactly five distinct sites.} One diphenylalanine molecule carries a
+positively charged backbone bead at the N-terminus, a negatively charged one at the C-terminus, two
+ring beads bonded to a backbone bead (\texttt{SC1}), and four outer ring beads (\texttt{SC2},
+\texttt{SC3}). The solvent adds one site, the water bead. Five sites give fifteen unordered site
+pairs, and those fifteen rows are the whole nonbonded pair matrix of the system. Nothing is left
+out and nothing is averaged away.
+
+\textbf{Martini 3 and Martini 2.1 split the sites in opposite places.} Martini 2.1 gives the two
+termini different bead types, \texttt{Qd} and \texttt{Qa}, and gives all six ring beads the same
+type, \texttt{SC4}. Martini 3 gives both termini one type, \texttt{Q5}, and splits the ring into
+\texttt{SC4} and \texttt{TC5}. This is why the fifteen-row layout is the right one: it is the finest
+grid on which both models can be written without either being flattened.
+
+\textbf{``$\times n$'' counts bead pairs, not molecules.} Two diphenylalanine molecules present
+$8 \times 8 = 64$ intermolecular bead pairs to each other, and the ten peptide--peptide rows sum to
+exactly 64. One diphenylalanine molecule presents 8 bead pairs to one water bead, and the four
+solvation rows sum to 8. A row with $n = 16$ therefore carries sixteen times the weight of a row
+with $n = 1$ in any energy sum, whatever its $\varepsilon$ says on its own.
+
+\textbf{The three tables are generated, not typed.} Every number is read from a file in this
+repository by \texttt{reports/report\_generation\_codes/martini\_ff\_water\_tables.py}, which also
+writes a JSON dump beside itself. The exclusion counts in Table~\ref{tab:nonbonded-all} were
+additionally checked against GROMACS itself, with \texttt{gmx dump} on the panel's own
+\texttt{.tpr} files, and the trained $\varepsilon$ values in Table~\ref{tab:panel-nine} were read
+from the interaction file the held-out test actually runs and then confirmed against the logged
+multipliers. The two agree to six significant figures.
+
+\begin{landscape}
+\subsection{Table H --- every nonbonded parameter, Martini 3 against Martini 2.1-E and 2.1-C}
+\input{tab_nonbonded_all}
+
+\subsection{Table J --- every bonded parameter, Martini 3 against Martini 2.1-E and 2.1-C}
+\input{tab_bonded_all}
+
+\subsection{Table K --- the six-force-field panel, in the nine terms the optimizer trains}
+\input{tab_panel_nine_groups}
+\end{landscape}
+
+\subsection{Five things these tables make visible that Tables A to G did not}
+
+\paragraph{1. Martini 2.1 computes four intramolecular Lennard-Jones pairs that Martini 3 removes.}
+Both topologies declare \texttt{nrexcl 1}, so both exclude directly bonded neighbours. Martini 3
+then adds an explicit \texttt{[exclusions]} block covering every pair inside a residue, and Martini
+2.1 does not. The result is 13 excluded pairs of 28 in Martini 3 against 9 of 28 in Martini 2.1. The
+four pairs that differ are each backbone bead against the two outer ring beads of its own residue.
+In Martini 2.1 those four carry a full \texttt{Qd}--\texttt{SC4} or \texttt{Qa}--\texttt{SC4} well, $\varepsilon =
+2.700$ kJ/mol at $\sigma = 0.470$ nm; in Martini 3 they carry nothing at all. This is the only
+nonbonded difference between the two models that does not live in the pair matrix, and no earlier
+document in this project recorded it.
+
+How much it is worth is worth checking rather than assuming, because the backbone--ring angle is a
+soft cosine term and not a constraint, so the four pairs can in principle act as an extra angular
+restraint. The backbone-to-\texttt{SC2} distance follows from the 0.310 nm \texttt{BB}--\texttt{SC1} bond,
+the 0.270 nm \texttt{SC1}--\texttt{SC2} constraint and the
+\texttt{BB}--\texttt{SC1}--\texttt{SC2} angle by the cosine rule.
+Evaluating the shifted Lennard-Jones potential along that path gives $-2.386$ kJ/mol per pair at
+Martini 2.1's own equilibrium angle of $150^\circ$, so $-9.54$ kJ/mol per molecule for all four.
+Across the full range the term reaches its own minimum of $-2.612$ kJ/mol at $135^\circ$ and its
+shallowest value of $-2.127$ kJ/mol at $180^\circ$: a variation of 0.485 kJ/mol, against an angle
+force constant of 50 kJ/mol. \textbf{It is therefore a small angular bias toward a tighter
+backbone--ring angle, not a strong one, and to a good approximation a constant offset to the
+intramolecular energy.} Two things follow. Nothing intermolecular changes, so no comparison in this
+document is affected. And because differentiable trajectory reweighting works on ratios of frame
+energies, a near-constant intramolecular offset cancels, so the optimizer never sees it either. The
+consequence that does matter is one already built into the optimizer: the pair filter must be read
+from the topology's own exclusion list, never reconstructed from a bonded-neighbour rule.
+
+\paragraph{2. The angle force constants are in kJ mol$^{-1}$, and Table~\ref{tab:bonded} said
+otherwise.} All six angles in all three models use GROMACS angle type 2, the cosine-based form
+$u = \tfrac{1}{2}k(\cos\theta - \cos\theta_0)^2$, confirmed by \texttt{gmx dump} reporting them as
+\texttt{G96ANGLES}. Its force constant carries units of kJ mol$^{-1}$, not kJ mol$^{-1}$
+rad$^{-2}$. The improper dihedral is the harmonic type and does carry kJ mol$^{-1}$ rad$^{-2}$.
+The original caption of Table~\ref{tab:bonded} gave the one unit for both, which was wrong for the
+angles. No number changes and no conclusion changes; the unit label does.
+
+\paragraph{3. A bead swap changes the ring's mass as well as its size.} Masses are not free
+parameters in Martini: they follow from the size class, through the \texttt{[atomtypes]} block.
+Stock Martini 3 gives one ring 54 + 36 + 36 = 126 amu. Both \texttt{SC4/SC4-Q4} and
+\texttt{SC3/SC3-Q3} make all three ring beads small, so their ring weighs 162 amu, 28.6\% more. Mass
+does not appear in the configurational partition function, so no equilibrium quantity is affected.
+Two things are: the dynamics, and the definition of a pull-group centre, which GROMACS computes as a
+mass-weighted centre unless told otherwise. Any free-energy measurement that compares a bead-swapped
+set against stock has to state which convention it used, and this project's own reference runs use
+inverse-mass pull weights for exactly this reason.
+
+\paragraph{4. Martini 2.1-C and 2.1-E differ by one number out of twenty-six.}
+Table~\ref{tab:nonbonded-all} lists fifteen nonbonded pairs, and Table~\ref{tab:bonded-all} eleven
+distinct bonded numbers. The two models agree on all of them except the backbone bond force
+constant, 400 against 1250 kJ mol$^{-1}$ nm$^{-2}$. That single number is what panel run 6 tests,
+and it makes the design unusually clean for a self-assembly comparison: two force fields, one number
+apart. In this project's own 1200-molecule reference trajectories the Martini 2.1-E system is a
+nanotube and the Martini 2.1-C system an amorphous collapse, while the two agree on the dimer
+free-energy curve within their error bars and on every pair-level structural measure tested so far.
+Whether the 800-molecule panel reproduces that morphology split is one of the two questions the
+panel was built to answer.
+
+\paragraph{5. The nine-term trained set sits above the tube-forming band on the cohesion ratio.}
+The last column of Table~\ref{tab:panel-nine} gives $\mathcal{R} = 5.96$ for the
+\texttt{phase13f-dimer\_80mer-split\_5to9p-50iter} parameter set, against 4.65 to 4.98 for the four
+sets that build tubes and 3.06 for stock Martini 3. It gets there differently from every other column.
+Its peptide--peptide sum, 143.0 kJ/mol, is lower than every column in the table except stock
+Martini 3 itself, and 20.8\% below Martini 2.1-E's 180.5 kJ/mol. Its hydration index, 4.01, is the
+lowest of all seven columns, 18.2\% below the next lowest. The trained set reaches the band by
+weakening solvation, where every published set reaches it by strengthening peptide--peptide
+attraction.
+
+\begin{keybox}
+\textbf{What point 5 does not establish.} $\mathcal{R}$ is pair-counting bookkeeping, and the honesty
+box in \hyperref[sec:strength]{Part~III} applies to it here as much as anywhere else. It has never been
+calibrated as a predictor above the band, only inside and below it, so ``above 4.98'' has no
+established meaning: it is not evidence that the trained set aggregates too strongly, and it is not
+evidence that it does not. The measurement that would settle it is the held-out 800-molecule
+self-assembly test, which was running when this Part was written. On 20 August 2026 it stood at
+683.75 ns of its planned 1.25\,\textmu s, in the same 16.987 nm box at 271.0 mM as panel runs 1 to
+4 and under a byte-identical \texttt{md.mdp}, so its result will be directly comparable with every
+column of Table~\ref{tab:panel-nine}.
+\end{keybox}
+
+\subsection{Where the panel stood when this Part was written}
+
+The six-force-field comparison, Table~\ref{tab:panel-nine}, is a table of \emph{inputs}. Every number in it was fixed when the six
+run directories were built on 19 August 2026, so none of it depends on how far the simulations have
+run. The progress is recorded here only so that a reader does not expect assembly results in this
+document.
+
+\par\medskip
+\begin{center}
+\small
+\captionof{table}{Progress of the six-force-field panel and of the trained set's held-out test, read
+from each run's \texttt{md.log} on 20 August 2026. Each run's target is 50\,000\,000 steps of 25 fs,
+which is 1.25\,\textmu s. No descriptor or aggregation-propensity result exists yet for any of them:
+the analysis script waits for all six panel runs to finish before it starts.}
+\footnotesize
+\rowcolors{2}{lightrow}{white}
+\begin{tabular}{L{5.2cm}L{4.4cm}R{2.6cm}R{2.4cm}}
+\toprule
+\textbf{run} & \textbf{force field} & \textbf{simulated} & \textbf{of target}\\
+\midrule
+\texttt{run1\_stock\_SC4TC5-Q5} & stock Martini 3 & 1250.0 ns & 100\%\\
+\texttt{run2\_SC4SC4-Q4}        & \texttt{SC4/SC4-Q4} & 1250.0 ns & 100\%\\
+\texttt{run3\_SC3SC3-Q3}        & \texttt{SC3/SC3-Q3} & 1250.0 ns & 100\%\\
+\texttt{run4\_SC4SC5-Q4}        & \texttt{SC4/SC5-Q4} & 540.0 ns & 43\%\\
+\texttt{run5\_martini21E}       & Martini 2.1-E & 251.3 ns & 20\%\\
+\texttt{run6\_martini21C}       & Martini 2.1-C & not started & 0\%\\
+\midrule
+\texttt{phase13f\ldots/test}    & trained Martini 3 & 683.8 ns & 55\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+\par\medskip
+
+% =========================================================== PART VIII
+\section{Part VIII --- Recommendations}
+
+\subsection{The one-page answer to ``should we optimize more parameters?''}
+
+\textbf{Yes, but not by adding parameters. By adding observables.} The binding constraint measured in
+this project is not the size of the parameter space. It is the rank of the sensitivity matrix.
+One dimer curve supports about one parameter. Two curves (dimer + 80-mer) demonstrably support four,
+and that is the configuration whose answer independently lands in the tube-former cohesion band. The
+correct order of operations is therefore:
+
+\begin{enumerate}
+\item \textbf{Re-run the identifiability analysis on the two-profile loss.} Same script as
+\hyperref[sec:why]{Part~IV}, on \texttt{phase8}'s own reference set. The number of singular values above 1 is the
+number of parameters you are entitled to. This costs minutes and it settles the whole question
+empirically instead of by argument.
+\item \textbf{Add the \texttt{backbone\_backbone} mask and log its sensitivity at weight zero.} Same
+pattern the contact-share diagnostic already uses. If its column in $J$ is not collinear with the
+others, that is a fifth trainable group with parameter-level evidence behind it.
+\item \textbf{Then, and only then, split \texttt{aromatic\_water} S/T} (T1.1). This is the last
+$\varepsilon$-space refinement with a specific target value attached.
+\item \textbf{Run the three diagnostic scans} (terminal charge, BB--SC1 length, ring angle) at
+about 30 minutes each under protocol P$^*$. They are not training; they are single measurements that
+tell you how much of the residual error is outside the $\varepsilon$ space at all. If the charge scan
+moves the dimer PMF more than all four $\varepsilon$ groups together, that is a thesis result in
+itself.
+\item \textbf{Open $\sigma$ on the two ring pairs last}, with the PMF \emph{position} (not only its
+depth) in the loss, and with the understanding that reweighting is no longer exact.
+\end{enumerate}
+
+\begin{keybox}
+\textbf{Status of this list on 20 August 2026.} Item 2 is done: \texttt{backbone\_backbone} was
+added on 14 August 2026 and trained in \texttt{phase9} and \texttt{phase9b}. Item 3 is done and went
+further than asked: all three ring groups, not only \texttt{aromatic\_water}, were split by bead
+size on 16 August 2026, giving the nine terms of Table~\ref{tab:panel-nine} and the six
+\texttt{phase13} runs. Item 1 was run for the two-profile loss and is reported in the session
+report's own Part VII. Items 4 and 5 are open, in that order.
+\end{keybox}
+
+\subsection{What to state as a limitation, either way}
+
+Even a perfect $\varepsilon$-only result inherits three ceilings, and they should be written into the
+thesis rather than discovered by an examiner:
+
+\begin{itemize}
+\item \textbf{The best published sets are unreachable.} Three of the paper's eleven sets exceed tube
+fraction 0.4 and all three require a $+20.6\%$ bead-size change. The claim must be ``best inside an
+$\varepsilon$-only space'', not ``matches the best known set''.
+\item \textbf{The side-chain / backbone shell separation cannot be repaired.} 110 pm in Martini 2.1,
+20 pm in Martini 3, and $\varepsilon$ does not move shell positions.
+\item \textbf{Neither model can represent the assembly pathway's torsional step.} No proper
+dihedral exists in either force field, and the all-atom literature says a \emph{trans}$\to$\emph{cis}
+rearrangement is required. Shared limitation, but a real one.
+\end{itemize}
+
+\subsection{One thing this report changes about the current plan}
+
+The \texttt{backbone\_backbone} group (T1.2) is a gap that none of the existing planning documents
+name. It is the largest \emph{upward} role-level deviation between the two force fields
+($+22\%$), it is the deepest single well in the system, all four published routes move it in the
+same direction, and it is in no mask. It should at minimum be measured before the next campaign,
+using the machinery that already exists.
+\emph{Corrected 20 August 2026: this sentence originally read ``the second-largest role-level
+deviation''. By magnitude it is the fourth largest of the six roles in Table~\ref{tab:roles};
+ring$\leftrightarrow$backbone at $-48\%$, ring$\leftrightarrow$water at $-44\%$ and
+ring$\leftrightarrow$ring at $-32\%$ are all larger. It is the largest deviation in the upward
+direction, which is the sense the argument needs, and the rest of the paragraph is unaffected.
+The group was added to the optimizer on 14 August 2026 and is trained today.}
+
+\clearpage
+% =========================================================== APPENDICES
+\sloppy
+\section*{Appendix A --- Sources}
+\addcontentsline{toc}{section}{Appendix A --- Sources}
+
+\subsection*{Primary --- read directly from files in this repository}
+
+\begin{itemize}
+\item \texttt{equilibrium\_measurements\_2026\_08/shared\_inputs/martini3/martini\_v3.0.0.itp} --- Martini 3.0.0
+particle definitions and interaction matrix; header states \emph{``File updated on 2021-03-29,
+Version 3.0.0''}.
+\item \texttt{.../martini21E/martini\_v2.1.itp} --- Martini 2.1 final version, S.\ J.\ Marrink,
+16-06-2007, last modified 26-01-2011. The interaction-level table quoted in Part I is verbatim from
+this file's header.
+\item \texttt{.../martini3/FF\_cg.itp}, \texttt{.../martini21E/FF\_cg.itp},
+\texttt{.../martini21C/FF\_cg.itp} --- the three FF topologies.
+\item \texttt{.../martini3/martini\_v3.0.0\_solvents\_v1.itp} and\\
+\texttt{.../martini21E/martini\_v2.0\_solvents.itp} --- water definitions.
+\item \texttt{.../mdp/martini\_base.mdp} and
+\texttt{.../martini21E/md\_standard.mdp} --- run settings.
+\end{itemize}
+
+\subsection*{Primary --- this project's own measurements}
+
+\begin{itemize}
+\item \texttt{FINDINGS-2026-08-01-m21-vs-m3-reachability.md} --- the reachability analysis this
+report's Table~\ref{tab:reach} extends to all four published sets.
+\item \texttt{FINDINGS-2026-08-08-dimer-pmf-preflight.md} --- the singular values, the sensitivity
+steps, the protocol-P$^*$ depths, and the bead-swap faithfulness check.
+\item \texttt{equilibrium\_measurements\_2026\_08/RESULTS.md} --- the RDF shell separations (110 vs 20 pm), the
+contact compositions, the bond-length distributions, and the matched restrained-80-mer comparison.
+\item \texttt{FF\_self\_assembly\_PMF/output/phase6*, phase8*} --- the optimizer trajectories
+whose final multipliers appear in Part III.
+\item \texttt{FF\_self\_assembly\_PMF/output/phase13f-dimer\_80mer-split\_5to9p-50iter/} --- the
+nine-parameter joint dimer and 80-mer run whose trained multipliers and rebuilt interaction file
+appear in Table~\ref{tab:panel-nine}, together with its own held-out 800-molecule test under
+\texttt{test/}.
+\item \texttt{FF\_self\_assembly\_PMF/output/sixff\_panel\_800mol/} --- the six panel runs, their
+topologies, their shared \texttt{md.mdp}, and the \texttt{md.log} files the progress table reads.
+\item \texttt{FF\_self\_assembly\_PMF/opt\_wet\_m3.py} --- the definition of the nine trainable
+terms (\texttt{GROUP\_ORDER\_SPLIT} and \texttt{GROUP\_PAIR\_SPECS\_SPLIT}).
+\end{itemize}
+
+\subsection*{Literature --- academic sources only}
+
+\begin{enumerate}[label={[\arabic*]}]
+\item Sasselli, I.\ R.; Coluzza, I. \emph{Assessment of the MARTINI 3 Performance for Short Peptide
+Self-Assembly.} J.\ Chem.\ Theory Comput.\ \textbf{2024}, 20, 224--238.
+\href{https://pubs.acs.org/doi/10.1021/acs.jctc.3c01015}{doi:10.1021/acs.jctc.3c01015}. Source of
+the bead-type screen, the tube fractions, the 3.3--3.8 AP window and the RDF bead-size argument.
+\item Souza, P.\ C.\ T.\ et al.\ \emph{Martini 3: a general purpose force field for coarse-grained
+molecular dynamics.} Nat.\ Methods \textbf{2021}, 18, 382--388.
+\href{https://www.nature.com/articles/s41592-021-01098-3}{doi:10.1038/s41592-021-01098-3}. Bead
+classes Q/P/N/C/X/W/D, sizes R/S/T at $\sigma = 0.47/0.41/0.34$ nm, 22 interaction levels, the
+label modifiers.
+\item Marrink, S.\ J.; Risselada, H.\ J.; Yefimov, S.; Tieleman, D.\ P.; de Vries, A.\ H.
+\emph{The MARTINI Force Field: Coarse Grained Model for Biomolecular Simulations.} J.\ Phys.\
+Chem.\ B \textbf{2007}, 111, 7812--7824.
+\href{https://pubs.acs.org/doi/10.1021/jp071097f}{doi:10.1021/jp071097f}.
+\item Monticelli, L.\ et al.\ \emph{The MARTINI Coarse-Grained Force Field: Extension to Proteins.}
+J.\ Chem.\ Theory Comput.\ \textbf{2008}, 4, 819--834. The Martini 2.1 protein model the FF
+topology comes from.
+\item de Jong, D.\ H.\ et al.\ \emph{Improved Parameters for the Martini Coarse-Grained Protein
+Force Field.} J.\ Chem.\ Theory Comput.\ \textbf{2013}, 9, 687--697 (Martini 2.2).
+\href{https://pubs.acs.org/doi/10.1021/ct300646g}{doi:10.1021/ct300646g}.
+\item Thomasen, F.\ E.\ et al.\ \emph{Rescaling protein--protein interactions improves Martini 3 for
+flexible proteins in solution.} Nat.\ Commun.\ \textbf{2024}.
+\href{https://pmc.ncbi.nlm.nih.gov/articles/PMC11300910/}{PMC11300910}. The precedent for global
+$\varepsilon$ multipliers: $\lambda_{PP} = 0.88$, $\lambda_{PW} = 1.10$, backbone-only
+$\lambda_{PW\text{-}BB} = 1.22$, chosen against SAXS, PRE-NMR and $K_d$ data. Also the finding that
+protein--protein rescaling transfers better than protein--water rescaling.
+\item Thomasen, F.\ E.; Pesce, F.; Roesgaard, M.\ A.; Tesei, G.; Lindorff-Larsen, K.
+\emph{Improving Martini 3 for Disordered and Multidomain Proteins.} J.\ Chem.\ Theory Comput.\
+\textbf{2022}, 18, 2033--2041.
+\href{https://pubs.acs.org/doi/abs/10.1021/acs.jctc.1c01042}{doi:10.1021/acs.jctc.1c01042}.
+\item He, S.\ et al.\ \emph{Comprehensive Evaluation and Optimization of Martini Simulations for
+Dipeptide Self-Assembly.} J.\ Phys.\ Chem.\ B \textbf{2026}, 130, 3358--3368.
+\href{https://doi.org/10.1021/acs.jpcb.5c08159}{doi:10.1021/acs.jpcb.5c08159}. 40 dipeptides
+against TEM; terminal charge assignment is the dominant parameter; charged termini give a 100\%
+false-negative rate.
+\item Frederix, P.\ W.\ J.\ M.; Ulijn, R.\ V.; Hunt, N.\ T.; Tuttle, T. \emph{Virtual Screening for
+Dipeptide Aggregation.} J.\ Phys.\ Chem.\ Lett.\ \textbf{2011}, 2, 2380--2384. The AP definition and
+the FF tube pathway timeline.
+\item van Teijlingen, A.; Smith, M.\ C.; Tuttle, T. \emph{Short Peptide Self-Assembly in the
+Martini Coarse-Grain Force Field Family.} Acc.\ Chem.\ Res.\ \textbf{2023}, 56, 644--654. The
+bead-size / $\pi$-stacking incompatibility argument, and the observation that Martini 3's stacking
+energy ($-12.7$ kJ/mol) is closer to the CCSD(T) reference than Martini 2.1's ($-21.0$).
+\item Jeon, J.; Mills, C.\ E.; Shell, M.\ S. \emph{Molecular Insights into Diphenylalanine Nanotube
+Assembly: All-Atom Simulations of Oligomerization.} J.\ Phys.\ Chem.\ B \textbf{2013}, 117,
+3935--3943. The \emph{trans}$\to$\emph{cis} side-chain rearrangement requirement.
+\item Anderson, C.\ M.; Lake, P.\ T.; McCullagh, M. \emph{Initial Aggregation and Ordering Mechanism
+of Diphenylalanine from Microsecond All-Atom Molecular Dynamics Simulations.} J.\ Phys.\ Chem.\ B
+\textbf{2018}, 122, 12331--12341. Early association is backbone-electrostatics driven.
+\item Thaler, S.; Zavadlav, J. \emph{Learning neural network potentials from experimental data via
+Differentiable Trajectory Reweighting.} Nat.\ Commun.\ \textbf{2021}, 12, 6884. The DiffTRe
+estimator and its equilibrium assumption.
+\item Ramirez-Echemendia, D.\ P.; Krueger, R.\ K.; Tieleman, D.\ P.; Engel, M.\ C.
+\emph{Gradient-Based Optimization of Force Field Parameters for Martini Lipid Models.} ChemRxiv
+\textbf{2025},
+\href{https://doi.org/10.26434/chemrxiv-2025-dtt4k}{doi:10.26434/chemrxiv-2025-dtt4k}.
+The engine this project forked; its \texttt{opt\_dry\_m2.py} already trains LJ $\varepsilon$
+\emph{and} $\sigma$, and its \texttt{opt\_wet\_m3.py} trains bond and angle constants, so the
+machinery for T1.3 and T2.2 already exists upstream.
+\item Martini Force Field Initiative, \href{https://cgmartini.nl}{cgmartini.nl} --- official
+parameter downloads and particle-definition documentation.
+\end{enumerate}
+
+\section*{Appendix B --- Reproducing every number}
+\addcontentsline{toc}{section}{Appendix B --- Reproducing every number}
+
+All tables in Parts I--III and \hyperref[sec:census-complete]{Part~VII} were produced by two short scripts
+kept with this report. Neither takes any input but the repository's own files, and neither runs a
+simulation.
+
+\begin{itemize}
+\item \texttt{reports/report\_generation\_codes/martini\_param\_census.py} --- parses both
+\texttt{.itp} files, converts Martini 2.1's $C_6/C_{12}$ to $(\sigma,\varepsilon)$, builds the ten-pair
+tables, the role averages, the cohesion/hydration indices, and the reachability map for all four
+published sets. Writes \texttt{martini\_param\_census.json} beside itself.
+
+\item \texttt{reports/report\_generation\_codes/martini\_ff\_water\_tables.py} --- produces the three
+tables of \hyperref[sec:census-complete]{Part~VII} as \texttt{.tex} fragments
+(\texttt{tab\_nonbonded\_all.tex}, \texttt{tab\_bonded\_all.tex},
+\texttt{tab\_panel\_nine\_groups.tex}) and a JSON dump. It reads the three \texttt{FF\_cg.itp}
+topologies, both interaction matrices, all six panel topologies and \texttt{.mdp} files, the trained
+multipliers in \texttt{phase13f-dimer\_80mer-split\_5to9p-50iter/log/group\_scales.txt}, and the
+rebuilt interaction file that run's held-out test simulates. Two independent checks are built into
+it. The exclusion derivation reproduces what \texttt{gmx dump -s md.tpr} reports for the panel's
+Martini 3 and Martini 2.1-E runs, 13 and 9 excluded intramolecular pairs. The trained
+$\varepsilon$ values are read from the shipped optimised matrix and asserted equal to the stock
+values times the logged multipliers, which they are to six significant figures.
+\end{itemize}
+
+The three tables are \texttt{\textbackslash input}'d rather than pasted, so rerunning the script and
+rebuilding the document is the only way any number in them changes.
+
+Conversions and conventions used throughout:
+\[
+\sigma = \left(\frac{C_{12}}{C_6}\right)^{1/6}, \qquad
+\varepsilon = \frac{C_6^2}{4\,C_{12}}, \qquad
+u(r) = 4\varepsilon\!\left[\Big(\tfrac{\sigma}{r}\Big)^{12}\!-\Big(\tfrac{\sigma}{r}\Big)^{6}\right]
+- 4\varepsilon\!\left[\Big(\tfrac{\sigma}{r_c}\Big)^{12}\!-\Big(\tfrac{\sigma}{r_c}\Big)^{6}\right]
+\]
+for $r < r_c = 1.1$~nm and zero beyond; $kT = 2.5193$ kJ/mol at 303 K; the reaction-field Coulomb
+term uses $k_{rf} = 1/(2r_c^3)$, $c_{rf} = 1/r_c + k_{rf}r_c^2$, $f = 138.935458$ kJ mol$^{-1}$ nm
+e$^{-2}$ and $\varepsilon_r = 15$.
+
+\end{document}

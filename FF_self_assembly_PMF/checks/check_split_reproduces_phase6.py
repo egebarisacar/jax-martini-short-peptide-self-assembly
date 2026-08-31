@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """V4 gate (plan_FF_PMF.md SS15.7), updated 2026-08-16 for the topology-exact
-exclusion fix (Part XIII "S0"). Re-evaluate phase6-dimer-2p-200iter's
-own FINAL parameters, on that run's own final reference frames (ref_traj/iter199, the resample at
+exclusion fix (Part XIII "S0"). Re-evaluate dimer-2p-200iter-adagrad's (formerly
+phase6-dimer-2p-200iter, renamed 2026-08-26) own FINAL parameters, on that run's own final reference frames (ref_traj/iter199, the resample at
 the run's own last iteration), under BOTH --group-scheme lumped and split.
 
 The gate that matters (and that this script enforces) is now split == lumped: with the SAME
@@ -11,13 +11,14 @@ replications of their parents in a strictly larger parameter space, not a differ
 
 What this script no longer enforces as a gate, and why: it also reports the gap between the
 recomputed lumped depth and phase6's own ORIGINAL logged number (6.5911 kJ/mol). That gap is now
-EXPECTED to be nonzero and is not a bug -- phase6 was run before the exclusion fix, under the
+EXPECTED to be nonzero and is not a bug -- phase6 (dimer-2p-200iter-adagrad) was run before the
+exclusion fix, under the
 over-broad "same molecule => always excluded" rule (report Part XIII measured this at ~10.85 kJ/mol
 of wrongly-discarded energy on average across the 39-window dataset; here it is measured directly
-via re-evaluation of phase6's own frames). The gap is reported as a number, not asserted against a
+via re-evaluation of that run's own frames). The gap is reported as a number, not asserted against a
 tolerance, because it is a real, intended physics change, not a reproduction target.
 
-No new simulation. Reuses phase6's already-existing ref_traj/iter199 windows and its own logged
+No new simulation. Reuses this run's already-existing ref_traj/iter199 windows and its own logged
 theta_ref (ref_traj/iter199/iter_params.txt, the scales GROMACS actually used to generate that
 trajectory) and theta_final (log/group_scales.txt, Iteration 199).
 """
@@ -37,7 +38,7 @@ import jax.numpy as jnp
 import opt_wet_m3 as m
 from observables import pmf as pmf_obs
 
-RUN_DIR = FORK / "output" / "phase6-dimer-2p-200iter"
+RUN_DIR = FORK / "output" / "dimer_only" / "dimer-2p-200iter-adagrad"
 # The LAST resample before (and including) iteration 199 -- verified from
 # optimizer_iteration_timing.csv: iteration 199 itself has had_resample=yes,
 # reference_iter_label=iter199 (NOT iter95 -- a plain `ls | tail` sorts

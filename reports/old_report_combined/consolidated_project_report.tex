@@ -1,0 +1,2126 @@
+% ---------------------------------------------------------------------------
+%  Consolidated project report: thirty early reports/, one document.
+%  Written 2026-08-20. Style follows session_2026_08_13/martini_ff_water_parameter_space.tex.
+% ---------------------------------------------------------------------------
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.1cm]{geometry}
+\usepackage{booktabs,longtable,array,xcolor,colortbl,amsmath,amssymb}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\usepackage{tabularx}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage[most]{tcolorbox}
+\usepackage{graphicx}
+\usepackage{seqsplit}
+
+\definecolor{hdr}{RGB}{28,52,84}
+\definecolor{lightrow}{RGB}{238,243,249}
+\definecolor{good}{RGB}{22,110,60}
+\definecolor{bad}{RGB}{163,32,32}
+\definecolor{warn}{RGB}{176,110,0}
+\definecolor{boxbg}{RGB}{245,247,250}
+
+\newcommand{\up}[1]{\textcolor{bad}{\textbf{#1}}}
+\newcommand{\dn}[1]{\textcolor{good}{\textbf{#1}}}
+\newcommand{\supersededtag}{\textcolor{warn}{\textbf{[superseded]}}}
+\newcommand{\standstag}{\textcolor{good}{\textbf{[still stands]}}}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+
+\renewcommand{\thesection}{\Roman{section}}
+\titleformat{\section}{\Large\bfseries\color{hdr}}{Part~\thesection}{0.7em}{}
+\makeatletter
+\renewcommand\l@section{\@dottedtocline{1}{0em}{3.2em}}
+\renewcommand\l@subsection{\@dottedtocline{2}{1.5em}{4.0em}}
+\makeatother
+\titleformat{\subsection}{\large\bfseries\color{hdr}}{\thesubsection}{0.7em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection}{0.7em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{hdr}Consolidated project report}
+\fancyhead[R]{\small\color{hdr}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newtcolorbox{keybox}{
+  breakable, enhanced, colback=boxbg, colframe=hdr!35,
+  boxrule=0.6pt, left=8pt, right=8pt, top=7pt, bottom=7pt,
+  arc=2pt, fontupper=\small}
+
+\newtcolorbox{notebox}{
+  breakable, enhanced, colback=warn!6, colframe=warn!60,
+  boxrule=0.6pt, left=8pt, right=8pt, top=7pt, bottom=7pt,
+  arc=2pt, fontupper=\small}
+
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.12}
+
+\setlist[itemize]{leftmargin=1.3em,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=1.6em,itemsep=2pt,topsep=3pt}
+
+\hypersetup{
+  pdftitle={Consolidated project report},
+  pdfauthor={jax-martini thesis}
+}
+
+\begin{document}
+\thispagestyle{empty}
+
+\begin{center}
+{\LARGE\bfseries\color{hdr} Consolidated Project Report}\\[2pt]
+{\large Thirty early reports on JAX-Martini and diphenylalanine self-assembly, read as one document}\\[14pt]
+{\normalsize 20 August 2026 \quad$\cdot$\quad \texttt{jax-martini} thesis, TU Munich}\\[6pt]
+\end{center}
+
+\vspace{4pt}
+\begin{keybox}
+\textbf{What this document is.} This report consolidates thirty files that had accumulated in
+\texttt{reports/} between 4 May 2026 and 19 August 2026: ten short research notes and strategy
+reports (each with a \texttt{.md} extraction and a \texttt{.pdf}), one long reference document
+written directly as \LaTeX{}, and five parameter-summary figures. Between them they cover the
+optimization engine this project forked, the electrostatics choice that shapes every run's GPU
+budget, the two all-atom papers that motivate the target design, the five-descriptor shape-analysis
+toolkit, the theory and first working fork built on top of it, and two rounds of strategy research
+into what a short-peptide self-assembly loss should contain. No new simulation and no new analysis
+was run to produce this report. Every claim below is restated, in new prose, from what those thirty
+files already said; Part~\ref{part:superseded} adds, with citations to \texttt{important.md}, which
+of those claims the project has since confirmed, corrected, or set aside.
+\end{keybox}
+
+\clearpage
+{\small\tableofcontents}
+\clearpage
+
+% ============================================================================
+\section{What This Consolidation Is}
+\label{part:intro}
+% ============================================================================
+
+\subsection{Why this document exists}
+
+By August 2026, \texttt{reports/} held thirty files written across four and a half months, by
+different sessions, for different immediate purposes: a few were background research notes read once
+and never revisited, a few were slide decks, one was a design document for a fork that has since been
+deleted, and two were long strategy reports that overlap each other by design (the second explicitly
+supersedes parts of the first). Reading any single one in isolation now risks citing a folder that no
+longer exists, a target formula the project has since replaced, or a recommendation the project
+already tried and moved past. This report reads all thirty together and reorganizes them into one
+narrative, so that a reader can get the same information from one document instead of ten to fourteen.
+
+\subsection{How to read this document}
+
+Parts~\ref{part:engine} through \ref{part:targets} are ordered by the date the underlying work was
+done, with one exception explained where it occurs (the start of Part~\ref{part:targets}).
+Part~\ref{part:superseded} is not chronological: it is a single table, as of the day this report was
+written, of which claims from the thirty sources still hold and which have been confirmed, corrected,
+or overtaken by later work. The appendix (\S\ref{sec:appendix}) maps every one of the thirty input
+files to the part that absorbed it.
+
+Two conventions apply throughout. Both are stated once, here, not repeated in every section.
+
+\textbf{The rename note.} Four of the thirty files
+(\texttt{short\_peptide\_topdown\_target\_research.md},
+\texttt{FF\_self\_assembly\_AP\_TFI\_explained.md},
+\texttt{descriptor\_subparameter\_optimization\_strategy.md}, and
+\texttt{short\_peptide\_self\_assembly\_optimization\_strategy\_report\_v2.md}) were written while a
+fork called \texttt{FF\_self\_assembly\_descriptors/} was active. That fork was deleted on 19 August
+2026: it never completed a production optimization run, and its output directory was empty on the day
+it was removed. Its descriptor-driven design continued in a new fork,
+\texttt{FF\_self\_assembly\_AP\_TFI/}, created 8 July 2026; a separate, free-energy-based design
+continued in \texttt{FF\_self\_assembly\_PMF/}, built 9 August 2026 and renamed from
+\texttt{FF\_self\_assembly\_dimer\_PMF/} on 16 August 2026 once it grew a second and third
+free-energy target. \textbf{This report uses only the current fork names throughout}, even when
+paraphrasing a source that used an older name.
+
+\textbf{The supersession marker.} Where a specific numeric target, threshold, or claim from one of
+the thirty sources was later corrected or replaced, this report marks it in place with a short, dated
+note. It never silently updates the number or silently deletes the claim. A superseded claim is
+still a finding: it records what the project believed at the time and why that belief changed, which
+is exactly the kind of information a later reader needs and a smoothed-over rewrite would destroy. The
+full list of such corrections is collected in Part~\ref{part:superseded}, which also states, in the
+one case found, where two of the thirty sources disagree without either superseding the other.
+
+\subsection{What this consolidation does not do}
+
+Consolidating does not mean deleting. All thirty input files remain in \texttt{reports/}, unmodified,
+at their original paths. This report reorganizes and rewrites their content; it is not a replacement
+for the underlying research, and a reader who needs the original wording, the original tables in
+their original layout, or the exact phrasing a supervisor read at the time should still open the
+original file. Part~\ref{part:superseded} states plainly which of the thirty are now better read only
+for their historical record than for their live recommendations; none is proposed for deletion here,
+because that is the user's decision, not this report's.
+
+% ============================================================================
+\section{The Engine: JAX-Martini}
+\label{part:engine}
+% ============================================================================
+
+\emph{Sources: \texttt{jax\_martini\_project\_report} (prepared May 2026, read from the repository
+\texttt{jax-martini/} as it stood then), \texttt{jax\_martini\_presentation} (slide deck, 5 May 2026).}
+
+\subsection{What problem the engine solves}
+
+Martini is a coarse-grained force field: groups of one to four heavy atoms become one bead, which
+makes long-timescale simulation feasible but turns force-field parameterization into a difficult
+inverse problem. A small set of numbers has to reproduce both local molecular geometry and emergent,
+system-scale physics at once. Manually searching that parameter space by hand, as the Martini
+community has traditionally done, is slow and does not scale to related molecules or to combined
+bonded and non-bonded searches. JAX-Martini's manuscript (Ramirez-Echemendia et al., ChemRxiv 2025,
+doi:10.26434/chemrxiv-2025-dtt4k) proposes a gradient-based alternative, and the repository this
+thesis forks from is its reference implementation.
+
+\subsection{Differentiable trajectory reweighting: the one idea that makes it work}
+
+The engine does not differentiate through the molecular-dynamics integrator, the thermostat, or the
+barostat. Backpropagating through a long trajectory is numerically unstable and does not fit how
+constant-pressure simulation is normally run. Instead, GROMACS samples a reference trajectory once, at
+the current parameters $\theta_{\text{ref}}$; JAX then re-evaluates the energy of every already-saved
+frame $x_i$ under a candidate parameter set $\theta$, and turns the resulting energy differences into
+importance weights:
+\begin{equation}
+  w_i(\theta) = \exp\!\big[-\beta\big(E_\theta(x_i) - E_{\theta_{\text{ref}}}(x_i)\big)\big],
+  \qquad
+  \langle O \rangle(\theta) = \sum_i \frac{w_i(\theta)}{\sum_j w_j(\theta)}\, O(x_i).
+\end{equation}
+Every quantity a reader wants to optimize, such as lateral packing, thickness, or a phase-transition
+temperature, is reweighted this way. The gradient of that reweighted average with respect to
+$\theta$ is then a clean, chain-rule computation JAX performs automatically, with no new molecular
+dynamics required for it. This name for the whole technique, used throughout this project, is
+differentiable trajectory reweighting, or DiffTRe.
+
+Reweighting is only trustworthy while the candidate parameters stay close enough to
+$\theta_{\text{ref}}$ that the reference ensemble still has support at the new parameters. The engine
+tracks this with the effective sample size,
+\begin{equation}
+  N_{\text{eff}} = \exp\Big(-\sum_i w_i \ln w_i\Big),
+\end{equation}
+which drops from $N$ toward 1 as the reweighted distribution concentrates onto fewer and fewer frames.
+When $N_{\text{eff}}$ falls below a set fraction of $N$ (the manuscript's own default is
+$N_{\text{eff}} < 0.95N$), the engine stops trusting the current reference bank and launches a fresh
+GROMACS run at the current parameters, a step this project calls a resample. This single mechanism, run to convergence, is
+what lets one expensive simulation round support many cheap, informative gradient steps before the
+next expensive round is needed, and it is the reason the manuscript reports a roughly two-day
+wall-clock optimization against Swarm-CG's roughly fifteen days on a comparable multi-lipid problem.
+
+\subsection{What the manuscript optimizes, and what it does not}
+
+The manuscript's three worked studies optimize Martini lipid parameters against a mixed top-down and
+bottom-up objective. Top-down targets come from experiment: area per lipid (APL), the
+headgroup-to-headgroup bilayer thickness (DHH), and the gel-to-liquid phase-transition temperature
+(Tm, fitted from a sigmoid curve of APL against temperature, not measured directly). Bottom-up
+targets come from atomistic simulation mapped onto the coarse-grained representation: the bond-length
+and bond-angle distributions the coarse-grained model should reproduce, compared using a
+Wasserstein-distance (optimal-transport) term the manuscript calls OT-B. The full loss is a
+root-mean-square combination of all of these,
+\begin{equation}
+  \text{loss}_{\text{M3}} = \sqrt{\tfrac{1}{4}\big(\Delta\text{APL}^2 + \Delta\text{DHH}^2 +
+  \Delta\text{Tm}^2 + \text{OTB}^2\big)},
+\end{equation}
+weighted so that the bottom-up bonded term carries the most authority, phase-transition accuracy the
+next most, and the two structural targets less. That weighting encodes a scientific choice: keep
+the atomistic prior strong enough to preserve chemical transferability, while still letting membrane
+thermodynamics move substantially.
+
+Two Wet Martini~3 studies optimize bonded parameters only, keeping non-bonded interactions unchanged
+so the model stays compatible with the broader Martini~3 ecosystem: one on a single lipid
+(dipalmitoylphosphatidylcholine, DPPC), one shared across eight related phosphatidylcholine lipids. A
+third study, Dry Martini~2, extends the search to non-bonded Lennard-Jones $\varepsilon$ and $\sigma$
+levels as well, because Dry Martini's implicit solvent model encodes solvent effects directly in the
+non-bonded potential. Each study converges in tens of iterations (roughly 70 for the single-lipid
+case, roughly 40 for the eight-lipid case, roughly 30 for Dry Martini), and each removes one
+plausible objection in turn: the single-lipid case shows the method works at all, the multi-lipid case
+shows it is not merely overfitting one system, and the Dry Martini case shows the same logic survives
+a harder, higher-dimensional search that includes non-bonded terms.
+
+\subsection{This project's own local run, and the asymmetry that shaped the fork}
+
+Alongside the paper's own results, the project report and presentation both discuss a real local run:
+a ten-iteration Wet Martini~3 DPPC optimization, run on CPU. Table~\ref{tab:dppc-run} restates its
+key numbers.
+
+\begin{center}
+\begin{tabular}{L{4.2cm}R{2.6cm}R{2.6cm}L{5.5cm}}
+\toprule
+\textbf{quantity} & \textbf{iteration 0} & \textbf{iteration 9} & \textbf{note}\\
+\midrule
+total loss & 12.836 & 10.900 & monotonic decrease over the run\\
+Tm (fitted) & 327.717 K & 316.022 K & reached 314.815 K already by iteration 2, then settled\\
+minimum $N_{\text{eff}}$ & n/a & 939.526 & of 1000 reference states; reweighting stayed healthy throughout\\
+total wall time & n/a & 53.425 h & for 10 iterations\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{The completed local Wet Martini~3 DPPC run (CPU), reported by the project report.
+Loss and Tm both improve fastest in the first few iterations, then settle, matching the paper's own
+DPPC result qualitatively.}
+\label{tab:dppc-run}
+
+A separate GPU-mode continuation of this same optimization (labelled \texttt{mid625} in the source
+report, for the reference-state count it used) failed, but not from running out of memory: its own
+log shows a linear least-squares solve inside the Tm-fitting step returning a non-finite result, which
+GROMACS-side profiling later confirmed is a genuinely different failure mode from a plain
+out-of-memory crash. This matters beyond the one run: it shows that once a differentiable pipeline
+includes a secondary nonlinear fit (Tm here), the numerical robustness of that fit becomes part of the
+practical engineering problem, not merely a detail of the underlying molecular dynamics.
+
+The presentation deck closes by proposing diphenylalanine (FF) self-assembly as the next application,
+because the 2024 Martini~3 assessment paper (\S\ref{part:evidence}, \S\ref{part:targets}) shows
+exactly this system failing under stock Martini~3. Its concrete proposal is to replace the lipid
+top-down targets APL, DHH, and Tm with morphology-aware peptide targets: the aggregate, sheet,
+vesicle, tube, and fibre formation indices (ADI, SFI, VFI, TFI, FFI). It also expects the main
+optimization pressure to move onto non-bonded and bead-typing choices around termini and aromatic
+groups rather than onto bonded geometry. This is the seed of everything in
+Parts~\ref{part:descriptors} through \ref{part:targets}: lipid self-assembly is bonded-dominated, so
+the original engine trains bonded parameters; peptide self-assembly is dominated by
+non-bonded interaction balance instead, so every FF-specific fork this project has built adds a
+grouped Lennard-Jones $\varepsilon$-scaling path on top of the same DiffTRe core, leaving bonded
+parameters, charges, and the Lennard-Jones size parameter $\sigma$ untouched at the start.
+
+\subsection{Implementation architecture: what each module does, and what a run configures}
+
+The repository's architecture rests on one deliberate boundary: GROMACS runs the molecular dynamics,
+JAX handles differentiable energy evaluation and optimization, MDAnalysis and LiPyphilic bridge
+trajectories to observables, and Ray parallelizes the sampling stage across available hardware. The
+code never tries to replace GROMACS. Table~\ref{tab:modules} restates the project report's own module
+map, because every FF-specific fork this project built keeps this same division of labour and mostly
+adds new files alongside it, not replacing any of these.
+
+\begin{center}
+\small
+\begin{tabular}{L{3.6cm}L{6.3cm}L{5.4cm}}
+\toprule
+\textbf{path} & \textbf{role} & \textbf{why it matters scientifically}\\
+\midrule
+\texttt{experiments/opt\_wet\_m3.py} & main Wet Martini~3 driver: parses YAML targets, orchestrates
+simulations, evaluates losses, runs the Tm fit, performs optimizer updates & implements the
+manuscript's solvated bonded-only workflow, including the Tm objective\\
+\texttt{experiments/opt\_dry\_m2.py} & main Dry Martini driver with bonded and Lennard-Jones
+optimization & extends the same gradient logic to a higher-dimensional non-bonded problem\\
+\texttt{jax\_martini/energy.py} & differentiable bond, angle, and Lennard-Jones energy terms in JAX &
+supplies the energy differences that drive reweighting and gradients\\
+\texttt{jax\_martini/utils.py} & parses topologies and parameter files; rewrites updated bonded and LJ
+values back into GROMACS input files & connects abstract optimization variables to physically
+meaningful Martini parameter types\\
+\texttt{jax\_martini/checkpoint.py} & a checkpointed \texttt{scan} helper for long trajectory
+evaluations & trades compute for memory so large reference banks stay differentiable\\
+\texttt{observables/bonded\_distributions.py} & extracts bond and angle distributions from trajectories
+& supplies the bottom-up OT-B term\\
+\texttt{observables/structural.py} & computes area per lipid and bilayer thickness from membrane
+trajectories & supplies the top-down membrane-structure terms\\
+\texttt{observables/tm.py} & fits the sigmoidal APL-versus-temperature curve with Optimistix & turns a
+phase-transition observable into a differentiable optimization target\\
+\texttt{observables/wasserstein.py} & computes Wasserstein-style (optimal-transport) distances between
+distributions & implements the earth-mover's-distance logic behind OT-B\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{The repository's core modules, their role, and why each one matters, restated from
+the project report's own architecture map (\S4.2). Every FF-specific fork keeps this division of
+labour and adds peptide-specific files alongside it. It does not replace it.}
+\label{tab:modules}
+
+A run is entirely data-driven: a YAML target file states the system, the temperatures at which
+observables are supervised, the experimental area-per-lipid and thickness values at each temperature,
+references to the mapped atomistic bond/angle distributions used by the bottom-up term, the melting
+temperature when the study includes one, and the temperature grid used to build the APL(T) sigmoid.
+Parameters themselves are stored per named \emph{type}, not per molecule, which is the mechanism that
+makes multi-lipid transferability possible: if two lipids share a bond or angle type, changing that
+type once changes both lipids' simulated behaviour together, rather than requiring a separate fit per
+molecule.
+
+Table~\ref{tab:cpugpu} restates the presentation deck's own comparison between the successful CPU DPPC
+run of Table~\ref{tab:dppc-run} and the failed GPU-mode \texttt{mid625} continuation discussed above.
+The two runs did not differ only in hardware: the GPU-mode run also used a smaller reference bank, a
+coarser sampling stride for both structural and Tm-fitting observables, and a smaller learning rate,
+resuming from prior optimizer state instead of starting fresh.
+
+\begin{center}
+\begin{tabular}{L{3.6cm}R{2.6cm}R{2.6cm}}
+\toprule
+\textbf{setting} & \textbf{CPU run} & \textbf{GPU \texttt{mid625} run}\\
+\midrule
+\texttt{ray\_num\_gpus} & 0 & 1\\
+\texttt{n\_ref\_states} & 1000 & 625\\
+\texttt{sample\_every} & 10\,000 & 16\,000\\
+\texttt{tm\_sample\_every} & 2500 & 4000\\
+learning rate & 0.01 & 0.002\\
+\texttt{continue\_opt} & false & true\\
+\texttt{mdrun} GPU flag & none & \texttt{-gpu\_id 0}\\
+mean resample round & 5.304 h & 5.236 h\\
+mean gradient pass & 73.15 s & 47.30 s\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{Settings and observed stage timing for the two local runs discussed in
+\S\ref{part:engine}, restated from the presentation deck's own comparison (Slide~8). Once
+\texttt{ray\_num\_gpus} is positive, Ray schedules GPU-backed workers and every GROMACS equilibration
+and production \texttt{mdrun} call receives \texttt{-gpu\_id 0}; JAX then also sees the GPU-visible
+device for energy re-evaluation, reweighting, and gradient steps. \texttt{grompp} preprocessing, YAML
+and file I/O, and most orchestration logic stay CPU-side in both modes. The mean gradient pass is
+noticeably faster on GPU (47.30~s vs.\ 73.15~s), but both runs remain dominated by the multi-hour
+resampling stage, matching the paper's own runtime message.}
+\label{tab:cpugpu}
+
+\subsection{Mathematical deep dive: how a gradient reaches the parameters without differentiating MD}
+
+The project report works through the reweighting mathematics in more depth than the headline formulas
+stated above, and three of those details matter for reading any later fork's code or logs.
+
+\textbf{The gradient is a centred covariance.} Because every observable used here is a function of the
+saved coordinates and not directly of $\theta$, the parameter dependence of the reweighted average
+enters only through the weights, and the derivative takes a clean form. Writing
+$\Delta E_i(\theta) = E_\theta(x_i) - E_{\theta_{\text{ref}}}(x_i)$,
+\begin{equation}
+  \frac{d\langle O\rangle}{d\theta} = -\beta \sum_i a_i(\theta)\,\big(O(x_i) - \langle O\rangle(\theta)\big)\,
+  \frac{d\,\Delta E_i}{d\theta},
+\end{equation}
+with $a_i(\theta)$ the normalized weight of frame $i$. A frame only contributes strongly to the
+gradient when two things hold at once: it still carries meaningful probability under the reweighted
+ensemble, and its observable value differs from the current ensemble average. The optimizer is
+therefore pushed by frames that are simultaneously statistically relevant and informative about the
+mismatch, not by every frame equally. This same identity, restated in covariance language and applied
+to two competing trainable scales rather than one, is exactly the argument
+\S\ref{part:strategy} later uses to explain why a shape-dependent loss can separate two parameters an
+extent-only loss cannot (\S\ref{sec:lockstep-mechanisms}).
+
+\textbf{Structural targets use a soft-thresholded penalty, not plain squared error.} For a structural
+observable $X$ such as area per lipid, the manuscript's own global term has the form
+\begin{equation}
+  \Delta X_{\text{global}} = \sqrt{\tfrac{1}{n}\sum_i \big(w + \max(0, |\text{pct\_dev}_i| - \epsilon)\big)^2},
+\end{equation}
+where the tolerance $\epsilon$ stops the optimizer from reacting to a tiny residual once an observable
+is already well matched, and the offset $w$ keeps pressure to improve the objective even when the raw
+deviation is small. This same soft-thresholded, tolerance-banded penalty shape reappears, with
+different symbols, in every later fork's AP guardrail term (\S\ref{part:strategy}).
+
+\textbf{The bottom-up bonded term is an Earth Mover's Distance.} OT-B compares mapped atomistic and
+coarse-grained bond or angle distributions using the Wasserstein-1 distance: viewing one distribution
+as a pile of earth and the other as the target arrangement, the distance is the minimum work needed to
+move the mass from one to the other. These distances are computed per bond type and per angle type,
+averaged within each class, scaled so angle terms remain commensurate with bond terms, and the whole
+block is offset by a constant $w_0$ so it stays an active optimization signal even once mostly
+converged: $\text{OTB}_{\text{global}} \approx w_0 + \sqrt{\text{average Wasserstein penalty}}$.
+
+\textbf{The Tm fit is inside the differentiable graph, not a post-hoc measurement.} Because the
+five-parameter sigmoid fit
+$\text{APL}(T) = \text{APL}_0 + cT + \Delta\text{APL}/(1+\exp(-k(T-T_m)))$
+is solved with Optimistix's Levenberg--Marquardt solver from inside the same JAX computation graph,
+gradients propagate through the fitted solution itself. This is what lets Tm act as a true optimization
+target, not a diagnostic computed after the fact, and it is also the reason the GPU-mode
+\texttt{mid625} failure (\S\ref{part:engine}) showed up specifically as a non-finite linear solve inside
+this fitting step: a secondary nonlinear fit embedded inside a differentiable pipeline is a fragile
+point precisely because gradients must flow through it.
+
+% ============================================================================
+\section{The Infrastructure Finding That Shaped Every Run: Reaction Field vs.\ PME}
+\label{part:pme}
+% ============================================================================
+
+\emph{Source: \texttt{pme\_vs\_reaction\_field\_gpu\_memory} (18 May 2026).}
+
+\subsection{Two ways to compute long-range electrostatics}
+
+GROMACS offers two treatments of the Coulomb interaction relevant here. Particle-mesh Ewald (PME)
+splits the interaction into a short-range, real-space part computed directly and a long-range,
+reciprocal-space part computed by spreading charges onto a three-dimensional mesh, performing a
+three-dimensional fast Fourier transform (FFT), solving the electrostatics problem on that mesh, and
+interpolating the resulting forces back onto the particles. Reaction field (RF) is a cutoff-based
+approximation instead: it computes Coulomb interactions explicitly inside a cutoff radius, and
+replaces everything beyond that cutoff with a uniform dielectric continuum, with the force smoothed to
+reach zero exactly at the cutoff.
+
+Neither is a generic fallback for the other. PME is the more defensible choice when long-range
+electrostatics across periodic images genuinely matter, for example at interfaces or in strongly
+heterogeneous dielectric environments. Reaction field is the standard, not a compromise, in
+non-polarizable Martini practice: the Martini~3 production-run example file distributed by the Martini
+developers uses reaction field with a 1.1~nm cutoff, a relative permittivity $\varepsilon_r = 15$, and
+$\varepsilon_{\text{rf}} = 0$, and that same file notes that Martini's own electrostatics are already
+an effective, uniformly screened approximation, and that a user substituting PME should verify
+independently that the resulting system properties are still reasonable. Every simulation setup used
+across this project's forks follows the Martini~3 reaction-field convention.
+
+Table~\ref{tab:pme-rf} restates the source note's own side-by-side comparison across six further
+dimensions, because each one is a separate, specific reason the two methods are not interchangeable
+defaults.
+
+\begin{center}
+\small
+\begin{tabular}{L{3.0cm}L{6.4cm}L{6.4cm}}
+\toprule
+\textbf{dimension} & \textbf{PME} & \textbf{reaction field}\\
+\midrule
+beyond the cutoff & keeps long-range electrostatics through the reciprocal-space mesh & replaced by a
+homogeneous dielectric continuum\\
+core algorithm & real-space pairs plus charge spreading, 3D FFTs, reciprocal-space solve, force
+interpolation & a modified short-range pair potential only, no reciprocal-space mesh\\
+computational scaling & typically $O(N \log N)$, from the mesh and FFT stages & stays in the local
+short-range non-bonded path, no reciprocal-space stage\\
+physical assumption & treats periodic long-range electrostatics explicitly & assumes the medium beyond
+the cutoff can be approximated as an effective homogeneous dielectric\\
+heterogeneous systems & usually more defensible at interfaces, membranes, or strongly varying
+dielectric environments & becomes more approximate when the environment beyond the cutoff is strongly
+heterogeneous\\
+parallelization burden & higher: the mesh and FFT work are global and need extra synchronization and
+communication & lower: work stays in the short-range kernels without a mesh or FFT stage\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{Every dimension along which the source note compares PME and reaction-field
+electrostatics in GROMACS, not only the GPU-memory consequence discussed next. None of these
+statements about heterogeneous systems apply to standard non-polarizable Martini, which is
+electrostatically homogeneous by construction; they matter for judging whether PME would be
+defensible in a different, non-Martini system this project might simulate later.}
+\label{tab:pme-rf}
+
+\subsection{Why the GPU memory difference is an order of magnitude}
+
+The project's own observation that prompted this note was a large gap in GPU memory use between
+reaction-field and PME runs: on the order of two hundred megabytes for reaction field, five to eleven
+gigabytes for PME. The gap is algorithmic, not incidental. A reaction-field run on GPU needs memory
+only for particle coordinates, forces, neighbour lists, and the ordinary short-range non-bonded
+buffers; it never builds a reciprocal-space mesh and never allocates FFT input, output, or workspace
+arrays. A PME run needs all of that plus charge-spreading and interpolation buffers, the
+three-dimensional mesh itself, the reciprocal-space potential and force arrays, and the temporary FFT
+workspace GROMACS and the underlying cuFFT library allocate per plan. \texttt{nvidia-smi}
+reports allocated or reserved device memory, not only the minimum data touched at one instant, so part
+of a PME run's five-to-eleven-gigabyte footprint is reserved workspace rather than irreducible
+particle storage.
+
+\subsection{Consequence for this project}
+
+Because every fork in this project uses Martini's own reaction-field convention, not PME, every
+GROMACS job here carries the small, reaction-field-sized GPU footprint. It never carries the much
+larger PME one. This is a direct, structural reason multiple concurrent GROMACS jobs can share one GPU
+without exhausting its memory, for example the twenty-six concurrent umbrella-sampling windows the
+free-energy fork \texttt{FF\_self\_assembly\_PMF/} has run together on one physical GPU. It is not,
+by itself, a statement about correctness: the source note is explicit that a user substituting PME for
+reaction field in a Martini system should verify the resulting properties independently, precisely
+because Martini's electrostatics are already tuned as an effective, screened model rather than an
+explicit long-range one.
+
+% ============================================================================
+\section{The All-Atom Evidence for How FF Actually Assembles}
+\label{part:evidence}
+% ============================================================================
+
+\emph{Sources: \texttt{ff\_paper1\_initial\_aggregation\_summary} (Anderson, Lake \& McCullagh,
+\emph{J.\ Phys.\ Chem.\ B} 2018, 122, 12331--12341); \texttt{ff\_paper2\_oligomerization\_summary}
+(Jeon, Mills \& Shell, \emph{J.\ Phys.\ Chem.\ B} 2013, 117, 3935--3943). Both summary notes dated
+11~May 2026.}
+
+Both papers run all-atom molecular dynamics of diphenylalanine in explicit water, at scales from a
+single dimer up to a multi-hundred-molecule pre-formed nanotube fragment, and both make the same
+central methodological point: FF self-assembly is not one event. The physical drivers that dominate at
+dimer scale are not the ones that dominate once a many-body aggregate has formed, and the aggregate
+that forms first is not the same object, structurally, as the mature ordered nanotube. Treating
+self-assembly as a single yes/no outcome, or optimizing a coarse-grained force field against one
+end-state number, risks rewarding a model that reaches a tube-shaped final frame through the wrong
+sequence of physics.
+
+\subsection{What each paper actually measured, and why the method matters}
+
+Both papers are useful for force-field design specifically because they use a different observable for
+each mechanistic question, not asking one metric to answer everything, and each observable
+corresponds to a different possible failure mode a coarse-grained model could have.
+
+Anderson, Lake \& McCullagh first screened several atomistic protein force fields against
+quantum-chemistry dimer interaction energies before selecting ff14ipq with explicit TIP3P water for
+production work, on the view that early association is sensitive enough to the reference model that
+the choice of model itself matters; their production sampling spans monomer and dimer systems, several
+independent 60-molecule trajectories, a 120-molecule system, and the 168-molecule ordered nanotube
+fragment used as a structural reference. From these trajectories they build: a dimer potential of mean
+force (PMF) to characterize the first favourable association event in free-energy terms; a
+free-energy decomposition separating electrostatic from Lennard-Jones contributions and solute-solute
+from solvent-mediated contributions; total, backbone, and side-chain fractional solvent-accessible
+surface area (SASA) to track which part of the molecule buries first; backbone and side-chain radial
+distribution functions (RDFs) to test whether early aggregates are already ordered like the reference
+nanotube; a pair-type contact analysis to resolve which specific backbone and side-chain contact motifs
+dominate; cluster-growth histories to test whether growth is smooth, fusion-dominated, or metastable
+over microsecond timescales; a monomer-addition PMF, measuring one molecule attaching to the ordered
+168-molecule reference, to test whether late growth follows the same free-energy logic as early
+dimerization; and infrared (IR)-relevant structural observables, because the amide environment and
+carboxylate ordering the IR spectrum is sensitive to are predicted to differ substantially between the
+early aggregate and the mature nanotube regime. This last comparison is a further, independent line of
+evidence for the paper's central claim that early aggregates and ordered nanotubes occupy different
+parts of structural and energetic space, not merely fuzzier versions of the same state: even without
+ever using IR observables directly in a coarse-grained loss, the fact that a real experimental
+observable is predicted to separate the two regimes reinforces why a single structural target should
+not be asked to describe both.
+
+Jeon, Mills \& Shell isolate a complementary set of scales: dimer simulations for the simplest
+association motifs, twelve-peptide systems at two different concentrations to test how oligomer
+statistics shift with crowding, and a separate 168-peptide nanotube crystal fragment used the same way
+as a structural and contact-pattern reference. Their analysis combines cluster-size statistics,
+inter-residue contact maps, backbone and side-chain torsional (dihedral) angle distributions, and
+qualitative motif classification (ladder-like versus ring-like precursor geometries) rather than
+relying on any single scalar. The torsional analysis matters specifically because it is the source of
+their claim that early oligomers resemble partial hydrophobic wall fragments or $\beta$-sheet-like
+ladders rather than pre-formed six-membered pore rings: the backbone dihedral angles populated in the
+small oligomers do not match the dihedral angles populated in the mature crystal fragment, so the early
+structures cannot simply be under-sized copies of the final motif.
+
+\subsection{Stage 1: the first attraction is electrostatic, not aromatic}
+
+Anderson, Lake \& McCullagh screened several atomistic force fields against quantum-chemistry dimer
+interaction energies before selecting ff14ipq with explicit TIP3P water for production work, on the
+grounds that the earliest association event is sensitive enough to the reference model that model
+choice itself matters. Their dimer potential-of-mean-force (PMF) calculation shows a shallow shoulder
+and a deeper minimum, both corresponding to head-tail, charge-complementary terminus contacts rather
+than to a mature, packed aromatic arrangement. Decomposing the free energy confirms this structurally:
+the attractive part of the dimer PMF is dominated by solute--solute electrostatics, solute--solute
+Lennard-Jones is not the early driver, and solvent--solute electrostatics actively opposes dimer
+formation. Jeon, Mills \& Shell's independent dimer comparison of the zwitterionic (charged) and
+N/C-capped forms of FF reinforces the same point from a different angle: the charged form shows
+distinctly more structurally directed, charge-steered association than the capped form, which still
+associates but without the same sharp organization. Neither paper finds aromatic $\pi$-stacking acting
+as the driver of the very first encounter.
+
+\subsection{Stage 2: early many-body collapse buries the backbone, not the side chains}
+
+Once many molecules are present, Anderson, Lake \& McCullagh find that the strongest signal during
+initial collapse is a large drop in backbone solvent-accessible surface area (SASA) while the side
+chains remain comparatively solvated. The first aggregate is therefore organized around backbone
+contacts, not around mature side-chain packing, and a single compactness metric such as radius of
+gyration could improve while this backbone-first organization is entirely absent or reversed. Jeon,
+Mills \& Shell's concentration-dependent, twelve-peptide comparison adds the complementary,
+many-body-scale observation: as concentration rises, the charged (zwitterionic) system shifts strongly
+toward higher-order oligomers, while the capped system stays comparatively dimer-dominated. A
+coarse-grained model can therefore be too hydrophobically sticky in a way that still fails to
+reproduce this concentration dependence, because stickiness alone is not the same physical mechanism
+as charge-organized growth. Table~\ref{tab:oligomer-regimes} restates how Jeon, Mills \& Shell frame
+this progression as three regimes, each with its own implication for what a coarse-grained loss should
+watch.
+
+\begin{center}
+\small
+\begin{tabular}{L{2.6cm}L{5.5cm}L{5.9cm}}
+\toprule
+\textbf{regime} & \textbf{what the paper emphasizes} & \textbf{implication for a coarse-grained loss}\\
+\midrule
+dimers and trimers & electrostatics and hydrogen-bond-like polar contacts steer more ordered
+associations in the zwitterionic system & include at least one early-association observable sensitive
+to charge-mediated steering: a terminus-contact frequency, a pair-distance distribution, or a dimer PMF
+surrogate\\
+intermediate oligomers & ladder-like and side-chain-stacked motifs emerge and begin to align
+hydrophobic faces & use cluster-size distributions, radius of gyration, and alignment- or
+sheet-sensitive metrics to keep the optimizer away from amorphous clumps\\
+the ordered nanotube reference & side-chain packing dominates more than salt-bridge frequency in the
+mature ordered state & do not optimize electrostatic observables alone; add at least one side-chain
+packing or morphology-aware validation metric\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{How self-assembly's dominant physics changes with oligomer size, and what each regime
+implies for target design (Jeon, Mills \& Shell, restated in the source summary's own table). The paper
+also draws a practical consequence from comparing the two chemistries directly: because it studies both
+low- and high-concentration, and both charged and capped, states, it effectively argues that a credible
+coarse-grained model should \emph{not} produce the same oligomer statistics under every condition. A
+multi-state control, varying concentration or chemical form, is a stronger check on mechanism than any
+single-state fit; a useful baseline for this project is therefore a small matrix of states, not one
+standard Martini run.}
+\label{tab:oligomer-regimes}
+
+\subsection{Stage 3: stable early aggregates are not yet nanotubes}
+
+Both papers are explicit that the stable aggregate that forms from dispersed molecules is not
+equivalent to the mature, ordered nanotube. Anderson, Lake \& McCullagh find backbone radial
+distribution functions (RDFs) more structured than side-chain RDFs in these early aggregates, with a
+pair-type analysis dominated by backbone-backbone contact classes and $\pi$-stacking order still
+under-developed. Jeon, Mills \& Shell's independent reading of their own twelve-peptide trajectories is
+that the earliest precursors look more like partial hydrophobic wall fragments or ladder-like,
+$\beta$-sheet-like units than like already-formed six-membered pore rings; a hand-built,
+168-molecule nanotube crystal fragment they also simulate for comparison shows that in the mature
+ordered state, side-chain contacts dominate more than salt-bridge frequency alone would predict,
+confirming that the mature state is a genuinely different regime from the early, electrostatically
+organized one, not a frozen extension of it.
+
+\subsection{Stage 4: growth on an already-ordered surface follows a different free-energy logic}
+
+Anderson, Lake \& McCullagh's monomer-addition PMF, measuring one molecule attaching to an
+already-formed ordered nanotube surface, is where the papers most clearly show that later growth is
+not a replay of dimerization. Solvent-mediated contributions become important on the ordered surface
+in a way they were not for the first pairwise association, so the free-energy logic of extending a
+mature tube differs from the free-energy logic of forming the first dimer or the first small cluster.
+
+\subsection{The consequence for target design}
+
+Both papers converge on the same design rule, independently derived from different data. A credible
+top-down loss needs at least one observable sensitive to each of these stages: a pair-scale
+observable that can feel charge-mediated steering (a terminus-contact frequency, a pair-distance
+distribution, or a dimer PMF surrogate); a growth-scale observable that can feel many-body collapse
+without assuming it is homogeneous (cluster-size distributions across at least two states, largest-
+cluster fraction, contact-class fractions split by backbone-vs-side-chain); and an internal-ordering
+or morphology observable reserved for the point once mature aggregates already exist, rather than
+applied from the very first frame. Rewarding a mature-tube-shaped morphology before the earlier stages
+are represented in the loss risks pushing the model toward an over-sticky, premature-packing solution
+that reaches a tube-shaped end state for reasons the all-atom evidence says are physically wrong. This
+is the direct scientific justification behind this project's standing rule never to reward mature tube
+morphology too early (\texttt{rules.md} R3.5), and it is the mechanistic backbone that
+Part~\ref{part:strategy}'s curriculum-staged loss design formalizes into a concrete, gated loss
+function.
+
+% ============================================================================
+\section{The Shape-Descriptor Toolkit}
+\label{part:descriptors}
+% ============================================================================
+
+\emph{Sources: \texttt{descriptors\_toolkit\_summary} (11~May 2026, extracted 13~June 2026),
+\texttt{descriptor\_subparameters\_reference} (18~June 2026, read directly from its \LaTeX{} source,
+no \texttt{.md} sibling), and the five parameter-reference figures (16--17~June 2026).}
+
+Aggregation propensity (AP, the ratio of the initial solvent-accessible surface area to the tail-mean
+solvent-accessible surface area of a trajectory) tells an optimizer that surface was buried. It cannot
+tell it what buried that surface: a compact amorphous blob, a sheet, a vesicle, and a tube can all
+reach similar AP values while being structurally nothing alike. An external toolkit already existed in
+this project's wider Thesis tree, implementing five morphology-aware descriptors, built on the theory of Baskaran, van Teijlingen et al.
+(\emph{Faraday Discuss.} 2025, \texttt{d4fd00201f}): the Aggregate Detection Index (ADI), Sheet
+Formation Index (SFI), Vesicle Formation Index (VFI), Tube Formation Index (TFI), and Fibre Formation
+Index (FFI). This part records what each descriptor measures,
+how it decides pass or fail, and where its implementation carries known limitations that matter for
+using it inside an optimization loss.
+
+\subsection{Common structure}
+
+All five descriptors follow the same pipeline on a coarse-grained trajectory selection of backbone and
+side-chain beads (\texttt{"name BB or name SC1 or name SC2 or name SC3"} for FF, eight beads per
+dipeptide): identify connected aggregates by a distance-based clustering rule, discard aggregates below
+a size gate, compute continuous geometric subparameters on the survivors, and apply a fixed set of
+pass/fail thresholds to those subparameters to decide the descriptor's boolean classification. Only
+one descriptor, SFI, operates at the level of whole peptides (via each peptide's centre of mass and
+principal orientation); the other four operate on individual coarse-grained beads, so a raw descriptor
+count such as ``peptides in tubes'' is in every other case actually a bead count and must be divided by
+the total bead count, not the total peptide count, before it can be compared across system sizes.
+
+\subsection{ADI: Aggregate Detection Index}
+
+ADI is the simplest and most permissive of the five: it reports the existence and size of connected
+aggregates ($\geq 50$ beads) with no shape test at all, using a clustering distance computed
+adaptively from the trajectory's own radial distribution function, not one fixed number.
+Figure~\ref{fig:adi} restates every constant that controls it. Because it carries no shape information,
+ADI cannot distinguish a tube from a blob of the same mass; its value is as a cheap, reliable extent
+signal that fires even on a nearly dissolved system, not as evidence of what morphology formed. One
+implementation detail worth flagging: a persistence filter intended to discard transient contacts is
+present in the code but never actually invoked, so every aggregate, however short-lived, is counted.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\linewidth]{adi_parameters_reference.png}
+\caption{Every constant controlling the Aggregate Detection Index, read directly from
+\texttt{adi\_analysis.py}. ADI reports whether beads are connected within an adaptively determined
+contact distance (the first trough of the pair radial distribution function after its first peak,
+typically 6.1--7.4~\AA{} across this project's simulations) and reports the size, in beads, of every
+resulting cluster of at least 50 beads. It applies no shape test, so it cannot tell a tube from a
+blob of the same mass; its role in this project is as a cheap, always-available signal of how much
+of the system has condensed. The listed persistence filter is present in the code but never invoked,
+so every cluster, however short-lived, is counted.}
+\label{fig:adi}
+\end{figure}
+
+\subsection{SFI: Sheet Formation Index}
+
+SFI groups peptides, at the level of their centre of mass and principal axis, into clusters that are
+both spatially close (within 15~\AA{}) and co-oriented (principal axes within 45$^\circ$ of each
+other), and calls a cluster of five or more such peptides a sheet. Figure~\ref{fig:sfi} lists its
+constants. The underlying descriptor paper describes classifying a sheet by fitting a plane and a
+quadratic surface and testing the fit residual. That fit is computed and written to the per-cluster
+subparameter table, but it is not what the classifier actually gates on: the gate is the
+spatial-and-orientation clustering test alone. This has a direct consequence for FF: the rings of a nanotube are
+themselves co-oriented and mutually close, so a perfect synthetic FF tube scores $f_{\text{SFI}} = 1.0$
+at the same time as $f_{\text{TFI}} = 1.0$. SFI therefore cannot be used as a positive signal that
+distinguishes a tube from a sheet; it is useful only for genuine sheet-forming peptides, or as one
+half of an explicit contrast against a tube signal.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\linewidth]{sfi_parameters_reference.png}
+\caption{Every constant controlling the Sheet Formation Index, read directly from
+\texttt{sfi\_analysis.py}. As implemented, a sheet is five or more peptides whose centres of mass sit
+within 15~\AA{} of each other and whose principal axes agree within 45$^\circ$; the plane-fit and
+curved-surface residual tests the underlying descriptor paper describes are computed and logged but
+play no part in the classification itself. SFI is the only one of the five descriptors that counts
+whole peptides rather than individual beads. It fires on the co-oriented rings of a tube as readily as
+on a genuine sheet, so a high SFI value alone cannot distinguish the two morphologies.}
+\label{fig:sfi}
+\end{figure}
+
+\subsection{TFI: Tube Formation Index}
+
+TFI is the descriptor most directly relevant to FF, and the most demanding: an aggregate of at least
+50 beads is called a tube only if it simultaneously passes six criteria, listed with their thresholds
+in Figure~\ref{fig:tfi}. Four are continuous quantities computed from the aggregate's principal-axis
+(gyration-tensor) geometry: an asphericity above 0.5 (0 is a sphere, approaching 1 is a rod), an
+eigenvalue ratio below 0.3 (small values mean strongly elongated), a radial standard deviation below
+12~\AA{} (how tightly the beads sit on one cylindrical shell around the axis), and an angular
+uniformity above 0.04 (an entropy-deficit measure of whether beads spread evenly around the
+circumference); one, the tube-segment ratio, requires at least half of a set of overlapping 40-bead
+axial windows to individually pass the radial and angular tests, so the object must look tubular
+locally, not merely on average; and one, hollowness, is a boolean test on the radial density profile,
+requiring the density at the core to fall below half the density at the shell peak.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{tfi_parameters_reference.png}
+\caption{Every constant controlling the Tube Formation Index, read directly from
+\texttt{tfi\_analysis.py}, together with which criteria failed for two of this project's own
+50-molecule synthetic reference tubes (a wide, short cylinder and a narrow, short cylinder built for
+calibration, not full production self-assembly runs). All six criteria (segment ratio, radial
+standard deviation, angular uniformity, hollowness, asphericity, and eigenvalue ratio) must pass
+simultaneously for the boolean \texttt{is\_tube} classification to fire. The hollowness check is
+documented as fragile: when the backbone and side-chain bead shells sit closer than about 1~\AA{}
+radially, as they do in the FF Martini monomer, the code's 5-bin smoothing merges the two shells into
+one plateau and the check reports \emph{not hollow} even for a visibly hollow structure.}
+\label{fig:tfi}
+\end{figure}
+
+Two implementation facts matter beyond the threshold list itself. First, TFI and VFI (\S\ref{sec:vfi})
+both compute a quantity they each call ``asphericity,'' but from different formulas built on the same
+gyration-tensor eigenvalues; the two numbers must never be compared to each other. Second, the
+eigenvalue-ratio criterion is geometrically impossible to satisfy at 50-molecule scale with a circular
+cross-section: ten molecules per ring gives only five rings of height, and any such layout scores an
+eigenvalue ratio near 0.65, well above the 0.3 threshold, regardless of the force field's parameters.
+TFI's boolean classification is therefore structurally dead at 50-FF scale; its continuous
+subparameters remain meaningful there, but the primary morphology loss can only run where TFI can
+actually fire, at 1200-FF and 1600-FF scale.
+
+\subsection{VFI: Vesicle Formation Index}
+\label{sec:vfi}
+
+VFI targets hollow, roughly spherical aggregates: an aggregate of at least 30 beads passes only if its
+convex-hull sphericity is at least 0.5, its combined voxel-and-radial-density hollowness is at least
+0.05, its own (VFI-specific) asphericity is at most 1.1, and its acylindricity is at most 2.5.
+Figure~\ref{fig:vfi} lists these. Because a real tube has two nearly equal small gyration eigenvalues
+and one large one, it necessarily has high acylindricity and fails VFI's acylindricity criterion by
+construction. VFI and TFI are, by design, testing for opposite shapes along that axis, which is
+exactly what makes VFI's sphericity subparameter useful as an anti-tube contrast signal
+(\S\ref{sec:redundancy}). VFI's hollowness formula is sigmoid-scaled and floored at 0.001, so it never
+reads exactly zero even for a fully solid aggregate, and its own threshold of 0.05 must be read against
+that floor, not against zero.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\linewidth]{vfi_parameters_reference.png}
+\caption{Every constant controlling the Vesicle Formation Index, read directly from
+\texttt{vfi\_analysis.py}. All four criteria (sphericity, hollowness, asphericity, and
+acylindricity) must hold simultaneously for \texttt{is\_vesicle} to fire. VFI's asphericity and
+acylindricity are computed from the gyration tensor with a different normalization from TFI's own
+asphericity (Figure~\ref{fig:tfi}); the two numbers are never comparable even though they share a
+name. Because a real tube has two near-equal small gyration eigenvalues and one large one, it
+necessarily reads high acylindricity, so VFI's acylindricity criterion is, by construction, close to
+the opposite of TFI's elongation test.}
+\label{fig:vfi}
+\end{figure}
+
+\subsection{FFI: Fibre Formation Index}
+
+FFI targets elongated aggregates with internal orientational order in the peptide backbone vectors,
+using the inertia tensor rather than the gyration tensor. Its size gate, 1000 beads, is by far the
+strictest of the five: 400 beads is the entire mass of a 50-FF system, so FFI is structurally inactive
+at 50-FF scale and only becomes active at 1200-FF and 1600-FF scale. Figure~\ref{fig:ffi} lists its
+five simultaneous criteria: two shape ratios of the inertia-tensor eigenvalues, each required to be at
+least 1.5 (elongation along the principal axis, and cross-sectional asymmetry); a standard deviation of
+backbone-orientation angles below 50$^\circ$; and a fibrillar order parameter, borrowed from
+liquid-crystal physics, whose magnitude must exceed 0.1 in either the aligned or anti-aligned sense.
+The order parameter is unreliable for exactly the radial-ring packing mode a real FF tube uses: this
+project's own real molecular-dynamics tube reference reads an order parameter of about 0.001, close to
+isotropic, because ring-packed backbone vectors point in many different directions around the
+circumference and largely cancel when averaged, even though the aggregate is genuinely ordered.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\linewidth]{ffi_parameters_reference.png}
+\caption{Every constant controlling the Fibre Formation Index, read directly from
+\texttt{ffi\_analysis.py}. All five criteria (both inertia-tensor shape ratios, the standard
+deviation of backbone-orientation angles, and the fibrillar order parameter) must hold
+simultaneously for \texttt{is\_fiber} to fire. The 1000-bead size gate makes FFI inactive for every
+50-FF system (400 beads total); it becomes active only at 1200-FF and 1600-FF scale. The fibrillar
+order parameter is unreliable for radially ring-packed tubes, since backbone vectors pointing around
+a ring in many directions largely cancel when averaged, even in a genuinely ordered structure.}
+\label{fig:ffi}
+\end{figure}
+
+\subsection{The five descriptors are not mutually exclusive, and their subparameters are not all independent}
+\label{sec:redundancy}
+
+The descriptor paper's own theory allows multi-class membership: a real aggregate can score
+positively on more than one descriptor at once. This project's own synthetic reference tubes
+confirm it empirically: an idealized 50-molecule radial tube scores $f_{\text{ADI}} = f_{\text{SFI}} =
+f_{\text{TFI}} = 1.0$ simultaneously. A single positive descriptor score is therefore never, by itself,
+proof of one specific morphology. The immediate consequence, worked out quantitatively in
+Part~\ref{part:strategy}, is that a useful morphology signal has to be built as a contrast between at
+least two descriptors, not a single scalar.
+
+A related, purely mathematical redundancy runs through several of the continuous subparameters
+themselves: TFI's asphericity, TFI's eigenvalue ratio, VFI's (differently normalized) asphericity, VFI's
+acylindricity, and FFI's two shape ratios are all functions of the same handful of gyration- or
+inertia-tensor eigenvalues, differing only in normalization and in which axis of anisotropy they
+emphasize. Putting more than one of these into an optimization loss at once does not add independent
+information; it triple-counts one elongation gradient and starves the loss of genuinely orthogonal
+signal, such as the radial shell width or the convex-hull-based sphericity that VFI computes from an
+entirely different geometric object. Deciding which of roughly twenty subparameters carry
+independent information, and which are the same physics measured five different ways, is exactly
+what Part~\ref{part:strategy} works out with real trajectory data, and is the reason its resulting loss
+uses only one member of the eigenvalue family (TFI asphericity) alongside the genuinely independent
+convex-hull sphericity from VFI.
+
+Table~\ref{tab:nonexclusive} restates the measured multi-class membership across four real systems, so
+the claim above is not left as an assertion.
+
+\begin{center}
+\begin{tabular}{L{4.2cm}R{1.5cm}R{1.5cm}R{1.5cm}R{1.5cm}R{1.7cm}}
+\toprule
+\textbf{structure} & $f_{\text{ADI}}$ & $f_{\text{SFI}}$ & $f_{\text{VFI}}$ & $f_{\text{TFI}}$ &
+$f_{\text{FFI}}$\\
+\midrule
+50-FF radial synthetic tube & 1.0 & 1.0 & 0 & 1.0 & 0 (inactive)\\
+50-FF axial synthetic tube & 1.0 & 1.0 & 1.0 & 1.0 & 0 (inactive)\\
+FF Martini~3 (dispersed, the failure mode) & low & low & 0 & 0 & 0\\
+FF Martini~2.1-E (genuine tubes) & 1.0 & 1.0 & 0 & $\approx 0.8$ & $\approx 0.5$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{Normalized occupancy fraction on each of the five descriptors, for four reference
+systems (\texttt{descriptor\_subparameters\_reference}, cross-descriptor comparison table). SFI fires
+on both synthetic tube variants at the same strength as TFI, confirming it cannot serve as a
+tube-versus-sheet discriminator on its own (\S\ref{part:descriptors}). The axial synthetic tube
+additionally fires VFI, because its cross-section is rounder than the radial variant's. FFI is
+inactive at 50-FF scale by construction (\S\ref{part:descriptors}) and only becomes informative once a
+system reaches the 1200-FF or 1600-FF scale, where the genuine Martini~2.1-E reference shows it firing
+alongside ADI, SFI, and (partially) TFI.}
+\label{tab:nonexclusive}
+
+Before a subparameter can serve as a DiffTRe loss term at all, a frame containing several aggregates at
+once has to be reduced to one smooth, identity-free scalar; the naive choice, ``the value of whichever
+aggregate is currently largest,'' is discontinuous, because which cluster holds the rank-1 position can
+flip between reference refreshes, which would inject a spurious jump into the gradient. Three
+reductions are used in practice, restated in Table~\ref{tab:reductions}.
+
+\begin{center}
+\begin{tabular}{L{2.7cm}L{1.5cm}L{1.7cm}L{7.6cm}}
+\toprule
+\textbf{reduction} & \textbf{smooth?} & \textbf{identity-free?} & \textbf{role}\\
+\midrule
+size-weighted mean & yes & yes & the headline curve for a geometric subparameter such as asphericity:
+$\sum_a \text{size}_a \cdot O_a / \sum_a \text{size}_a$ over every gated cluster\\
+largest-aggregate value & no & no & interpretation only; jumps whenever the rank-1 cluster's identity
+changes between frames\\
+soft-occupancy fraction & yes & yes & the best target candidate for a threshold-type criterion:
+$f_{\text{soft}} = \sum_a \text{size}_a \cdot \sigma(\pm(\text{thr}-v_a)) \,/\, \sum_a \text{size}_a$,
+bounded in $[0,1]$, with the sign in $\sigma(\pm\cdot)$ set by whether smaller or larger values pass\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{The three per-frame reductions used to turn a multi-aggregate frame into one DiffTRe
+observable (\texttt{descriptor\_subparameters\_reference}, Cross-Descriptor Comparison). A fourth
+diagnostic quantity, \texttt{dominant\_fraction} (the largest cluster's size divided by the total
+aggregated size), is not itself a reduced observable; it is the trust gauge that tells a reader when
+the size-weighted-mean reduction is close to the largest-aggregate value (\texttt{dominant\_fraction}
+near 1) versus when several comparably sized clusters make the two reductions diverge.}
+\label{tab:reductions}
+
+\subsection{Bottom line for this toolkit}
+
+Table~\ref{tab:reuse} restates the toolkit's own summary note verdict on how each descriptor should be
+used inside a peptide optimization workflow, stated there before any of this project's own trajectory
+data existed to test it. \S\ref{part:strategy} is, in effect, the test.
+
+\begin{center}
+\begin{tabular}{L{2.0cm}L{11.8cm}}
+\toprule
+\textbf{descriptor} & \textbf{best role inside a peptide workflow}\\
+\midrule
+ADI & primary top-down target for cluster size, largest-cluster fraction, and persistence\\
+SFI & secondary target only if the scientific question is sheet or ladder intermediates, not amorphous
+collapse\\
+VFI & late-stage validation, or a positive target only for genuine hollow vesicle-like aggregates\\
+TFI & late-stage target or validation for tube-like morphologies\\
+FFI & secondary or late-stage target for fibrillar growth and orientational order\\
+shape tracker (the integration layer over all five) & validation and pathway analysis, not a first
+scalar loss\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{The toolkit summary note's own recommended role for each descriptor
+(\texttt{descriptors\_toolkit\_summary}, ``What To Reuse Inside JAX-Martini''). ADI is the strongest
+first target source because it is cheap and fires from a fully dispersed starting ensemble; the other
+four are best used as secondary or late-stage signals, because their size gates and shape criteria only
+become meaningful once a substantial aggregate already exists.}
+\label{tab:reuse}
+
+That recommendation, stated in general terms here in June 2026, is exactly what
+Part~\ref{part:strategy} makes precise with real numbers a month later.
+
+% ============================================================================
+\section{The Descriptor-Subparameter Theory, and the Fork It Produced}
+\label{part:strategy}
+% ============================================================================
+
+\emph{Sources: \texttt{descriptor\_subparameter\_optimization\_strategy} (22~June 2026) and
+\texttt{FF\_self\_assembly\_AP\_TFI\_explained} (9~July 2026). Both were written while
+\texttt{FF\_self\_assembly\_descriptors/} was the active fork; both are read here under the current
+name, \texttt{FF\_self\_assembly\_AP\_TFI/} (\S\ref{part:intro}).}
+
+\subsection{The identifiability quartet: what makes an observable usable at all under DiffTRe}
+
+Before choosing which shape observable to optimize, the June strategy report first states, precisely,
+what DiffTRe's reweighting mathematics requires of any candidate observable. Because the gradient of a
+reweighted average flows only through the frame weights $w_i(\theta)$, never through the observable
+function itself, a candidate observable $O$ must satisfy four conditions to be safely usable in a
+loss:
+
+\begin{enumerate}
+\item \textbf{Framewise.} $O$ must be computable from one configuration, or a short window tied to one
+  configuration. Kinetic quantities such as nucleation lag time or first-passage time are not, and
+  stay validation-only.
+\item \textbf{Support in the reference ensemble.} If a reference trajectory never visits a given
+  morphology, even transiently, $O(x_i) = 0$ on every saved frame, the reweighted average is
+  identically zero, and its gradient with respect to every parameter is exactly zero, not merely
+  small. This is a dead signal, not a hard-to-optimize one.
+\item \textbf{Sensitive to the trainable parameter subset.} An observable that is physically
+  meaningful but insensitive to the actual trainable parameters cannot guide the optimizer toward
+  anything.
+\item \textbf{Non-redundant.} Several observables that all rise together with generic stickiness are
+  one signal counted several times, not independent evidence of correctness.
+\end{enumerate}
+
+This is the same four-test framework the earlier, broader May strategy report (\S\ref{part:targets})
+already proposed in general terms; the June report is explicit that it takes precedence on descriptor
+and loss design specifically, because it is the one grounded in real measured trajectory data rather
+than in reasoning alone.
+
+\subsection{The central empirical finding: optimizing aggregation propensity builds a sphere}
+
+The strategy report's headline result is a direct measurement, not an argument from first principles
+alone, though the argument from first principles explains why the measurement comes out this way. A
+prior 50-FF optimization run trained only on aggregation propensity (AP) is compared, before and after
+training, on five shape subparameters computed from the same trajectory frames. Table~\ref{tab:ap-walk}
+restates the result.
+
+\begin{center}
+\begin{tabular}{L{4.6cm}R{2.1cm}R{2.1cm}L{4.4cm}}
+\toprule
+\textbf{quantity} & \textbf{before} & \textbf{after} & \textbf{reading}\\
+\midrule
+ADI largest-cluster size (beads) & 126 & 294 & extent more than doubled\\
+TFI asphericity (0 sphere, 1 rod) & 0.51 & 0.11 & the aggregate became far less elongated\\
+VFI sphericity (1 = perfect sphere) & 0.81 & 0.89 & the aggregate became more spherical\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{Shape change of a 50-FF force field trained only against aggregation propensity,
+before and after training (\texttt{descriptor\_subparameter\_optimization\_strategy}, \S8.2). The
+system aggregated more by every extent measure, while moving away from the elongated, tube-like corner
+of shape space and toward the round, amorphous corner. That is exactly the direction the amorphous-blob
+reference system (Martini 2.1 with coil secondary structure, asphericity 0.12, sphericity 0.90)
+occupies.}
+\label{tab:ap-walk}
+
+The report gives two complementary reasons this happens, not one. The first is geometric: aggregation
+propensity is monotone in buried surface area per molecule, and among all shapes of fixed volume the
+sphere has the least surface area (the isoperimetric inequality), so an optimizer that maximizes AP is,
+to first order, minimizing surface area. A tube, with its long wall and open lumen, has more
+exposed surface than a ball of the same mass and is therefore disfavoured. The second is mechanistic,
+and is the direct cause of the first: the two water-facing trainable scales, \texttt{aromatic\_water}
+and \texttt{backbone\_water}, move in lockstep under an AP-only objective, matching each other to three
+decimal places at every logged iteration in the reference run the report inspects
+(0.885 vs.\ 0.887 after 99 iterations). AP cannot distinguish desolvating the aromatic side chains from
+desolvating the peptide backbone, because both reduce total buried surface area identically; with no
+way to tell the two apart, the gradient pushes both uniformly, and uniform desolvation is isotropic
+stickiness, which builds an isotropic object. A tube instead needs \emph{anisotropic} interactions:
+strong, directional aromatic packing together with retained terminus hydration that keeps the wall
+open and the lumen unfilled. This coefficient lockstep, not merely the AP objective in the abstract, is
+the mechanical cause of the blob.
+
+\subsection{The redundancy structure, quantified}
+
+Extending the qualitative observation of \S\ref{sec:redundancy}, the strategy report measures the
+signal-to-noise of the candidate shape subparameters directly on the project's own reference
+trajectories, using the coefficient of variation (the standard deviation over the last ten frames of a
+trajectory, divided by the mean) as the decisive quantity. TFI asphericity is admissible, meaning
+reliable relative to its own noise, only once a large, ordered aggregate already exists: its coefficient
+of variation is about 5\% on the tube-forming Martini~2.1-E (Martini 2.1 built with extended secondary
+structure) reference trajectory, but exceeds 100\% on
+small or dispersed systems, including the AP-optimized 50-FF run of Table~\ref{tab:ap-walk}. VFI
+sphericity, by contrast, is admissible everywhere the report tested, with a coefficient of variation of
+2--5\% in every system; its mean gap between the reference tube (0.83) and the reference blob (0.90) is
+small in absolute terms, but at that noise level it is nonetheless a statistically robust,
+roughly three-standard-deviation separation. Because VFI sphericity is built from convex-hull geometry
+rather than from the gyration-tensor eigenvalues that TFI asphericity and its four redundant relatives
+share (\S\ref{sec:redundancy}), it is also genuinely independent information, not another view of the
+same elongation axis. This is the report's stated reason for choosing exactly this pair, TFI
+asphericity contrasted against VFI sphericity, as the two axes that carry a morphology loss: the
+best-separating, cheapest, gradient-friendly primary axis, paired with the lowest-noise, genuinely
+orthogonal partner.
+
+A third axis, TFI's radial standard deviation, is added specifically because asphericity alone has a
+known false-positive: a thick, solid, elongated rod can score highly asphericity even though it is not
+hollow. The report's own reference atlas contains exactly this case, a Martini~2.1 coil-secondary-
+structure aggregate at 1600-FF scale that reads asphericity 0.70 (apparently tube-like) yet a radial
+standard deviation of 14.3~\AA{} and zero percent hollow frames (a thick rod, not a shell). Radial
+standard deviation is the chosen third axis precisely because it is the one subparameter in the whole
+suite that separates a genuine thin-walled tube from this specific failure mode.
+
+\subsection{The empirical morphology atlas, and where every target number in the fork comes from}
+\label{sec:atlas}
+
+Table~\ref{tab:atlas} restates the strategy report's reference atlas in full: every physical system it
+scored, and the fingerprint each one occupies. This is the table the fork's target values
+(\S\ref{sec:aptfi-design}) are read from, not derived analytically.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{L{2.9cm}L{2.1cm}R{1.1cm}R{1.3cm}R{1.6cm}R{1.3cm}R{1.4cm}}
+\toprule
+\textbf{system} & \textbf{role} & \textbf{ADI max} & \textbf{TFI asph.} & \textbf{radial std.\ (\AA)} &
+\textbf{hollow} & \textbf{VFI spher.}\\
+\midrule
+\texttt{real\_md\_tubes} & real FF tube (gold reference) & 4961 & 0.64 & 9.81 & 100\% & 0.85\\
+\texttt{ff21E\_1200} & Martini~2.1-E tube/fibre & 5196 & 0.75 & 6.79 & 0\% & 0.83\\
+\texttt{ff21E\_1600} & Martini~2.1-E tube/fibre & 9399 & 0.47 & 17.9 & 50\% & 0.85\\
+\texttt{ff21C\_1200} & amorphous blob (Martini 2.1, coil) & 8778 & 0.12 & 13.7 & 0\% & 0.90\\
+\texttt{ff21C\_1600} & amorphous blob & 12048 & 0.70 & 14.3 & 0\% & 0.85\\
+\texttt{ff3\_1200} & Martini~3 dispersed (the failure) & 88 & 0.45 & 3.70 & 10\% & 0.81\\
+\texttt{ff3\_1600} & Martini~3 dispersed & 146 & 0.41 & 4.56 & 0\% & 0.80\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{The strategy report's full reference atlas (\S8.1): every physical system it scored
+on the descriptor suite, with the columns that define the tube-versus-blob fingerprint. A real FF tube
+occupies asphericity 0.64--0.75, a radial spread of 7--10~\AA{} (not the $\approx$3.6~\AA{} of an
+idealized geometric tube, because a thermally fluctuating multi-bead wall is thicker than a clash-free
+construction), and high VFI acylindricity. The amorphous blob (\texttt{ff21C\_1200}) is the
+anti-fingerprint: asphericity 0.12, sphericity 0.90. A subtlety the atlas surfaces on its own:
+\texttt{ff21C\_1600} reads asphericity 0.70, apparently elongated, yet radial standard deviation
+14.3~\AA{} and 0\% hollow: a thick solid rod, not a tube, and the direct empirical justification for
+keeping radial standard deviation as an orthogonal second axis (\S\ref{sec:redundancy}). Dispersed
+Martini~3 has only tiny clusters (88--146 beads); its subparameters are computed on fragments and carry
+essentially no morphology meaning.}
+\label{tab:atlas}
+
+Every quantity that ends up as a target value in the fork traces to a specific file and a specific
+statistical reduction over that file, restated in Table~\ref{tab:provenance}. The strategy report is
+explicit that these are single-trajectory, $n=1$-replica measurements: robust enough to fix which
+\emph{direction} a target should point and roughly where its band should sit, because the morphology
+corners in Table~\ref{tab:atlas} are far apart relative to the frame-to-frame noise, but not precise
+enough to defend a tight point target. This is the stated reason the fork's loss uses bands and
+one-sided penalties (\S\ref{sec:aptfi-design}), not exact targets, throughout.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{L{2.6cm}L{2.6cm}L{3.4cm}L{3.5cm}}
+\toprule
+\textbf{target quantity} & \textbf{value} & \textbf{source simulation(s)} & \textbf{reduction}\\
+\midrule
+asphericity target & 0.64--0.75 & \texttt{real\_md\_tubes}, \texttt{ff21E\_1200} & mean of largest gated
+aggregate, last 10 frames\\
+sphericity ceiling & 0.85 (tube) vs.\ 0.90 (blob) & \texttt{ff21E\_1200} vs.\ \texttt{ff21C\_1200} &
+same\\
+radial-std.\ band & 6.8--9.8~\AA{} (tube) vs.\ 13.7--14.3 (blob) & \texttt{ff21E\_1200},
+\texttt{real\_md\_tubes} vs.\ \texttt{ff21C\_*} & same\\
+noise for admission & asph.\ CV 5\% (\texttt{ff21E\_1200}) to $>$100\% (AP-optimized 50-FF) & all MD
+sims & std/mean over last 10 frames\\
+temporal emergence & asph.\ swm 0.16 $\to$ 0.61 & \texttt{ff21E\_1200} & size-weighted mean per frame,
+frames 5 $\to$ 1000\\
+extent reference & ADI 5196 (tube) vs.\ 8778 (blob) vs.\ 88 (Martini~3) & Table~\ref{tab:atlas} &
+largest-cluster size\\
+AP band, literature & 3.3--3.8 & assessment paper, Screening Step~1 & reported tube AP band\\
+the failure being fixed & asph.\ 0.51 $\to$ 0.11; ADI 126 $\to$ 294 & AP-optimized 50-FF, before/after
+& Table~\ref{tab:ap-walk}\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{Exactly which file and which reduction each fork target number comes from
+(\S13.3). This audit trail is what lets the fork's design (\S\ref{sec:aptfi-design}) be checked
+against the underlying data instead of taken on faith.}
+\label{tab:provenance}
+
+Table~\ref{tab:tubetarget} then restates every axis's chosen target together with the specific
+advantage that earned it a place in the loss and the specific disadvantage the fork's design has to
+manage.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{L{2.5cm}L{2.0cm}L{5.0cm}L{5.1cm}}
+\toprule
+\textbf{quantity} & \textbf{target} & \textbf{why chosen (advantage)} & \textbf{known disadvantage /
+mitigation}\\
+\midrule
+TFI asphericity (swm) & $\approx 0.70$, maximize & widest tube-vs-blob margin (0.75 vs.\ 0.12);
+gyration-tensor based, so cheap and exact to compute; has gradient support as soon as any elongated
+cluster exists & noisy when dispersed (CV $>$100\%); mitigated by the size-weighted-mean reduction,
+extent gating, and curriculum ramp\\
+VFI sphericity & $\leq 0.85$, penalize above & orthogonal (convex hull, not eigenvalues); lowest noise
+of any axis tested (CV 2--5\%); it is the axis the blob maximizes & small mean margin (0.83 vs.\ 0.90);
+relies on the low noise for that margin to be usable; a one-sided penalty avoids over-penalizing a
+legitimately compact tube\\
+TFI radial standard deviation & 7--10~\AA{}, extent-gated band & the only chosen metric that separates a
+true tube wall from a thick solid rod (\S\ref{sec:atlas}) & non-monotone at small scale, since a tiny
+cluster also has small radial spread; gated on ADI extent; scale-dependent absolute value, so it must
+be recalibrated per box size\\
+VFI acylindricity & 3--4, optional maximize & an independent cylinder signature & eigenvalue-derived, so
+redundant with asphericity; kept only at low weight or omitted\\
+TFI hollow (soft) & $\to 1$, low-weight bonus & the conceptually defining tube trait & boolean and
+fragile, false even for the genuine \texttt{ff21E\_1200} reference; soft-occupancy only, never a hard
+gate\\
+AP & 3.3--3.8, guardrail & bounds extent in a physically sensible band & many-to-one in morphology, so
+it must never lead the optimization (smallest weight)\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{The tube target vector, per-axis justification and disadvantage (\S13.5--13.6). Each
+row states why the metric earned its place ahead of an obvious alternative (asphericity over eigenvalue
+ratio for its wider dynamic range at the blob end; VFI sphericity over VFI's own asphericity or
+acylindricity, both eigenvalue-derived and therefore redundant, because sphericity alone is built from
+an independent geometric object) and what limitation the fork's design has to actively manage rather
+than ignore.}
+\label{tab:tubetarget}
+
+Table~\ref{tab:transfer} closes this reasoning with the strategy report's own transferability rating
+for each axis, across the three directions that matter for eventually widening the loss beyond FF: the
+chemical panel, the simulation scale, and the concentration.
+
+\begin{center}
+\small
+\begin{tabular}{L{3.2cm}C{1.3cm}C{1.3cm}C{1.3cm}L{6.0cm}}
+\toprule
+\textbf{target axis} & \textbf{cross-peptide} & \textbf{cross-scale} & \textbf{cross-conc.} &
+\textbf{reasoning}\\
+\midrule
+TFI asphericity (normalized) & high & high & high & gyration-based and unitless, so ``elongation'' is
+defined for any aggregate at any scale; but its \emph{sign} is not transferable, since it is a target
+for FF/fibre formers and an anti-target for amorphous-aggregate formers such as WF/WW\\
+VFI sphericity & high & high & high & a unitless guard against becoming a ball, valid for every ordered
+morphology; the one sign flip is for genuine vesicle formers, where it becomes a positive target\\
+VFI acylindricity & moderate & high & moderate & dimensionless but eigenvalue-redundant; its meaning is
+specific to cylinders\\
+TFI radial standard deviation & low & low & low & an absolute length in \AA{}, so it scales with
+aggregate radius; the 7--10~\AA{} band must be recalibrated for any other peptide or box size, though
+the underlying idea (mass on a shell, not a solid core) transfers conceptually\\
+AP as the objective & low & low & moderate & many-to-one in morphology; the 3.3--3.8 band is FF-specific
+and transfers only as a guardrail \emph{form}, never as a value\\
+normalized descriptor occupancy fractions & moderate & high & high & the normalization step itself is
+designed for box-size and concentration transfer; cross-peptide transfer holds only within the same
+morphology class\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{Transferability rating of each candidate target axis (\S16.2), separating the
+\emph{observable} (does it compute meaningfully elsewhere), the \emph{numeric target} (does the value
+carry over), and the \emph{sign} (does the direction carry over). The strategy report's key claim,
+restated here as its own finding: for the axes worth keeping, the observable is highly transferable,
+the value is moderately transferable after normalization, and only the sign is morphology-specific.
+This is why the fork's contrast-vector structure is designed to generalize across the peptide panel by
+relabelling signs and re-deriving bands, not by being rewritten from scratch.}
+\label{tab:transfer}
+
+\subsection{The FF\_self\_assembly\_AP\_TFI fork: design}
+\label{sec:aptfi-design}
+
+\texttt{FF\_self\_assembly\_AP\_TFI/}, created 8~July 2026, implements exactly this design on top of
+an otherwise unchanged DiffTRe engine: the same three trainable, grouped Lennard-Jones $\varepsilon$
+scales (\texttt{aromatic\_ff\_ff}, \texttt{aromatic\_water}, \texttt{backbone\_water}) as its two
+predecessor forks, the same reference-trajectory resampling loop, and the same external descriptor
+suite still run for logging and validation. What changes is the training objective. Aggregation
+propensity is demoted from the entire objective to a small-weight guardrail (weight 0.15 of the total
+loss, versus a primary morphology weight of 1.0): the model must still end up somewhere near the
+literature's 3.3--3.8 tube-formation AP band eventually, but it can no longer, on its own, drive the
+optimization toward a sphere. In its place, the primary driver is a five-axis morphology contrast,
+built exactly from the subparameters \S\ref{sec:redundancy} and this section identify as independent
+and admissible: TFI asphericity (target $\geq 0.62$, direction maximize), VFI sphericity (target
+$\leq 0.85$, direction penalize above), TFI radial standard deviation (band 7--10~\AA{}), an
+always-on ADI extent floor ($\geq 0.40$), and a small, soft bonus for TFI's hollow classification
+(weight 0.05, deliberately never a hard gate, because the hollow check is documented as unreliable
+even on genuine tube references, \S\ref{part:descriptors}).
+
+The asphericity target itself was corrected once, within this same fork's own development, from an
+originally planned 0.70 to the 0.62 actually used: the original number was read from a table reporting
+the value of the single largest gated cluster per frame, while the loss the fork actually computes uses
+a size-weighted mean over every gated cluster in a frame, which is a different, and for a
+multi-cluster reference trajectory materially lower, statistic. Recalibrating directly from the correct
+size-weighted-mean data gives 0.639 for a hand-selected real molecular-dynamics tube slice and 0.595 for
+the Martini~2.1-E 1200-FF reference trajectory, averaging to the 0.62 the fork uses. This is a small,
+self-caught correction, not an externally forced one, and it is recorded here because it is exactly the
+kind of number a reader who only skims the fork's headline design would otherwise carry forward wrong.
+
+Every shape term is also gated by a curriculum: a sigmoid function of the reweighted ADI extent,
+$g(\theta) = \sigma\big(10\cdot(f_{\text{ADI}}(\theta) - 0.40)\big)$, multiplies every shape term's
+contribution to the loss. When the system is still fully dispersed, shape terms carry almost no weight,
+because on a dispersed ensemble they are computed on aggregates that do not yet meaningfully exist and
+would otherwise inject pure noise into the gradient; as the reweighted extent axis rises past 40\%, the
+gate opens smoothly and the shape terms acquire real authority. This is a direct, working
+implementation of the curriculum Part~\ref{part:evidence}'s all-atom evidence demands: extent first,
+then anisotropy, with morphology never rewarded before the system has genuinely begun to condense.
+Table~\ref{tab:curriculum} restates the strategy report's own three-tier statement of this curriculum,
+mirroring the stage-dependence of the all-atom papers (\S\ref{part:evidence}) and the temporal
+emergence measured directly in \texttt{ff21E\_1200} (\S\ref{sec:atlas}).
+
+\begin{center}
+\small
+\begin{tabular}{C{0.9cm}L{3.5cm}L{3.4cm}L{5.0cm}}
+\toprule
+\textbf{tier} & \textbf{observables} & \textbf{gradient support} & \textbf{promotion gate to next
+tier}\\
+\midrule
+0: extent & AP guardrail, ADI largest-cluster fraction, contact fractions & present even on a
+dissolved ensemble & ADI fraction rises and stabilizes, i.e.\ the system condenses\\
+1: anisotropy & TFI asphericity (size-weighted mean), VFI sphericity (anti-target), radial standard
+deviation & appears as soon as any cluster forms & asphericity rises \emph{and} sphericity stays at or
+below its ceiling at 50-FF scale\\
+2: morphology & hollow (soft), FFI shape ratio~1, tube segment ratio, fibrillar order parameter
+(fibre-forming peptides only) & requires mature aggregates & TFI's soft tube occupancy exceeds the
+Martini~2.1-E baseline at 1200-FF scale\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{The strategy report's own observable curriculum (\S12): each tier's terms acquire
+authority in the loss only once their gradient support exists, which is why a term cannot simply be
+switched on at iteration~0 regardless of how physically meaningful it is (\S\ref{sec:atlas}'s temporal
+emergence result is the direct evidence for this).}
+\label{tab:curriculum}
+
+\subsection{The first real run: what a 100-iteration 50-FF pre-screen actually did}
+
+A 100-iteration pre-screen on the small, cheap 50-FF system (three-million-step production references,
+GPU~1, completed in 3.4~hours wall time with zero errors and 27 automatic reference resamples) is the
+first place this design met real DiffTRe dynamics, not a synthetic validation input.
+Table~\ref{tab:aptfi-run} restates its outcome against each axis's own target.
+
+\begin{center}
+\begin{tabular}{L{4.4cm}R{1.7cm}R{1.7cm}L{5.3cm}}
+\toprule
+\textbf{axis} & \textbf{iter.\ 0} & \textbf{iter.\ 99} & \textbf{outcome against target}\\
+\midrule
+ADI extent fraction & 0.310 & 0.792 & extent rose sharply (peaked near 0.99 mid-run)\\
+TFI asphericity (target $\geq 0.62$) & 0.459 & 0.750 & target reached, residual zero\\
+VFI sphericity (target $\leq 0.85$) & 0.821 & 0.799 & target reached, residual zero\\
+TFI radial std.\ (target 7--10~\AA{}) & 4.01~\AA{} & 3.01~\AA{} & target \emph{not} reached; moved further away\\
+raw AP (band 3.3--3.8) & 1.067 & 0.989 & essentially flat; band not reached\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{The 100-iteration \texttt{FF\_self\_assembly\_AP\_TFI} pre-screen on 50-FF
+(\texttt{FF\_self\_assembly\_AP\_TFI\_explained}, \S8). Both terms of the primary contrast pair reach
+their target with zero residual; the radial-shell band and the AP guardrail do not.}
+\label{tab:aptfi-run}
+
+The one result the fork's design specifically predicted, and the report treats as its headline finding,
+is that the two water-facing scales stop moving in lockstep once the objective depends on shape rather
+than on extent alone. Over the same 100 iterations, \texttt{aromatic\_ff\_ff} rose 13.1\%,
+\texttt{aromatic\_water} fell 10.5\%, and \texttt{backbone\_water} fell 9.0\%, a steady, monotonic
+divergence between the two water scales that reaches $-0.0152$ by the final iteration with no sign of
+reversing, against the near-perfect equality (0.885 vs.\ 0.887) an AP-only objective produced in the
+earlier run of Table~\ref{tab:ap-walk}. All three moves are also in the qualitatively correct direction
+implied by the Sasselli \& Coluzza assessment paper's three diagnosed Martini~3 failure modes: stronger
+aromatic self-attraction, less hydrophilic aromatic solvation, less hydrophilic backbone solvation,
+the same qualitative direction as the paper's own hand-tuned bead-set fix.
+
+Not everything the design targets moved the right way. Radial standard deviation decreased; it never entered its 7--10~\AA{} band. Raw AP stayed essentially flat well below the 3.3--3.8 target band,
+even as the connectivity-based ADI extent measure showed the great majority of the system condensed
+into one cluster. Read together, the fork's own report interprets this as a loosely connected, still
+substantially solvated network, elongated and non-spherical but too thin-walled, rather than a
+fully dehydrated, shell-thickness-appropriate tube, and treats this as a plausible outcome of a small,
+50-molecule, short pre-screen rather than a design failure: the plan was always to promote to
+1200-FF or 1600-FF scale, where TFI's boolean classification and FFI can actually fire
+(\S\ref{part:descriptors}), once the 50-FF pre-screen showed the anisotropy contrast working at all.
+
+An independent cross-check strengthens the result. The external, unvendored descriptor suite is the
+same tool used to build every reference number in Part~\ref{part:descriptors} and
+\S\ref{sec:redundancy}, and it is one this fork's own loss never trains against directly. Running it on
+the final reference trajectory of this same run shows the optimized 50-FF structure passing five of TFI's six
+official pass/fail criteria, scoring as good as or better than the genuine Martini~2.1-E tube reference
+on asphericity, eigenvalue ratio, and angular uniformity by the descriptor suite's own statistic (the
+largest single gated cluster, a different reduction from the size-weighted mean the fork's loss
+actually optimizes). The one criterion that fails, hollowness, also fails for the genuine Martini~2.1-E
+tube reference itself, for the same documented reason (\S\ref{part:descriptors}): this is a known tool
+limitation at FF's bead spacing, not a structural failure specific to this run.
+
+\subsection{Why a shape loss breaks the lockstep: the covariance argument, and two further routes not
+yet built}
+\label{sec:lockstep-mechanisms}
+
+The strategy report does not leave the lockstep-breaking result of \S\ref{part:strategy} as an
+empirical observation alone; it also derives, in the same reweighting language as
+\S\ref{part:engine}'s gradient formula, \emph{why} adding a shape term breaks a coupling that AP alone
+could not. Writing the per-system loss as $L(s) = L_{\text{AP}}(s) + L_{\text{morph}}(s)$ over the
+scale vector $s = (s_{\text{arom}}, s_{\text{aromW}}, s_{\text{bbW}})$, the sensitivity of any reweighted
+observable to one scale is a reweighted covariance between that observable and the per-frame energy
+derivative with respect to that scale: $\partial\langle O\rangle/\partial s_g = -\beta\,
+\text{Cov}_w(O, \partial\Delta E/\partial s_g)$. Under AP alone, $O = \text{AP}$ responds to the
+\emph{sum} of aromatic-water and backbone-water contact loss, so
+$\partial\Delta E/\partial s_{\text{aromW}}$ and $\partial\Delta E/\partial s_{\text{bbW}}$ look the
+same to it, the two gradients are nearly equal, and the two scales update identically: the lockstep.
+Adding a shape term with $O = \text{asphericity}$ or $O = \text{sphericity}$ changes this, because the
+two water groups affect shape differently: desolvating the termini ($s_{\text{bbW}}$) collapses the
+lumen (sphericity rises, asphericity falls), while desolvating the aromatic-water contact
+($s_{\text{aromW}}$) mainly tightens aromatic packing (asphericity rises). The two covariances are then
+different, the two gradients separate, and the two water scales diverge, exactly as measured in
+Table~\ref{tab:aptfi-run}'s divergence row. No reparameterization of the trainable space is required
+for this first mechanism; the shape objective alone supplies the missing distinguishing information.
+
+Two further mechanisms are proposed in the same report but were not built by the date of its own
+9~July~2026 report, and are not implemented in any fork as of the sources consolidated here. Both
+remain open, concrete next steps, not settled results, and are recorded here so a reader
+deciding whether to reopen this line of work does not have to re-derive them.
+
+\textbf{Decouple the confounded group directly.} Split \texttt{backbone\_water} into
+\texttt{charged\_termini\_water} and \texttt{neutral\_backbone\_water}, the same split the v2 strategy
+report proposes independently for chemistry reasons (\S\ref{part:targets}). For FF alone this isolates
+the terminus-hydration knob that must stay high to keep a hollow wall open; the two proposals are
+complementary rather than duplicated, because the covariance mechanism above makes the \emph{objective}
+able to distinguish the two knobs, while this split makes the \emph{parameter space itself} carry the
+distinction explicitly, which starts to matter once longer peptides make ``terminus'' and ``internal
+backbone'' genuinely different beads.
+
+\textbf{Reparameterize as an explicit magnitude and direction.} Rewrite the three log-scales as one
+overall stickiness magnitude $m \geq 0$ and a direction $d$ on the unit simplex, so that shape is
+carried entirely by $d$ and overall cohesion entirely by $m$. Sweeping $d$ at fixed $m$ would map the
+morphology landscape directly, answering with a figure whether different interaction \emph{ratios}
+really do produce different shapes, independent of how sticky the system is overall. The report
+proposes a companion diagnostic script for exactly this sweep and an inequality regularizer that keeps
+the termini scale from dropping low enough to close the lumen. Because this reparameterization is a
+genuine change of coordinates, not a new physical assumption, it would also work as a
+publishable diagnostic in its own right, independent of whether it changes the fork's headline result.
+
+\subsection{The three forks compared, and a risk register for reading any future run}
+
+Table~\ref{tab:forkcompare} restates the \texttt{AP\_TFI} design report's own comparison across all
+three FF-specific forks built to date, because the differences are easy to lose once only the newest
+fork's own documentation is read.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{L{2.6cm}L{3.1cm}L{3.1cm}L{4.0cm}}
+\toprule
+\textbf{} & \textbf{\texttt{FF\_self\_assembly}} & \textbf{the deleted descriptor fork} &
+\textbf{\texttt{FF\_self\_assembly\_AP\_TFI}}\\
+\midrule
+trainable parameters & 3 grouped LJ-$\varepsilon$ scales & same & same\\
+top-down target & AP only, full weight & AP (full weight) + 5 descriptors logged, null targets & AP
+guardrail (weight 0.15) + 5-axis morphology contrast in the loss\\
+shape computed by & n/a & external conda \texttt{Descriptors} suite, subprocess & in-repo
+(\texttt{observables/shape.py}, numpy/scipy); the external suite is kept for logging only\\
+loss weighting & equal split via the number of top-down targets & same equal split & explicit per-term
+weights, never diluted by how many other targets are configured\\
+curriculum & none & none & sigmoid gate on the reweighted extent axis\\
+lockstep-breaking & no (documented: \texttt{aromatic\_water} vs.\ \texttt{backbone\_water}, 0.885 vs.\
+0.887) & no (same failure; descriptors not in the loss) & yes, measured (Table~\ref{tab:aptfi-run})\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{The three FF-specific forks compared feature by feature (\S5 of
+\texttt{FF\_self\_assembly\_AP\_TFI\_explained}). The middle column is
+\texttt{FF\_self\_assembly\_descriptors/}, deleted 19~August 2026 (\S\ref{part:intro}); it is kept
+here under its original name because the comparison is historical.}
+\label{tab:forkcompare}
+
+The design report also names, in advance, the specific ways an optimization run can look successful
+while being wrong, and states a detector and a mitigation for each. Table~\ref{tab:riskregister}
+restates this risk register, because it is exactly the checklist a reader should apply to any future
+run's logs before trusting a reported improvement.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{L{2.6cm}L{3.6cm}L{3.3cm}L{3.3cm}}
+\toprule
+\textbf{failure mode} & \textbf{symptom} & \textbf{detector} & \textbf{mitigation}\\
+\midrule
+over-sticky compaction & extent rises, asphericity falls, sphericity rises & the AP-walk signature
+itself (Table~\ref{tab:ap-walk}) & the contrast loss; cap the drift regularizer\\
+premature packing & mature-tube terms improve from frame~0 & a morphology term active before the
+Tier-0 extent gate has opened & curriculum gating (\S\ref{sec:aptfi-design})\\
+endpoint bias & only the final-frame metric looks good & compare the full trajectory series against the
+last-frame value alone & use trajectory-averaged reductions (Table~\ref{tab:reductions})\\
+chemistry aliasing & the two water scales co-move & the lockstep check (\S\ref{sec:lockstep-mechanisms})
+& the contrast loss, then a group split\\
+support collapse & $N_{\text{eff}}$ repeatedly low & the $N_{\text{eff}}$ log & resample sooner; slow
+the learning rate\\
+control leakage & GGG or GHK start aggregating & the anti-target AP check & a penalty weight on the
+anti-targets\\
+asphericity false-positive & asphericity rises but radial standard deviation exceeds 12~\AA{} (a thick
+rod) & the radial-standard-deviation term & the extent-gated shell band (Table~\ref{tab:tubetarget})\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{The strategy report's risk register (\S17): every named way an optimizer can look
+successful while solving the wrong problem, with the specific log or check that catches it and the
+specific design choice that prevents it.}
+\label{tab:riskregister}
+
+\subsection{What this fork had, and had not, done by the date of its own report}
+
+By 9~July 2026, the date of the last of these two sources, \texttt{FF\_self\_assembly\_AP\_TFI/} had
+validated its design mechanism on a cheap 50-FF pre-screen, cross-checked it against an independent
+tool, and produced the concrete, measured lockstep-breaking result its own design specifically
+predicted. It had not yet run a production optimization at 1200-FF or 1600-FF scale, the only scale at
+which TFI's boolean classification and FFI can genuinely fire and the fork's shape terms carry their
+full intended authority. Part~\ref{part:superseded} records what happened to this fork's larger-scale
+plans afterward.
+
+% ============================================================================
+\section{Where the Targets Came From: Two Rounds of Strategy Research}
+\label{part:targets}
+% ============================================================================
+
+\emph{Sources: \texttt{short\_peptide\_topdown\_target\_research} (18~May 2026) and
+\texttt{short\_peptide\_self\_assembly\_optimization\_strategy\_report\_v2} (29~May 2026).}
+
+\begin{notebox}
+\textbf{Editorial note on ordering.} Both of this part's sources were written in May 2026, before
+Part~\ref{part:strategy}'s June and July work. They are placed after Part~\ref{part:strategy} here,
+out of strict date order, because they are broader and more exploratory: they survey the wider
+short-peptide panel and propose a role-based parameter and target taxonomy that Part~\ref{part:strategy}
+then tested, quantitatively, against real trajectory data for the one case (FF, the tube contrast pair)
+the project has actually built. Reading Part~\ref{part:strategy} first shows what the project measured
+and built; reading this part second supplies the wider roadmap that work sits inside, most of which
+remains unexecuted for any peptide beyond FF.
+\end{notebox}
+
+\subsection{The May target-research note: a literature-first survey}
+
+The earlier of the two sources is a research-only pass through this project's wider literature
+collection (organized at the time into \texttt{Resources/} and \texttt{Secondary Resources/}
+folders), aimed at answering one question: what should replace aggregation propensity as a top-down
+target. Its conclusions are reached from reading the literature, not from this project's own
+trajectory data, anticipate several of Part~\ref{part:strategy}'s later, data-grounded findings. The
+2023 Accounts of Chemical Research review of short-peptide self-assembly in the Martini family (van
+Teijlingen, Smith \& Tuttle) already states that AP remains the standard screening metric but that
+further descriptors are needed to characterize the resulting aggregate; the 2024 fibril-stability paper
+(Iscen et al., \emph{Biomacromolecules}) adds a sharper warning that very high aggregation propensity
+can still be physically wrong, producing misaligned or unstable fibrils rather than the correct
+ordered structure. The note organizes its target recommendations into three layers by how broadly they
+transfer: transferable whole-system targets (normalized largest-cluster fraction, cluster-size
+dispersion, hydrophobic burial fraction, shape anisotropy, and, where experimental data exist,
+scattering-derived shape features); morphology-selective targets (normalized descriptor occupancy
+fractions, a hollow-core metric, tube or vesicle radius and wall thickness, fibre persistence length,
+sheet coverage); and chemistry-specific root-cause targets (aromatic stacking order, backbone
+alignment, terminal-water exposure, charge-contact balance). Its concrete first-wave recommendation, to
+use AP as a low-weight guardrail plus normalized morphology occupancies, largest-cluster fraction, shape
+anisotropy, and hydrophobic burial, is close in spirit, though not in the specific pair of axes, to
+what Part~\ref{part:strategy}'s later work actually measures and builds.
+
+\subsubsection{The wider literature this note surveyed}
+\label{sec:bibliography}
+
+Because this note is the only one of the thirty sources that classified the project's broader
+literature collection into what is directly usable and what is background, its classification is
+restated here so the citations remain reachable from this
+report alone. Table~\ref{tab:biblio-direct} lists every paper the note calls directly relevant to
+short-peptide self-assembly target design, beyond the five papers already covered in full in
+Parts~\ref{part:engine}--\ref{part:evidence}.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{L{5.6cm}L{7.8cm}}
+\toprule
+\textbf{paper} & \textbf{why it is directly relevant}\\
+\midrule
+Souza et al., \emph{Nat.\ Methods} 2021: the Martini~3 paper & the force-field background for why
+Martini~3 improved general protein behaviour while changing the interaction balance this project has
+to repair\\
+van Teijlingen, Smith \& Tuttle, \emph{Acc.\ Chem.\ Res.} 2023: short-peptide self-assembly in the
+Martini family & states that AP is the field's standard screening metric but that further descriptors
+are needed to characterize the aggregate (\S\ref{sec:bibliography} above)\\
+Spinti, Nunes \& Melo, \emph{Chem.\ Phys.\ Lett.} 2023: Martini~3 peptide interaction limitations &
+shows that fixing over-aggregation can overshoot into under-association, pointing to a
+hydrophobicity/polarity imbalance as the root cause\\
+Cabezon, Garc\'{i}a-Fandi\~{n}o \& Pi\~{n}eiro, \emph{JCTC} 2025: Ma(r/s)tini~3 for cyclic peptides &
+shows that directionality and specific interaction geometry matter once the target morphology is
+constrained\\
+\emph{Nanomaterials} 2023: diphenylalanine nanotube self-assembly and chirality & relevant for
+morphology-specific targets such as tube handedness and nanotube geometry\\
+Iscen et al., \emph{Biomacromolecules} 2024: fibril stability and amyloid aggregation & shows that
+AP-like aggregation strength alone is not enough, since excessive aggregation can still give misaligned
+or unstable fibrils\\
+Hosseini \& van der Spoel, \emph{J.\ Phys.\ Chem.\ Lett.} 2024: ``Martini on the Rocks'' & argues
+Martini~3 can miss specific interactions needed for peptide crystals and $\beta$-sheet-rich structures;
+backbone distances and specific packing are implicated\\
+arXiv 2307.09169: large self-assembly prediction dataset using CGMD and AP labels & evidence that AP
+is still common in the field but insufficiently rich as a sole target\\
+Swanson et al., \emph{PCCP} 2024: Martinoid, the peptoid Martini force field & a related force-field
+adaptation for sequence-specific self-assembly chemistry\\
+Conway et al., \emph{Mol.\ Syst.\ Des.\ Eng.} 2020: transferable amino-acid CG models in explicit
+solvent & a transferability benchmark and support for chemistry-aware non-bonded groups\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{Every paper the target-research note (\S1.2--1.3) classifies as directly relevant to
+short-peptide self-assembly target design, restated in full because this note is the only one of the
+thirty sources that surveys this literature.}
+\label{tab:biblio-direct}
+
+A second tier covers transferability and coarse-graining methodology rather than short-peptide
+self-assembly specifically, and is worth keeping as a reading list even though none of it entered this
+project's design directly: Kar \& Feig (\emph{Adv.\ Protein Chem.\ Struct.\ Biol.} 2014) on
+transferable coarse-grained protein modelling; Jarin, Newhouse \& Voth (\emph{JCTC} 2021, the
+``MARTINI hangover'' paper) arguing that a top-down model can fit its chosen observables while still
+getting the underlying enthalpy--entropy balance wrong, which then hurts temperature transferability;
+Shinkle et al.\ (\emph{JCTC} 2024) on thermodynamic transferability in graph-neural-network
+coarse-grained force fields; Greener \& Jones (\emph{PLoS ONE} 2021) showing that differentiable
+molecular simulation can in principle learn every parameter of a coarse-grained protein force field;
+and Majewski et al.\ (\emph{Nat.\ Commun.} 2023) on machine-learning coarse-grained potentials that
+preserve protein thermodynamics and metastable states. Two experimental-bridge reviews close the list:
+Hamley \& Castelletto (\emph{Adv.\ Colloid Interface Sci.} 2023, DOI
+10.1016/j.cis.2023.102959) on small-angle scattering for peptide nanostructures, and Narayanan, R\"{u}ter
+\& Olsson (\emph{Front.\ Bioeng.\ Biotechnol.} 2021, DOI 10.3389/fbioe.2021.654339) on multiscale
+structural elucidation of peptide nanotubes by X-ray scattering, both cited in
+\S\ref{part:targets} as the strongest true top-down observables once experimental data exist.
+
+The note's own third tier, roughly fifteen further papers on general machine-learning coarse-graining,
+mapping theory, and force-field methodology (VOTCA, relative-entropy training, mdCATH, and similar), is
+recorded in the note itself as background, not directly actionable, and is not restated here in
+the same detail, matching the note's own priority ranking.
+
+\subsection{The May v2 strategy report: codebase, theory, and a full-panel roadmap}
+
+The second, larger source is a full-length strategy report combining a codebase audit, a synthesis of
+four source papers (the Martini~3 assessment paper, the two all-atom FF papers of
+Part~\ref{part:evidence}, and the JAX-Martini engine paper of Part~\ref{part:engine}), and a detailed,
+staged roadmap for expanding the project from a single AP-only FF optimizer into a general
+short-peptide self-assembly workflow across the full seventeen-peptide panel the assessment paper
+studies. It states the same four-test identifiability framework Part~\ref{part:strategy}'s later report
+applies with real data (framewise, has ensemble support, sensitive to the trainable subset,
+non-redundant), and the same five global stage-advancement gates
+(\texttt{important.md} Q12 records the identical framework, confirming the two documents agree rather
+than duplicate independent reasoning): an observable-admission gate against measurement noise, a
+reweighting-overlap gate on $N_{\text{eff}}$, a mechanism gate requiring at least one extent, one
+geometry, and one chemistry-local metric to improve together (no stage passes on aggregation
+propensity alone), a transfer gate requiring held-out controls not to degrade, and a complexity gate
+that stops expanding the parameter space once new groups buy less than the measurement-noise floor.
+
+\subsubsection{A compact mathematical language for the peptide target stack}
+
+The report gives four candidate observables a precise formula each, and these formulas are the
+vocabulary the rest of this project's peptide-target discussion uses even where a later source states
+them only in words. Aggregation propensity itself is
+$\text{AP} = \text{SASA}_0/\langle\text{SASA}\rangle_{\text{tail}}$, the initial solvent-accessible
+surface area divided by its tail-window mean; the report's own position is that it should remain in the
+workflow only as a guardrail, because it is too weak to be the full objective (\S\ref{part:strategy}
+later derives exactly why). The largest-cluster fraction,
+$f_{\text{LC}}(t) = n_{\text{largest}}(t)/N_{\text{peptides}}$, is one of the strongest general-purpose
+assembly targets because it distinguishes genuine collective assembly from many small fragments. The
+hydrophobic burial fraction, $B_{\text{hyd}}(t) = 1 - S_{\text{hyd}}(t)/S_{\text{hyd}}(0)$, is more
+mechanistic than total SASA because it isolates one specific physical driver of self-assembly rather
+than all surface change together. Descriptor occupancy fractions follow the same normalization
+principle as \S\ref{part:descriptors}'s bead-versus-peptide distinction,
+$f_{\text{TFI}}(t) = n_{\text{tube}}(t)/N_{\text{peptides}}$ and similarly for the other four, and
+matter because raw descriptor totals are system-size dependent and therefore damage transferability.
+Finally, a gyration-tensor shape anisotropy,
+$\kappa^2 = 1 - 3\,(\lambda_1\lambda_2 + \lambda_2\lambda_3 + \lambda_3\lambda_1)/(\lambda_1+\lambda_2+\lambda_3)^2$,
+is proposed as a way to distinguish compact, planar, and elongated aggregates without committing to one
+exact morphology template; this is a different normalization from TFI's own asphericity
+(\S\ref{part:descriptors}) but the same underlying idea, computed one descriptor generation earlier.
+
+Table~\ref{tab:taxonomy} restates the report's own taxonomy of target classes by physical scale, the
+organizing structure behind every peptide-specific recommendation in
+\S\ref{sec:panel-strategy} below.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{L{2.4cm}L{2.2cm}L{4.4cm}L{2.2cm}L{2.4cm}}
+\toprule
+\textbf{target class} & \textbf{physical scale} & \textbf{what it resolves} & \textbf{identifiability
+under reweighting} & \textbf{recommended role}\\
+\midrule
+state-population targets & whole system & whether the ensemble is dispersed, oligomeric, or condensed &
+strong when competing populations are sampled & primary\\
+internal packing targets & interpeptide local structure & whether the dominant object is compact,
+planar, elongated, hollow, or layered & strong to moderate, depends on support & primary\\
+mesoscale geometry targets & dominant aggregate & whether assembly is stabilized by the right spacing,
+registry, and contact pattern & moderate but highly diagnostic & secondary primary layer\\
+experiment-linked targets & directly measured morphology signatures & whether the simulation matches
+what ultimately matters experimentally & moderate to weak initially, stronger late & late primary or
+bridge target\\
+anti-targets and selectivity targets & across systems or components & whether gains come from the right
+chemistry rather than generic stickiness & strong when controls are included & primary safeguard\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{The v2 report's taxonomy of peptide target classes (Table~1), organized so that a
+thesis-quality loss contains at least one state-population metric, one geometry metric, one
+chemistry-sensitive packing metric, and one anti-target layer before it can claim mechanistic
+resolution instead of collapsing onto one overused scalar.}
+\label{tab:taxonomy}
+
+\subsubsection{The proposed non-bonded parameter expansion}
+
+The report's most consequential single recommendation is that the FF fork's three trainable groups
+(\texttt{aromatic\_ff\_ff}, \texttt{aromatic\_water}, \texttt{backbone\_water}) are structurally
+confounded once the panel extends beyond FF, because one scale factor is being asked to represent more
+than one distinct physical ambiguity at once: \texttt{backbone\_water} conflates charged-terminus
+hydration with neutral mid-backbone hydration, which only differ once a peptide is longer than a
+dipeptide, and the FF-style aromatic bead mask misses the extra aromatic and heteroatom-bearing beads
+Trp- and Tyr-containing peptides carry. Its proposed fix is a staged, role-based expansion to nine named
+groups defined by chemical function rather than by peptide identity: \texttt{aromatic\_aromatic},
+\texttt{aromatic\_water}, \texttt{charged\_termini\_water}, \texttt{neutral\_backbone\_water},
+\texttt{charged\_sidechain\_water}, \texttt{heteroatom\_water}, \texttt{aromatic\_charged},
+\texttt{aromatic\_aliphatic}, and \texttt{aliphatic\_water}, released in four chemistry-staged
+tranches as the panel widens from FF to W/Y-rich dipeptides, to charged tripeptides, to the aliphatic
+and Pro-containing cases.
+
+\begin{notebox}
+\textbf{Two different ``nine groups.''} A reader who encounters both this report's nine role-based
+groups and \texttt{FF\_self\_assembly\_PMF/}'s later nine trainable groups (\texttt{split\_5to9p},
+built 16~August 2026, well after these two sources and outside their date range) should not conflate
+them: they are nine groups of a different kind. This report's nine are a proposed \emph{chemical-role}
+split, intended to widen as the peptide panel widens beyond FF. The PMF fork's actual nine are a
+\emph{bead-size} split of FF's own three ring-facing groups into their Small and Tiny halves, built to
+resolve one identifiability question inside FF alone (\texttt{important.md} Q42), and applied to no
+peptide beyond FF. The role-based expansion this report proposes has not been built for any peptide.
+\end{notebox}
+
+\subsubsection{Bonded parameters and atomistic reference data}
+
+On both remaining questions, the report reaches the same position \texttt{important.md} later records
+as locked decisions (Q1--Q2, Q13); it is stated here in its own reasoning, not restated as settled
+fact. Bonded parameters should stay fixed for the first campaign across most of the panel, because
+top-down morphology losses are local-geometry-blind: many different bonded parameter combinations can
+produce similar high-level assembly statistics, so opening bonded degrees of freedom before the
+non-bonded chemistry is well represented adds an extra, poorly constrained compensation channel rather
+than trustworthy new resolution. FF and PFF (proline-containing) are named as the two justified early
+exceptions, and only once non-bonded rebalancing has already been tried and a residual failure still
+points specifically at local packing registry, aromatic planarity, or backbone spacing. Atomistic
+reference data are not required to start a top-down-only first campaign. DiffTRe only needs a
+differentiable energy model, sampled reference states, framewise observables, and target values, none
+of which must come from atomistic simulation. The report instead recommends a phased introduction: no
+atomistic terms in the first campaign's loss, a minimal atomistic validation set for a handful of
+anchor peptides once the first non-bonded pass shows gains, and atomistic regularizers only if and when
+bonded refinement is opened. Table~\ref{tab:aa-roles} restates the report's own four-role framework for
+when and how atomistic data should enter the project at all, because ``do you need atomistic data'' is
+the wrong question on its own: atomistic data answer different scientific questions depending on which
+role they play, and the right question is which ambiguity a given atomistic dataset would remove.
+
+\begin{center}
+\small
+\begin{tabular}{L{2.4cm}L{4.4cm}L{4.4cm}L{2.7cm}}
+\toprule
+\textbf{role} & \textbf{scientific question answered} & \textbf{best data type} & \textbf{when to use
+it}\\
+\midrule
+no-atomistic bootstrapping & can peptide-aware grouped non-bonded corrections already repair the main
+Martini~3 failure modes? & top-down peptide observables only & first campaign\\
+atomistic as validation & did the optimizer fix the right mechanism, not just find a sticky
+basin? & dimer PMFs, pair RDFs, orientation ensembles & after the first successful top-down gains\\
+atomistic as a weak regularizer & can local geometry be restrained while opening bonded parameters? &
+monomer bond-angle distributions, selected dimer contact geometry & only for targeted bonded
+refinement\\
+atomistic in the main loss & can a small anchor subset be refined against both top-down and bottom-up
+information at once? & carefully curated monomer, dimer, and small-oligomer references & late-stage
+refinement only\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{The four roles atomistic reference data can play (v2 report, Table~7), making explicit
+that a dimer PMF is not a substitute for a mature-aggregate atomistic simulation and a monomer
+bond-angle distribution is not a substitute for an assembly target: each role removes a different
+ambiguity, so the useful question is always ``which ambiguity, with which minimal dataset,'' never a
+blanket yes or no.}
+\label{tab:aa-roles}
+
+The report is equally explicit about how an apparently successful optimization run can still be
+scientifically wrong, naming five distinct kinds of degeneracy any peptide target designer should watch
+for: \emph{AP degeneracy}, where similar AP values correspond to tubes, vesicles, fibres, compact
+droplets, or solid-like aggregates alike; \emph{largest-cluster degeneracy}, where a near-unity cluster
+fraction does not distinguish a correctly ordered morphology from one large amorphous object;
+\emph{descriptor degeneracy}, where raw descriptor totals silently mix morphology with system size and
+concentration, so only normalized occupancies are transferable; \emph{support degeneracy}, where a
+well-motivated morphology target is still uninformative if the reference ensemble never visits that
+morphology class; and \emph{chemistry aliasing}, where even a physically meaningful target can mislead
+the optimizer if several distinct mechanisms are fused into one grouped non-bonded scale. It is the same
+aliasing that Part~\ref{part:strategy} later measures directly as the water-scale lockstep.
+
+\subsubsection{The full-panel strategy, condensed into one table}
+\label{sec:panel-strategy}
+
+The v2 report devotes four separate tables to the assessment paper's full seventeen-peptide panel,
+split by chemical class (aromatic zwitterionic dipeptides, aliphatic-aromatic dipeptides, anionic
+aromatic amphiphiles, cationic aromatic tripeptides, negative controls and coassemblies), and
+Part~\ref{part:strategy}'s later report adds one further table of the same kind specifically for the
+subparameters that mislead per peptide. Because the same peptide-by-peptide information appears across
+both sources, it is merged here into the single master table below, which states, per peptide or
+peptide class, its experimentally reported morphology, the Martini~3 failure mode the assessment paper
+attributes to it, which observables are genuinely positive signals for it, which of those same
+observables would actively mislead if applied to that peptide, and which non-bonded parameter family
+the first training pass on that peptide should emphasize.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{L{1.5cm}L{2.0cm}L{2.9cm}L{3.1cm}L{3.1cm}L{2.3cm}}
+\toprule
+\textbf{peptide(s)} & \textbf{exp.\ morphology} & \textbf{M3 failure mode} & \textbf{positive signals} &
+\textbf{signals that mislead} & \textbf{group emphasis}\\
+\midrule
+FF, FW & tube / vesicle & too soluble; wrong aromatic packing & asphericity$\uparrow$, VFI
+sphericity$\downarrow$, radial-std.\ band, hollow-soft & fibrillar order parameter (unreliable for
+radial tubes); SFI (fires on tubes too) & aromatic--aromatic $\uparrow$; termini kept \emph{wet}\\
+WF, WW & amorphous aggregate & W/termini overshoot risk after rescue & ADI extent, burial; \emph{low}
+asphericity is the correct target & asphericity$\uparrow$/TFI/FFI (would force the wrong order) &
+heteroaromatic(W)--water; avoid over-ordering\\
+IF & fibre (paper's own fix fails here) & aromatic-only rescue is not enough; Ile drive missing & FFI
+shape ratio 1, asphericity & aromatic-only tuning (masks, does not fix, the missing aliphatic drive) &
+aromatic--aliphatic, aliphatic--water\\
+DFF & aggregate & charge--aromatic balance keeps it too soluble & ADI, SFI/curvature balance,
+charge-contact & TFI (not a tube) & charged-side-chain--aromatic balance\\
+FFD & fibre / ribbon & wrong dimensionality, not only weak aggregation & FFI shape ratio 1, SFI
+(ribbon), shape ratio 2 (lath) & hollow-core signal (not hollow) & charge--aromatic dimensionality\\
+FFF & solid / crystal-like & aggregates, but chooses the wrong ordered class & ADI extent, \emph{low}
+hollow occupancy, packing RDF peaks & TFI hollow$\uparrow$ (solid, not hollow) & aromatic--aromatic;
+order, not cavity\\
+KFF, KYF, KYW, KYY & fibre & needs aromatic cohesion without over-solvating charge & FFI shape ratio 1,
+fibrillar order (axial), asphericity, charge-contact & TFI hollow; VFI sphericity (fibre $\neq$ ball) &
+aromatic--charged, charged-side-chain--water, (Tyr/Trp) heteroatom--water\\
+GGG, pure GHK & solution & n/a (must stay soluble) & AP $\approx 1$ (anti-target), low ADI & any
+positive morphology term & none (solubility control)\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{Merged peptide-by-peptide strategy, combining the v2 report's four class-specific
+tables (\S6.8) and the later strategy report's molecule-by-molecule reasoning (\S15) into one table so
+each peptide's guidance appears once. WF/WW is the sharpest illustration of the underlying principle:
+the same asphericity signal that is a positive target for FF is an active anti-target for WF/WW, because
+no subparameter is universally good. Its correct sign is set by the target morphology, never by the
+subparameter's identity alone.}
+\label{tab:panel-strategy}
+
+\subsubsection{The six-stage roadmap, and how the codebase would need to change to run it}
+
+The v2 report does not stop at recommending targets; it lays out a six-stage experimental design,
+restated in Table~\ref{tab:roadmap}, in which each stage carries an explicit scientific question, a
+limited parameter release, a fixed metric bundle, and a pass gate, so that model complexity only grows
+once the previous stage has actually earned it.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{C{0.6cm}L{3.3cm}L{3.1cm}L{4.0cm}}
+\toprule
+\textbf{stage} & \textbf{main question} & \textbf{parameter freedom} & \textbf{pass gate}\\
+\midrule
+0 & what does baseline Martini~3 get wrong for each peptide class and state point? & none & metrics are
+reproducible enough to be trusted as optimization targets\\
+1 & which observables are stable enough to admit into the training loss? & none & only robust
+observables graduate to training; fragile ones stay validation-only\\
+2 & can an FF-centred non-bonded release repair the canonical failure mode without control leakage? &
+aromatic-hydrocarbon, aromatic-water, charged-termini-water & FF improves on extent, morphology, and
+packing simultaneously while controls stay sane\\
+3 & do peptide-aware chemistry groups transfer beyond FF? & add heteroaromatic-water,
+aromatic-charged, charged-sidechain-water & gains exceed replicate noise and do not create FF-centric
+overfitting\\
+4 & are residual failures now local enough to justify atomistic anchors or selective bonded review? &
+same as Stage~3, plus optional atomistic validation terms & a small number of residual hypotheses
+remain and are mechanistically specific\\
+5 & is selective bonded refinement needed for a narrow subset such as FF or PFF? & one peptide-local
+bonded family at a time & bonded opening improves the target peptide without damaging transfer or
+controls\\
+\bottomrule
+\end{tabular}
+\end{center}
+\captionof{table}{The v2 report's six-stage roadmap (Table~8, condensed to four of its six columns for
+space; the ``core metrics and audits'' column, largely restated already in \S\ref{part:targets}'s
+running text, is omitted here). \S\ref{part:superseded} records that this roadmap has not been executed
+beyond Stage~0/1-level work on FF alone; every later fork has stayed on FF, and the panel expansion
+this table anticipates has not started.}
+\label{tab:roadmap}
+
+Implementing this roadmap, the report argues, does not require rewriting the existing driver: the
+codebase already separates target loading, simulation staging, trajectory analysis, frame reweighting,
+loss computation, and optimizer update cleanly enough that the roadmap can be layered on top. Its
+concrete first tranche of code changes, in priority order, is to normalize every descriptor output to a
+peptide-count fraction before it enters any loss; add cheap, in-repository common observables (largest-
+cluster fraction, cluster dispersion, burial, anisotropy) so they do not require the full external
+descriptor pipeline on every reference refresh; replace the FF-specific aromatic-bead selection with a
+topology-derived, role-based mask so Trp- and Tyr-bearing peptides are visible to the optimizer without
+new code per peptide; extend the YAML target schema so each target can declare its normalization,
+schedule, component identity, loss weight, and whether it is a guardrail, a primary driver, or a
+validation-only metric; and run the full descriptor suite on a coarser cadence than every inner
+iteration, once per resample or checkpoint rather than every approximate gradient step. The report's
+own proposed loss shape formalizes this as a three-tier sum,
+\begin{equation}
+  L = \sum_{k \in \text{primary}} \lambda_k\,\phi_k(\hat O_k - O_k^\star) \;+\;
+      \sum_{m \in \text{guardrail}} \lambda_m\,\phi_m(\hat O_m - O_m^\star) \;+\;
+      \lambda_{\text{AA}} R_{\text{AA}} + \lambda_{\text{drift}} R_{\text{drift}},
+\end{equation}
+with the primary layer driving mechanism, the guardrail layer preventing pathological compensation, an
+atomistic regularizer $R_{\text{AA}}$ that only enters once atomistic anchors are justified, and a
+drift regularizer $R_{\text{drift}}$ that penalizes moving too far from the parent Martini-3
+parameterization. The \texttt{FF\_self\_assembly\_AP\_TFI} fork's own loss (\S\ref{sec:aptfi-design})
+realizes the primary-plus-guardrail half of this shape directly, three years of code evolution later;
+its curriculum gate is a specific, working instance of the ``schedule'' field this section proposes in
+the abstract, built about six weeks after this roadmap was written.
+
+\subsection{Final recommendation of the two reports}
+
+Both sources converge on the same six-point position, restated here once instead of in each source's
+own words twice: keep the DiffTRe engine and its reweighting logic unchanged; replace the single AP
+scalar with a layered stack built from an extent term, a morphology term, and a chemistry-specific
+root-cause term, never trained on any one of these alone; expand the trainable non-bonded space from
+FF's three groups to a staged, role-based family as the panel widens; keep bonded parameters fixed for
+most peptides in the first campaign, opening them only for FF and PFF once non-bonded rebalancing has
+already been tried; treat atomistic reference data as a later validation and regularization layer, not
+a first-campaign prerequisite; and advance the peptide panel in a chemically staged order, FF first,
+then W-rich dipeptides, then one charge--aromatic tripeptide, then the full charged/heteroaromatic
+tripeptide set, then the aliphatic and proline cases, with GGG and GHK carried as negative controls
+throughout every stage, and coassemblies only once the single-peptide panel is stable.
+
+% ============================================================================
+\section{What Is Superseded and What Still Stands}
+\label{part:superseded}
+% ============================================================================
+
+This part is not chronological. It states, as of 20~August 2026, the day this report was written,
+which claims from the thirty consolidated sources the project has since confirmed, corrected, or set
+aside, and which still stand unchanged. Every row cites \texttt{important.md} or \texttt{update.md} for
+the fuller record; none of the corrections below required re-reading or re-writing any of the thirty
+source files themselves, per the rename and supersession conventions of \S\ref{part:intro}.
+
+\begin{center}
+\footnotesize
+\begin{longtable}{L{4.3cm}C{1.9cm}L{8.3cm}}
+\toprule
+\textbf{claim, from Parts II--VII} & \textbf{status} & \textbf{current position}\\
+\midrule
+\endfirsthead
+\multicolumn{3}{c}{\textit{(continued)}}\\
+\toprule
+\textbf{claim, from Parts II--VII} & \textbf{status} & \textbf{current position}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\texttt{FF\_self\_assembly\_descriptors/} is the thesis-spine fork (implied by four of the thirty
+sources) &
+\supersededtag &
+Deleted 19~August 2026, having never completed a production run. Its descriptor design continued in
+\texttt{FF\_self\_assembly\_AP\_TFI/}; see the rename note, \S\ref{part:intro}.\\[4pt]
+Aggregation propensity should be replaced by a morphology-aware target stack (Part~\ref{part:targets}
+and \S\ref{part:strategy}'s own design) &
+\standstag &
+Confirmed with real trajectory data, then implemented: the AP-versus-sphere mechanism
+(Table~\ref{tab:ap-walk}) and the lockstep-breaking result (Table~\ref{tab:aptfi-run}) are both
+measured, not merely argued.\\[4pt]
+\texttt{TFI.target = 1.0}, a single boolean-occupancy target proposed in earlier descriptor-driven
+work &
+\supersededtag &
+Superseded within \texttt{FF\_self\_assembly\_AP\_TFI/}'s own design (\S\ref{part:strategy}) by the
+continuous asphericity/sphericity contrast, because a fully dissolved reference ensemble never
+contains a tube frame, so the reweighted average and its gradient are both identically zero
+(\texttt{important.md} Q19, Q23).\\[4pt]
+The AP\_TFI fork's asphericity target, originally 0.70 &
+\supersededtag &
+Self-corrected to 0.62 within the fork's own 9~July 2026 report, once the size-weighted-mean vs.\
+largest-cluster-only distinction was found (\S\ref{part:strategy}).\\[4pt]
+The nine role-based non-bonded groups proposed in the v2 strategy report
+(\S\ref{part:targets}) &
+\supersededtag &
+Not built. \texttt{FF\_self\_assembly\_PMF/}'s actual nine trainable groups (16~August 2026) are a
+bead-\emph{size} split of FF's three ring groups, applied to FF alone. It is a different kind of split for
+a different purpose; see the note in \S\ref{part:targets}.\\[4pt]
+A production \texttt{FF\_self\_assembly\_AP\_TFI} run at 1200-FF or 1600-FF scale (planned at the close
+of \S\ref{part:strategy}) &
+\supersededtag &
+Not run at that scale. The whole descriptor-driven morphology route was set aside, without being
+disproven, in favour of a free-energy route (below).\\[4pt]
+The whole descriptor-driven loss architecture (Part~\ref{part:strategy} at length) &
+\supersededtag &
+Set aside 31~July 2026 after a colleague's non-equilibrium sampling objection: DiffTRe's reweighting
+identity requires reference frames drawn from the stationary distribution at $\theta_{\text{ref}}$, and
+this project's resampling loop warm-starts every fresh GROMACS run from the previous iteration's final
+structure, so the aggregate a run ends on was assembled under a \emph{sequence} of force fields, not
+under any one of them at equilibrium, and no observable read off such a trajectory, shape
+descriptors included, is exempt from that concern. Work continued instead in
+\texttt{FF\_self\_assembly\_PMF/}, which measures physical free-energy curves (a dimer potential of
+mean force, an 80-mer detachment curve, and a tube crystal-growth curve) by constructing the states of
+interest directly and sampling locally inside each, so that every measured quantity is an equilibrium
+quantity by construction. This does \emph{not} mean the AP-is-a-sphere-attractor diagnosis
+(Table~\ref{tab:ap-walk}) was wrong: that is a wrong-\emph{objective} finding, independent of the
+sampling concern, and it is why \texttt{FF\_self\_assembly\_AP\_TFI/} still fixes something real.
+\texttt{important.md}, \emph{project sampling objection} memory; \texttt{plan\_FF\_PMF.md}.\\[4pt]
+Bonded parameters should stay fixed for the first campaign; FF and PFF are the justified early
+exceptions (Part~\ref{part:targets}, \texttt{important.md} Q13) &
+\standstag &
+No bonded parameter has been opened in any fork to date.\\[4pt]
+Atomistic reference data are not required to start; a phased introduction is recommended
+(Part~\ref{part:targets}) &
+\standstag &
+Still not in any fork's main loss. \texttt{AA\_ref\_sim/} holds run-ready all-atom reference inputs at
+the paper's Step-0 state point; nothing has been run there (\texttt{rules.md} R4.1).\\[4pt]
+The chemically staged multi-peptide panel expansion order (Part~\ref{part:targets}) &
+\standstag\ (not started) &
+Only FF has been worked on, across every fork built so far. The recommended order remains the plan of
+record for whenever the panel widens.\\[4pt]
+Reaction-field electrostatics is the standard, low-GPU-memory Martini choice (Part~\ref{part:pme}) &
+\standstag &
+Every simulation setup across every fork still uses reaction field; it is the direct, structural reason
+the free-energy fork can run many concurrent umbrella-sampling windows on one GPU
+(\texttt{rules.md} R5.5).\\[4pt]
+Non-bonded interaction balance, not bonded geometry, is the first-order problem (Part~\ref{part:evidence},
+Part~\ref{part:targets}, \texttt{rules.md} R3.1) &
+\standstag &
+Re-examined quantitatively 20~August 2026 with measurements of the epsilon/sigma exchange rate
+(\texttt{important.md} Q61): training only the Lennard-Jones well depth $\varepsilon$ remains the
+right choice, and $\sigma$ in Martini~3 is better understood as a discrete bead-size class than as a
+free continuous parameter.\\
+\end{longtable}
+\end{center}
+
+\subsection{Where two sources disagree, and it is not resolved by either superseding the other}
+
+Within these thirty sources, the one place two documents give materially different guidance without
+either explicitly correcting the other is the treatment of the hollow-core (TFI hollowness) signal.
+The May target-research note lists a hollow-core metric among FF's ``highest-value special targets''
+(\S7.2, Tier~2), on paper reasoning: hollowness is conceptually the defining property of a tube. The
+later, data-grounded strategy report (\S\ref{part:strategy}, and Part~\ref{part:descriptors}'s own
+figure) finds the opposite empirically: the hollow classifier reads \emph{false} for the genuine
+tube-forming Martini~2.1-E reference trajectory itself, at both system sizes tested, for a specific,
+documented smoothing artefact, and is accordingly demoted to a small, soft, non-gating bonus in the
+fork the later report designs. This is not stated anywhere in the sources as the later report
+correcting the earlier one; the two simply reach different practical conclusions about the same signal,
+one from reasoning about what a tube conceptually is, the other from measuring what the tool actually
+reports on known tube-forming data. A reader relying on the May note alone would treat hollowness as a
+strong positive FF-tube signal; a reader relying on the July design would not. This report records both
+positions rather than silently picking one, per \S\ref{part:intro}'s stated policy on genuine
+disagreement.
+
+No other directly contradictory numeric or qualitative claim was found across the thirty sources during
+this consolidation; every other apparent overlap (most notably, the identical four-test identifiability
+framework stated independently by both the May v2 report and the June strategy report) is either the
+same conclusion reached twice, or an explicit, self-declared succession where the later document states
+that it takes precedence, not an unresolved conflict.
+
+\subsection{Two corrections outside the date range of these thirty sources, for cross-reference only}
+
+Two further corrections, made in the free-energy fork's own work in August 2026, are recorded in
+\texttt{important.md} but do not correct any claim actually made in the thirty sources consolidated
+here, because neither claim originates in this set. They are noted for a reader who cross-checks
+against \texttt{reports/session\_2026\_08\_13/}: an informal ``aggregation propensity above 4.0 means a
+collapsed blob'' threshold, used later in that separate report, was found to overstate the
+assessment paper's own phase-diagram data and has been corrected there (\texttt{important.md} Q55.4,
+\texttt{update.md}, 20~August 2026); and the bead set \texttt{SC3/TC3-Q3} was mislabelled, in three
+later documents outside this consolidation, as the assessment paper's ``second-best'' tube-forming set.
+The 0.54 tube fraction that label refers to actually belongs to a different bead set,
+\texttt{SC3/SC3-Q3} (\texttt{plan\_FF\_PMF.md}, \texttt{update.md}, 13~August 2026).
+
+% ============================================================================
+\section*{Appendix: Source Map}
+\addcontentsline{toc}{section}{Appendix: Source Map}
+\label{sec:appendix}
+% ============================================================================
+
+Every one of the thirty consolidated input files, its own stated or file date, and the part of this
+report that absorbed it. Dates are the date stated inside the document's own text where one exists;
+where a source states no internal date (the five figures, and every \texttt{.pdf} render of a
+\texttt{.md}/\texttt{.tex} source already dated elsewhere in this table), the file's own last-modified
+date is used instead and marked accordingly.
+
+\begin{center}
+\small
+\begin{longtable}{L{6.6cm}L{2.6cm}L{4.6cm}}
+\toprule
+\textbf{file} & \textbf{date} & \textbf{absorbed into}\\
+\midrule
+\endfirsthead
+\multicolumn{3}{c}{\textit{(continued)}}\\
+\toprule
+\textbf{file} & \textbf{date} & \textbf{absorbed into}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\texttt{\seqsplit{jax\_martini\_project\_report.md}} & May 2026 (stated) & Part~\ref{part:engine}\\
+\texttt{\seqsplit{jax\_martini\_project\_report.pdf}} & 4~May 2026 (file) & Part~\ref{part:engine}\\
+\texttt{\seqsplit{jax\_martini\_presentation.md}} & 5~May 2026 (file) & Part~\ref{part:engine}\\
+\texttt{\seqsplit{jax\_martini\_presentation.pdf}} & 5~May 2026 (file) & Part~\ref{part:engine}\\
+\texttt{\seqsplit{pme\_vs\_reaction\_field\_gpu\_memory.md}} & 18~May 2026 (file) & Part~\ref{part:pme}\\
+\texttt{\seqsplit{pme\_vs\_reaction\_field\_gpu\_memory.pdf}} & 18~May 2026 (file) & Part~\ref{part:pme}\\
+\texttt{\seqsplit{ff\_paper1\_initial\_aggregation\_summary.md}} & 11~May 2026 (file) & Part~\ref{part:evidence}\\
+\texttt{\seqsplit{ff\_paper1\_initial\_aggregation\_summary.pdf}} & 11~May 2026 (file) & Part~\ref{part:evidence}\\
+\texttt{\seqsplit{ff\_paper2\_oligomerization\_summary.md}} & 11~May 2026 (file) & Part~\ref{part:evidence}\\
+\texttt{\seqsplit{ff\_paper2\_oligomerization\_summary.pdf}} & 11~May 2026 (file) & Part~\ref{part:evidence}\\
+\texttt{\seqsplit{descriptors\_toolkit\_summary.md}} & 11~May 2026 (file) & Part~\ref{part:descriptors}\\
+\texttt{\seqsplit{descriptors\_toolkit\_summary.pdf}} & 11~May 2026 (file) & Part~\ref{part:descriptors}\\
+\texttt{\seqsplit{descriptor\_subparameters\_reference.tex}} & 18~June 2026 (stated) & Part~\ref{part:descriptors}\\
+\texttt{\seqsplit{descriptor\_subparameters\_reference.pdf}} & 18~June 2026 (file) & Part~\ref{part:descriptors}\\
+\texttt{\seqsplit{adi\_parameters\_reference.png}} & 17~June 2026 (file) & Part~\ref{part:descriptors}, Fig.~\ref{fig:adi}\\
+\texttt{\seqsplit{sfi\_parameters\_reference.png}} & 17~June 2026 (file) & Part~\ref{part:descriptors}, Fig.~\ref{fig:sfi}\\
+\texttt{\seqsplit{vfi\_parameters\_reference.png}} & 17~June 2026 (file) & Part~\ref{part:descriptors}, Fig.~\ref{fig:vfi}\\
+\texttt{\seqsplit{tfi\_parameters\_reference.png}} & 16~June 2026 (file) & Part~\ref{part:descriptors}, Fig.~\ref{fig:tfi}\\
+\texttt{\seqsplit{ffi\_parameters\_reference.png}} & 17~June 2026 (file) & Part~\ref{part:descriptors}, Fig.~\ref{fig:ffi}\\
+\texttt{\seqsplit{descriptor\_subparameter\_optimization\_strategy.md}} & 22~June 2026 (stated) & Part~\ref{part:strategy}\\
+\texttt{\seqsplit{descriptor\_subparameter\_optimization\_strategy.tex}} & 22~June 2026 (stated) & Part~\ref{part:strategy}\\
+\texttt{\seqsplit{descriptor\_subparameter\_optimization\_strategy.pdf}} & 22~June 2026 (stated) & Part~\ref{part:strategy}\\
+\texttt{\seqsplit{FF\_self\_assembly\_AP\_TFI\_explained.md}} & 9~July 2026 (stated) & Part~\ref{part:strategy}\\
+\texttt{\seqsplit{FF\_self\_assembly\_AP\_TFI\_explained.tex}} & 9~July 2026 (stated) & Part~\ref{part:strategy}\\
+\texttt{\seqsplit{FF\_self\_assembly\_AP\_TFI\_explained.pdf}} & 9~July 2026 (stated) & Part~\ref{part:strategy}\\
+\texttt{\seqsplit{short\_peptide\_topdown\_target\_research.md}} & 18~May 2026 (stated) & Part~\ref{part:targets}\\
+\texttt{\seqsplit{short\_peptide\_topdown\_target\_research.pdf}} & 18~May 2026 (stated) & Part~\ref{part:targets}\\
+\texttt{\seqsplit{short\_peptide\_self\_assembly\_optimization\_strategy\_report\_v2.md}} & 29~May 2026 (stated) & Part~\ref{part:targets}\\
+\texttt{\seqsplit{short\_peptide\_self\_assembly\_optimization\_strategy\_report\_v2.tex}} & 29~May 2026 (stated) & Part~\ref{part:targets}\\
+\texttt{\seqsplit{short\_peptide\_self\_assembly\_optimization\_strategy\_report\_v2.pdf}} & 29~May 2026 (stated) & Part~\ref{part:targets}\\
+\end{longtable}
+\end{center}
+
+Every file above still exists, unmodified, at its original path in \texttt{reports/}. This
+consolidation retired none of them; \S\ref{part:intro} and Part~\ref{part:superseded} state which are
+now better read for their historical record than for their live recommendations, and the decision to
+retire any of them is left to the user.
+
+\clearpage
+% ============================================================================
+\section*{Addendum (24 August 2026): The Anderson Crystal-Slab as a Possible Third Training Target}
+\addcontentsline{toc}{section}{Addendum (24 August 2026): Anderson Crystal-Slab as a Third Target}
+\label{sec:addendum-crystalslab}
+% ============================================================================
+
+This addendum is appended after this report's original consolidation and its Appendix; nothing above
+this point has been altered. Like the two entries in Part~\ref{part:superseded}'s own ``outside the
+date range'' section, it is from the free-energy fork's later work and does not correct any claim made
+in the thirty consolidated sources, because it does not originate in this set. Full record:
+\texttt{important.md} Q103.
+
+A re-examination of Anderson, Lake and McCullagh's own crystal-growth simulation (11~May~2026 summary,
+Part~\ref{part:evidence}) against a question this project asked in August 2026: could that paper's own
+crystal-slab geometry serve as a third free-energy training target, alongside the 80-mer and the tube of
+Part~\ref{part:targets}? A complete search of the paper's own text for every restraint it applies found
+none held during production. The only two kinds of restraint present are a bond-length constraint
+(SHAKE) and restraints applied during setup only, both explicitly removed before the equilibration
+buffer and before the production and umbrella-sampling runs the paper reports. The crystal fragment's
+own one-microsecond reference simulation is unrestrained; its stability is a measured result, the
+root-mean-square deviation of trimer and hexamer selections compared between two force fields, not an
+enforced one. This project's own two restrained free-energy targets, the 80-mer and the tube, were
+checked directly and use an identical restraint scheme to each other: every backbone bead held at a
+force constant of 1000~kJ/mol/nm$^2$, side chains free. This corrects an earlier, unverified assumption
+that the tube used a lighter scheme. Because Anderson's own force field holds the real crystal together
+without any restraint, and Martini~3 does not, there is no restraint recipe available to import from
+that paper into this one.
+
+A periodic, crystal-slab-shaped coarse-grained target was evaluated as a possible addition and set
+aside. The paper's own crystal fragment spans 168 molecules over seven layers, twenty-four molecules per
+layer. A coarse-grained version of the same physical lattice needs at least that scale to keep the
+simulation box wider than twice this project's own van der Waals cutoff, 1.1~nm, in the periodic plane,
+so it would almost certainly need more molecules than the 80-mer's eighty. That is a real, recurring
+cost, in both the reference trajectory and every reweighting step afterward, without a guaranteed
+training benefit: the 80-mer already resolves nine of nine trainable parameter groups against the
+dimer's five of nine (\texttt{important.md}, \emph{update rule sets step sizes} memory), so there is no
+unresolved group left for a larger system to unlock. Figure~\ref{fig:crystalslab} shows the geometry
+from the side; two further cross-sections and the full reasoning are recorded in \texttt{important.md}
+Q103.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.62\linewidth]{ff_crystal_slab_view_xz.png}
+\caption{One water-filled channel of the Anderson crystal slab, seen side-on. The channel is seven
+molecule layers tall, capped top and bottom by bulk water; every other channel in the sheet repeats this
+same structure, periodically, in the plane perpendicular to this page. The paper's own crystal-growth
+free-energy coordinate, labelled $Z$, is the distance between one fixed reference molecule (layer 6,
+teal) and one neighbour pulled away from it (layer 7, rose), scanned 3.5~\AA{} to 25.0~\AA{} in
+0.5~\AA{} steps, 33~ns of sampling per step. Geometry is schematic: ring spacing and bead size are not
+to crystallographic scale. Two further cross-sections, looking straight down the channel and the
+equivalent side-on cut rotated ninety degrees, are provided alongside this one as separate figures,
+\texttt{ff\_crystal\_slab\_view\_xy.png} and \texttt{ff\_crystal\_slab\_view\_yz.png}, in
+\texttt{reports/}.}
+\label{fig:crystalslab}
+\end{figure}
+
+\end{document}

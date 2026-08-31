@@ -10,39 +10,74 @@ __pycache__/
 
 # Output and reports (large, generated, user-specific)
 output/
-output_old/
+
 papers/
-reports/
 jax_martini_original/
+
+# reports/ holds large PDFs, figure dumps and LaTeX byproducts, but its SOURCES are
+# hand-written and represent real work. One of them (build_parameter_weighting.sh) was
+# deleted on 2026-08-22 during another session's tidy-up and was unrecoverable, because
+# a bare `reports/` rule means git has no copy of anything in there.
+#
+# So: ignore the contents, then re-include the sources. The directory re-includes are
+# NOT optional -- git never descends into an excluded directory, so `!reports/**/*.tex`
+# alone would never match. `.sh` is not re-included (2026-08-26): no `.sh` file anywhere
+# in the project is pushed, see the blanket `*.sh` rule below.
+reports/**
+!reports/
+!reports/**/
+!reports/**/*.tex
+!reports/**/*.py
 FF_self_assembly/targets/*
 FF_self_assembly_AP_TFI/targets/*
 FF_self_assembly_PMF/targets/*
-AA_ref_sim/
+AA_ref_sim_never_used_do_not_include_anywhere/
+Claude_Research/
 test/
 descriptor_plots_all/
 
-# The two measurement campaigns hold ~13 GB of GROMACS output: trajectories,
-# checkpoints, energies, per-window topologies. All of it is regenerable by each
-# folder's own build/run scripts. Only the scripts, the JSON results and the
-# figures go to GitHub.
-equilibrium_measurements_2026_08/**
-!equilibrium_measurements_2026_08/**/
-!equilibrium_measurements_2026_08/**/*.py
-!equilibrium_measurements_2026_08/**/*.sh
-!equilibrium_measurements_2026_08/**/*.json
-!equilibrium_measurements_2026_08/**/*.png
-
-phase0_preflight/**
-!phase0_preflight/**/
-!phase0_preflight/**/*.py
-!phase0_preflight/**/*.sh
-!phase0_preflight/**/*.json
-!phase0_preflight/**/*.png
+# PMF_prework/ (renamed 2026-08-24 from equilibrium_measurements_2026_08/) is excluded in full
+# (2026-08-26, at the user's explicit instruction) -- this reverses the 2026-08-24 design below
+# that re-included its .py/.sh/.json/.png, but nothing under PMF_prework/ has ever actually been
+# committed (`git log -- PMF_prework` is empty), so nothing in git history is lost by reversing
+# course. PMF_prework/phase0_preflight/ is a subfolder of PMF_prework/ (moved there 2026-08-24)
+# and is covered by this same blanket rule -- the separate top-level `phase0_preflight/**` block
+# that used to live here was a leftover from when it was a real top-level folder, and because
+# gitignore patterns with no leading slash match at any depth, that stale block was actively
+# re-including files under PMF_prework/phase0_preflight/ against this exclusion. Deleted.
+PMF_prework/
 
 # Markdown notes (thesis-local, not for GitHub)
 *.md
 !README.md
+# CLAUDE.md is the repo's own session-briefing file. It was briefly exempted from the *.md rule
+# on 2026-08-27 so it could travel with a clone; the exemption was withdrawn the same day at the
+# user's request, so the blanket *.md rule above now covers it and it stays local-only.
+markdowns/
+
+# No .sh file anywhere is pushed (2026-08-26), except the one this project's own setup
+# instructions tell a reader to run.
+*.sh
+!/jax-martini_self_assembly_environment.sh
+
+# Campaign scripts, their generated logs and their session prompts (2026-08-27). The blanket
+# *.sh / *.md rules already cover what lives there today; this makes the whole folder explicit so
+# a future file of any other type is covered too.
+FF_self_assembly_PMF/campaigns/
+
+# No .log file anywhere is pushed (2026-08-26).
+*.log
+
+# Large regenerable GROMACS binaries -- trajectories, checkpoints, energy files (2026-08-26).
+# Not .gro/.tpr/.itp: those are small structure/topology files this project's own
+# reproducibility docs rely on.
+*.xtc
+*.trr
+*.cpt
+*.edr
+*.tng
+
 # Analysis frame caches (regenerated on demand)
 **/.identifiability_*cache*.npz
+**/.two_profile_frames_cache.npz
 FF_self_assembly_PMF/mdout.mdp
-research-loop-skeleton.zip

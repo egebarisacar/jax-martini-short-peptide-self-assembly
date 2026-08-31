@@ -1,0 +1,1595 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=NavyBlue,urlcolor=NavyBlue]{hyperref}
+\usepackage[dvipsnames]{xcolor}
+
+\definecolor{good}{HTML}{2A9D5C}
+\definecolor{bad}{HTML}{C1443C}
+\definecolor{tgt}{HTML}{1B6CA8}
+\definecolor{lightgrey}{HTML}{F4F4F4}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+
+\newcommand{\keybox}[1]{%
+  \begin{center}\fcolorbox{good}{white}{\parbox{0.94\textwidth}{\vspace{2pt}#1\vspace{2pt}}}\end{center}}
+\newcommand{\warnbox}[1]{%
+  \begin{center}\fcolorbox{bad}{white}{\parbox{0.94\textwidth}{\vspace{2pt}#1\vspace{2pt}}}\end{center}}
+
+\newcommand{\resultfig}[3]{%
+  \begin{figure}[htbp]\centering
+  \includegraphics[width=#2\textwidth]{#1}
+  \caption{#3}\end{figure}}
+
+\title{\vspace{-1.5cm}\textbf{Changing the target of the force-field optimisation}\\[4pt]
+\large From ``did the molecules clump together?'' to\\
+``how strongly do two molecules actually stick?''}
+\author{Ege Baris Acar \\ \small Master's thesis, TU Munich}
+\date{8 August 2026}
+
+\begin{document}
+\maketitle
+
+\vspace{-0.8cm}
+
+\begin{center}
+\fcolorbox{black!30}{lightgrey}{\parbox{0.95\textwidth}{\vspace{3pt}
+\textbf{What this document is.} A record of a decision to change what the optimiser is
+aiming at, why, and the measurements that were run \emph{before} writing any code to check
+that the new idea works. Everything here is either measured on this machine or read from a
+named file. Written in plain language on purpose.
+\vspace{3pt}}}
+\end{center}
+
+\tableofcontents
+
+\newpage
+\section{Summary in one page}
+
+\textbf{The problem.} The optimiser currently tunes Martini~3 by running 1200 diphenylalanine (FF)
+molecules in a box, waiting to see how much they clump together, and comparing that to a target
+number. In August we measured that this never actually finishes: the amount of exposed peptide
+surface was still changing after 2.1~microseconds of accumulated simulation. So the optimiser was
+never measuring \emph{what the force field does} -- only \emph{how far it had got by the time we
+stopped watching}.
+
+\textbf{The change.} Instead of measuring clumping, measure the free energy of two FF molecules
+sticking to each other. This is done by putting two molecules in a small box, attaching a spring
+between them that holds them at a chosen distance, and repeating for 31 different distances. Nothing
+has to spontaneously happen, so the answer is an equilibrium property by construction. It also costs
+15--25~minutes instead of 12--86~hours.
+
+\textbf{Everything else stays the same.} The optimisation algorithm, the reweighting mathematics, the
+way parameters are represented, the parallelisation, the file layout -- unchanged. Only the
+simulation that generates the reference data and the number extracted from it change.
+
+\textbf{Five checks were run before writing any code}, using files already on disk plus about one hour
+of computer time:
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+\item \textbf{The new mathematics works.} The differentiable way of building the free-energy curve
+      agrees with the standard tool to \textbf{0.22~kJ/mol on average}.
+\item \textbf{The measurement can tell good force fields from bad ones.} A published Martini~3
+      parameter set that is \emph{known} to build FF nanotubes has a well \textbf{6.7 times deeper}
+      than stock Martini~3, which does not aggregate at all.
+\item \textbf{The parameters move the measurement enough.} A 10\,\% change in one interaction family
+      moves the curve by 0.7--3.4~kJ/mol, against a measurement uncertainty of about 1~kJ/mol -- so
+      three of the four families clear it in a single small step, and the fourth clears it at the
+      step size the published fix actually asks for.
+\item \textbf{Not all four parameters can be determined from the curve alone.} An obvious second
+      measurement was proposed to fix this -- and then \emph{measured, and rejected}, because the
+      target and the starting point turn out to be identical on it. So the plan was cut back from
+      four trained parameters to two, with the limitation stated openly.
+\item \textbf{The cheap 31-window protocol gives the same answer as the expensive one.} Direct
+      simulation puts stock Martini~3 at \textbf{0.58 $\pm$ 0.14~kJ/mol}, against 0.55 and 0.41 from
+      the two August protocols, at a small fraction of the cost.
+\end{enumerate}
+
+\textbf{What this will \emph{not} do.} It will not, by itself, produce nanotubes. A two-molecule
+measurement cannot describe a many-molecule structure. It is step one of four, and each step is
+checked before the next begins.
+
+\newpage
+\section{Where we were}
+
+\subsection{How the current optimiser works}
+
+\resultfig{../../phase0\_preflight/figures/F1_old_loop.png}{1.0}
+{The current optimisation loop. The blue boxes are the machinery that works well and is being kept.
+The red boxes are where the August measurements found problems.}
+
+The mathematics in step~5 is worth understanding because it is kept unchanged. You cannot
+differentiate through a molecular dynamics simulation, so instead the simulation is run once, the
+snapshots are frozen, and then you ask: \emph{if I changed the interaction strengths slightly, how
+much more or less likely would each frozen snapshot have been?} Each snapshot gets a weight, the
+prediction is a weighted average, and only the weights depend on the parameters. That makes the
+prediction differentiable even though the simulation is not. This is called DiffTRe.
+
+\subsection{What the August campaign measured}
+
+Three findings from \texttt{equilibrium\_measurements\_2026\_08} drive everything that follows.
+
+\textbf{One: the reference simulations never reach equilibrium.} Across 28 rounds of resimulation
+covering 2.1~microseconds, the exposed peptide surface fell from 190 to 77~nm$^2$ and was still
+falling at the last round. Both safety checks were blind to it: the check that looks inside a single
+simulation passed 24 times out of 28, because a 75-nanosecond window cannot see a drift that takes
+the whole run; and the effective-sample-size check measures something different, so it sat at 30.0
+out of 30 and never once triggered.
+
+\textbf{Two: Martini~3's failure is thermodynamic, not a matter of patience.} Given a preformed
+80-molecule aggregate, Martini~2.1 holds it together, while Martini~3 breaks it into 13 fragments
+within 5~nanoseconds. Taking a cluster apart crosses no barrier, so ``it just needs longer
+simulation'' is retired.
+
+\textbf{Three: the dimer free energy separates the force fields cleanly.} This is the measurement
+this whole document builds on.
+
+\resultfig{../../phase0\_preflight/figures/F11_campaign.png}{1.0}
+{The August dimer measurement: 39 spring-held windows per force field, 150~nanoseconds each,
+0.30 to 2.20~nm. \textbf{Left:} the free energy of two FF molecules as a function of how far apart
+they are. Zero means ``no interaction''. A dip means the molecules prefer to be together.
+\textbf{Right:} the depth of that dip. Martini~2.1-E and 2.1-C, which both build nanotubes, are
+identical to within their error bars. Martini~3, which does not aggregate at all, has essentially no
+dip -- its value of 0.55~kJ/mol is below the level at which a dip can be distinguished from noise.}
+
+Two details from that figure matter later:
+
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+\item Martini~2.1-E and Martini~2.1-C are \textbf{the same force field for this purpose}. They differ
+      only in one number: the stiffness of the bond \emph{inside} each molecule (1250 versus 400).
+      A dimer binding free energy is a \emph{between}-molecule quantity, so it cannot see that.
+      Measured difference: 0.08--0.39~kJ/mol against a combined error of 0.40--0.62.
+\item The same quantity measured two honest ways gave 7.80 and 6.59~kJ/mol.
+      \textbf{So the uncertainty from the measurement protocol alone is about 1~kJ/mol}, which is
+      larger than either statistical error bar. This number appears again and again below.
+\end{itemize}
+
+\newpage
+\section{The new idea}
+
+\subsection{What a ``window'' is}
+
+\resultfig{../../phase0\_preflight/figures/F3_umbrella_concept.png}{1.0}
+{\textbf{Left:} one window is one short simulation of two FF molecules with a spring holding them at
+a chosen distance. \textbf{Right:} in each window you measure how hard the spring had to pull. That
+tells you the slope of the free-energy curve at that distance. Stitch 31 slopes together and you
+have the whole curve. The molecules never have to do anything by themselves -- the spring makes them
+visit distances they would otherwise almost never reach.}
+
+The technique is standard and is called umbrella sampling. Its value here is not that it is clever
+but that it removes the waiting. In the old setup you had to hope the molecules found each other. In
+the new one you force them to every separation and simply measure the cost.
+
+\subsection{The new loop}
+
+\resultfig{../../phase0\_preflight/figures/F2_new_loop.png}{1.0}
+{The new loop. Box 5 -- the actual optimisation mathematics -- is unchanged code. Boxes 1, 2, 3, 4
+and 6 change.}
+
+One point deserves emphasis because it is the mathematical heart of the change. Each snapshot's
+energy is now ``molecule energy + spring energy''. When you form the ratio that gives the reweighting
+weight, the spring energy appears identically on the top and the bottom, because it does not depend on
+the interaction strengths being tuned. \textbf{It cancels exactly.} So the reweighting code is reused
+as it is, one window at a time. No new approximation is introduced anywhere.
+
+\subsection{Cost}
+
+\resultfig{../../phase0\_preflight/figures/F10_cost.png}{0.62}
+{Time to regenerate the reference data once. The vertical axis is logarithmic. This is roughly a
+factor of 50 to 300, and it changes what is possible: repeat runs, error bars from run-to-run
+scatter, and starting-condition checks all become affordable. The August campaign's honest limitation
+-- ``every simulation here is a single run, no repeats'' -- stops being a limitation.}
+
+\subsection{How the measurement becomes a number the optimiser can use}
+
+This subsection exists because the supervisor pointed at two files in the \texttt{chemtrain} package
+as a template, and it is worth recording what was taken from them and what could not be.
+
+\textbf{Step one -- the weights (unchanged).} Run the simulation once, freeze the snapshots, and ask
+how much more or less likely each snapshot would have been under slightly different interaction
+strengths. That gives each snapshot a weight. This is the existing code, applied one window at a time.
+
+\textbf{Step two -- the spring cancels.} Each snapshot's energy is now ``molecule energy plus spring
+energy''. The spring energy does not depend on the interaction strengths being tuned, so when the
+weight is formed as a ratio it appears identically above and below and divides out exactly. No new
+approximation enters.
+
+\textbf{Step three -- from weights to a curve.} In each window, take the weighted average position of
+the two molecules, and the weighted spread around it. The slope of the free-energy curve is then
+simply
+\[
+\frac{dF}{dr} \;=\; k_{\text{spring}} \times \bigl(\text{where the spring wanted them} - \text{where they actually sat}\bigr).
+\]
+Because the spring is stiff, a shift of only 0.001~nm in the average position corresponds to
+1~kJ/mol/nm of slope -- the spring amplifies small changes into measurable ones. Adding the slopes up
+going outwards gives the curve. Every step here is ordinary arithmetic that can be differentiated.
+
+\textbf{Step four -- the loss.} At each of the 21 comparison points, take the difference from the
+target curve, divide by the tolerance at that point, and add it up. Add one more term for the contact
+balance, and a small penalty for drifting away from stock Martini~3. Take the gradient with respect to
+the two trained interaction strengths and step.
+
+\textbf{What came from the supervisor's references.} The first file,
+\texttt{jax\_md\_mod/custom\_quantity.py}, is a library of quantities that can be measured from
+simulation snapshots \emph{in a differentiable way}. Its central example builds a radial distribution
+function using a \emph{smooth} histogram -- each pair of particles contributes a small bump spread over
+all the bins rather than falling into exactly one -- so that the result changes smoothly when the
+particles move. The second file, \texttt{examples/mace\_jax/train\_difftre\_example.py}, shows the
+training set-up: targets are supplied as a \emph{curve with a weight per point}, and the simulation is
+regenerated when the fraction of usable snapshots drops below one half.
+
+Two lessons were adopted directly: \textbf{make the target a curve with per-point weights} rather than
+a single number, and \textbf{regenerate the simulation at one half}, not at 0.97 as the current code
+does -- which is why the current setting never once triggered in 100 rounds.
+
+One thing could not be copied. The library's radial distribution function assumes an \emph{unbiased}
+simulation. Ours has springs, so simply counting how often the molecules are at each distance would
+measure the spring, not the molecules. The springs are not optional either: without them, two
+molecules in a 5~nm box would essentially never be found at 0.5~nm separation -- which is exactly the
+region that needs fixing. So the smooth-curve idea is kept and the spring is undone properly, using
+the method validated in check one below.
+
+\newpage
+\section{Five checks, run before writing any code}
+
+Building the new fork is roughly a week of work and running it is about a day of computer time. The
+checks below cost about one hour in total and used data that already existed. If any had failed, that
+would itself have been a useful result.
+
+\subsection{Check one: does the new mathematics work?}
+
+The standard tool for turning spring-held windows into a free-energy curve is called
+\texttt{gmx wham}. It cannot be differentiated, so the fork will use a different method (umbrella
+integration) that can be. Before trusting it, it was tested against the standard tool on the same
+data.
+
+\resultfig{../../phase0\_preflight/figures/F5_estimator_check.png}{1.0}
+{\textbf{Left:} the same 39 Martini~3 windows analysed two completely different ways. \textbf{Right:}
+the difference between them, against the 1~kJ/mol protocol uncertainty. Average difference
+0.22~kJ/mol, worst case 0.52~kJ/mol.}
+
+\keybox{\textbf{Passed.} The differentiable method reproduces the standard one comfortably inside the
+uncertainty that exists anyway. This was the biggest technical risk in the plan and it is now closed
+before a line of code was written.}
+
+\subsection{Check two: can the measurement tell a good force field from a bad one?}
+
+This was the real worry. The August campaign's own summary listed the dimer free energy as
+``validation, not a target'', reasoning that a well of only about three times thermal energy cannot
+build a nanotube by itself.
+
+The test: take a published Martini~3 parameter set that \emph{is known to build FF nanotubes},
+express it as multipliers on the interaction strengths, and see what it does to the dimer curve. Note
+that this is \textbf{not} a bead-type screen -- the bead types stay exactly as stock Martini~3 ships
+them, and only the interaction strengths are scaled, which is precisely the move the optimiser makes.
+
+\textbf{Which published set, and why that one.} Sasselli \& Coluzza rank eleven Martini~3 sets by the
+fraction of independent simulations that produce a nanotube (their Figure~4d, systems of at least 600
+molecules). Only three clear 0.4:
+
+\begin{table}[htbp]\centering\small
+\begin{tabular}{lccc}
+\toprule
+Set & Tube fraction & Ring beads (SC1 / SC2,SC3) & Reachable by strength alone? \\
+\midrule
+\texttt{SC4/SC4-Q4} & \textbf{0.58} -- the best, and the one they carry forward & S / \textbf{S} & \textbf{no}: size $0.340 \to 0.410$ nm ($+21\,\%$) \\
+\texttt{SC3/SC3-Q3} & 0.54 -- ``the second one'' & S / \textbf{S} & \textbf{no}: same $+21\,\%$ \\
+\texttt{SC4/SC5-Q4} & 0.42 & S / \textbf{S} & \textbf{no}: same $+21\,\%$ \\
+\textbf{\texttt{SC3/TC3-Q3}} & \textbf{below 0.4; not quoted} -- the \emph{only} combined S/T set that forms tubes at all & S / \textbf{T} & \textbf{yes}: largest size change $2.9\,\%$ \\
+\bottomrule
+\end{tabular}
+\caption{The paper's own ranking, and why only the last row can be used here. Every set the paper
+ranks highly enlarges the two smaller ring beads, which is a change of \emph{size} -- something this
+work never does.}
+\end{table}
+
+So the set used below is \textbf{not} the paper's best one, and this matters for how the result is
+read: \texttt{SC3/TC3-Q3} is a \emph{marginal} tube-former, so the depth it defines is a
+\textbf{floor} on what nanotube formation costs, not a value to aim at. The paper's best set is
+permanently outside this work's reach, and that is stated rather than quietly omitted.
+
+\resultfig{../../phase0\_preflight/preflight\_dimer\_pmf.png}{0.92}
+{Four force fields on the same axes. Blue and green both build nanotubes and both have a deep valley
+near 0.6~nm. Red and orange do not build nanotubes and barely have a valley at all. The shaded
+horizontal band marks where the tube-builders sit.}
+
+\begin{table}[htbp]\centering\small
+\begin{tabular}{lccc}
+\toprule
+Parameter set & Builds nanotubes? & Depth of the valley & Position \\
+\midrule
+Martini 2.1-E (the target) & yes, fraction 0.58 & \textbf{7.77 kJ/mol} & 0.575 nm \\
+Martini 3 with the four multipliers & \textbf{yes} (\texttt{SC3/TC3-Q3}) & \textbf{4.79 kJ/mol} & 0.600 nm \\
+Martini 3 after the old optimisation & no & 2.24 kJ/mol & 0.850 nm \\
+Stock Martini 3 & \textbf{no}, does not aggregate & \textbf{0.71 kJ/mol} & 0.900 nm \\
+\bottomrule
+\end{tabular}
+\caption{The dimer free energy separates force fields that build nanotubes from ones that do not.}
+\end{table}
+
+\subsubsection*{But the paper used different beads. Is this a fair substitute?}
+
+A fair question, and the answer needs care. The set used above, \texttt{SC3/TC3-Q3}, replaces every
+bead type in the molecule; stock Martini~3 uses \texttt{SC4/TC5-Q5}. Here the bead types were
+\emph{not} touched at all; only the interaction strengths were scaled. So are we really testing their
+parameter set?
+
+\textbf{For this particular swap, the two are almost the same thing.} A bead type in Martini~3 fixes
+three things: the mass, the size, and the interaction strengths. Checked directly in the shipped
+parameter file:
+
+\begin{table}[htbp]\centering\small
+\begin{tabular}{lcccc}
+\toprule
+Interaction & size, stock & size, target & change in size & change in strength \\
+\midrule
+ring $\leftrightarrow$ ring (S--S) & 0.410 & 0.410 & \textbf{none} & $\times 1.000$ \\
+ring $\leftrightarrow$ ring (S--T) & 0.365 & 0.365 & \textbf{none} & $\times 1.000$ \\
+ring $\leftrightarrow$ ring (T--T) & 0.340 & 0.340 & \textbf{none} & $\times 1.000$ \\
+ring $\leftrightarrow$ water (S) & 0.425 & 0.425 & \textbf{none} & $\times 1.000$ \\
+ring $\leftrightarrow$ water (T) & 0.387 & 0.393 & $+1.6\,\%$ & $\times 0.824$ \\
+backbone $\leftrightarrow$ water & 0.465 & 0.465 & \textbf{none} & $\times 0.897$ \\
+ring $\leftrightarrow$ backbone (S) & 0.443 & 0.430 & $-2.9\,\%$ & $\mathbf{\times 1.393}$ \\
+ring $\leftrightarrow$ backbone (T) & 0.401 & 0.398 & $-0.7\,\%$ & $\mathbf{\times 1.387}$ \\
+\bottomrule
+\end{tabular}
+\caption{What actually changes when the beads are swapped. Sizes are in nm. Masses are identical
+(72, 54, 36 in both), and the charges are identical too -- in Martini~3 the charge is written in the
+molecule file, not carried by the bead type, so Q3 and Q5 are both $\pm 1$.}
+\end{table}
+
+Five of the eight sizes do not change at all, and the largest change is 2.9\,\%. The masses and
+charges are unchanged. \textbf{So the bead swap is, to a very good approximation, a pure change of
+interaction strengths} -- which is exactly what the optimiser can do. That is the whole point of the
+reachability analysis done in August, and it is why this particular published set was chosen for the
+test rather than one of the better-performing ones (all three sets the paper ranks above 0.4 --
+\texttt{SC4/SC4-Q4}, \texttt{SC3/SC3-Q3} and \texttt{SC4/SC5-Q4} -- need sizes to change by up to
+$21\,\%$ and are genuinely out of reach).
+
+\textbf{One place where the substitute is only approximate}, and it is worth naming: the optimiser has
+a single ring-to-water family, but the real swap wants $\times 1.000$ on the larger ring bead and
+$\times 0.824$ on the two smaller ones. A blended $\times 0.900$ was used. Splitting that family in
+two is on the list for a later stage.
+
+\textbf{And it was checked by simulation, not left as an argument.} The genuine \texttt{SC3/TC3-Q3}
+bead-type set was built and run under the identical protocol, purely to see how close the substitute
+is:
+
+\input{beadswap.tex}
+
+\keybox{\textbf{The substitute is faithful, and this is now measured rather than argued.} Swapping the
+beads for real gives \textbf{3.70 $\pm$ 0.21}~kJ/mol; emulating the same swap with interaction
+strengths on stock beads gives \textbf{3.77 $\pm$ 0.22}. \textbf{They differ by 0.07~kJ/mol} -- well
+inside each other's error bars, and fourteen times smaller than the 1~kJ/mol uncertainty of the
+measurement method itself. Both sit six times above stock Martini~3 at 0.58. The well position
+differs by 0.025~nm, which is a quarter of the $\pm$0.1~nm to which positions can be quoted at all.
+\\[3pt]
+So the answer to ``is it fair to use their parameters with the default beads?'' is \textbf{yes, for
+this particular set, and it was checked}. It would \emph{not} be fair for the three better-performing
+published sets, which change bead sizes by up to 21\,\% -- and that is precisely why they are
+excluded.}
+
+\keybox{\textbf{Passed, and it changed one thing.} Deepening the dimer valley is not merely correlated
+with building nanotubes -- it is what the published hand-tuned fix actually did.
+\textbf{But} the set that demonstrably builds tubes does not reach Martini~2.1-E's depth. So insisting
+on an exact match to Martini~2.1-E would ask for \emph{more} than nanotube formation needs, and
+Martini~2.1 is already described in the literature as too sticky. \textbf{The success criterion was
+therefore changed from a single number to a band.} Check five below measures both ends of that band
+directly under one protocol: \textbf{5.5 to 7.2~kJ/mol}. (The 4.79 in the table above is a reweighting
+estimate; the direct measurement gives 3.77, and the direct number is the one to quote.)
+\\[3pt]
+\textbf{The lower end was a floor, and it has now been measured properly.} \texttt{SC3/TC3-Q3} is the
+only \emph{combined S/T} set that forms tubes at all and is not one of the three sets the paper ranks
+above 0.4, so 3.8~kJ/mol was where a \emph{marginal} tube-former sits. The paper's \emph{best} set,
+\texttt{SC4/SC4-Q4}, was therefore built with its real bead types and run under the same protocol:
+\textbf{5.50 $\pm$ 0.19~kJ/mol} at 0.675~nm. \textbf{The band becomes [5.5, 7.2]~kJ/mol}, and both of
+its endpoints are now force fields with the \emph{same measured tube fraction of 0.58} -- one in each
+generation of Martini.}
+
+\keybox{\textbf{And the measurement ranks the published sets correctly, which is the stronger
+result.} Distance from Martini~2.1-E's curve, same 21 points, same estimator: \texttt{SC4/SC4-Q4}
+(fraction 0.58) \textbf{1.29}, \texttt{SC3/TC3-Q3} (below 0.4) \textbf{1.95}, stock Martini~3
+(no aggregation) \textbf{5.26}. Well depth orders them the same way: 5.50, 3.70, 0.58. \textbf{Four
+force fields, one monotone ordering, on a quantity that is an equilibrium property by construction.}
+That is a much better argument that this measurement is the right thing to optimise than the original
+two-point separation was.
+\\[3pt]
+\textbf{One number worth the reader's attention.} Every optimisation run in this project reproduces
+Martini~2.1-E's dimer curve to \textbf{0.34--0.60~kJ/mol}, against \textbf{1.29} for the hand-found
+best bead swap -- two to four times closer, using the default bead types and nothing but continuous
+interaction strengths. That is the entire premise of this thesis, stated as a number.}
+
+A useful by-product: the old optimisation's own best parameters reach 2.24~kJ/mol -- about a third of
+the way from stock Martini~3 to the tube-forming set. That is consistent with everything the August
+campaign concluded, now visible on a proper equilibrium measurement.
+
+\subsection{Check three: do the parameters move the measurement enough?}
+
+\textbf{What is being asked here, in plain terms.} The optimiser works by taking a set of frozen
+snapshots and asking ``what would the answer have been with slightly different interaction
+strengths?'' Two things have to be true for that to be useful:
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+\item \textbf{The change has to show up.} If turning a knob by a realistic amount moves the
+      free-energy curve by less than the measurement noise, that knob is invisible.
+\item \textbf{The frozen snapshots have to stay usable.} Re-using old snapshots under new parameters
+      only works while those snapshots are still reasonably representative. Push the parameters too
+      far and almost all the statistical weight lands on a handful of snapshots -- at which point the
+      answer is being computed from, say, four snapshots instead of four hundred, and it is time to
+      re-simulate. The standard measure of this is the \textbf{effective number of usable snapshots},
+      written $N_{\text{eff}}$, plotted here as a fraction of the total.
+\end{enumerate}
+
+The two panels below answer exactly these two questions.
+
+\resultfig{../../phase0\_preflight/figures/F6_sensitivity.png}{1.0}
+{\textbf{Left -- does it show up?} How far the free-energy curve moves when one interaction family is
+changed by 10\,\% or 30\,\%. The dashed line is the 1~kJ/mol measurement uncertainty.
+\textbf{Right -- what does it cost?} The fraction of snapshots still carrying useful weight after that
+same change. Below the dashed line at one half, the windows have to be re-simulated.}
+
+\warnbox{\textbf{A correction to an earlier draft of this document.} It previously said ``a 10\,\%
+change moves the curve by more than the measurement uncertainty \emph{for every family}''. That is
+not what the left panel shows and it was wrong. The measured values at 10\,\% are: ring-to-ring
+\textbf{1.55}, ring-to-water \textbf{1.66}, backbone-to-water \textbf{3.37} -- and
+\textbf{ring-to-backbone 0.73}, which is \emph{below} the 1~kJ/mol line. Three of four, not four of
+four.}
+
+\textbf{Does that matter? No, and here is why.} Three separate reasons:
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+\item A 10\,\% step is not the step that has to be taken. The published fix asks for
+      $\times 1.393$ on this family -- a 39\,\% change -- and at 30\,\% the curve already moves by
+      2.26~kJ/mol, comfortably above the line.
+\item The 1~kJ/mol line is the uncertainty \emph{between different measurement protocols}. Comparing
+      two parameter sets on \emph{the same frozen snapshots}, as the optimiser does, carries far less
+      noise than that -- the gradient is computed exactly, not estimated.
+\item The optimiser takes hundreds of small steps, not one. What has to exceed the noise is the
+      cumulative move, not each individual step.
+\end{itemize}
+
+\keybox{\textbf{Passed, with the honest wording.} Every family moves the curve by an amount comparable
+to or larger than the measurement uncertainty within a step size that keeps at least 80\,\% of the
+snapshots usable. The optimiser will get real gradient information -- which, according to the August
+diagnostics, it was not getting before.}
+
+\warnbox{\textbf{A claim from an earlier draft, now withdrawn.} That draft said the old forks'
+re-weighting ``was doing nothing'' because ``the weights never moved'', and used a self-averaging
+argument -- in a big box every snapshot has nearly the same energy, so the weights stay uniform -- to
+explain why. \textbf{Both halves were checked against the surviving logs and neither survives.} The
+corrected version is below. This matters because the earlier wording implied the parameters were not
+moving, which is plainly false and was rightly challenged.}
+
+\textbf{What the surviving logs actually show.} Read from
+\texttt{output/phase8-ff50-prescreen-3Msteps-100iter/log/} (50 molecules, 100 rounds) and from the
+1200-molecule runs in \texttt{output\_old/}:
+
+\begin{table}[htbp]\centering\small
+\begin{tabular}{lccc}
+\toprule
+& ring-ring & ring-water & backbone-water \\
+\midrule
+scale at round 0 & 1.0000 & 1.0000 & 1.0000 \\
+scale at round 99 & 1.1250 & 0.9048 & 0.9059 \\
+\textbf{total movement} & \textbf{12.5\,\%} & \textbf{9.5\,\%} & \textbf{9.4\,\%} \\
+\addlinespace
+first step (round 0 $\to$ 1) & 1.00\,\% & 0.99\,\% & 0.99\,\% \\
+median step per round & \multicolumn{3}{c}{\textbf{0.058\,\%}} \\
+\bottomrule
+\end{tabular}
+\caption{The parameters moved, and by a lot. What shrank was the \emph{step size}: the first step is
+exactly the learning rate (1\,\%) and later steps decay roughly as $1/\sqrt{n}$, which is simply what
+the Adagrad optimiser does. That is not evidence about the re-weighting.}
+\end{table}
+
+Over the same 100 rounds $N_{\text{eff}}$ had a minimum of \textbf{27.12} out of 30, a median of
+29.95, and \textbf{never once crossed} the 27.0 threshold. In the 1200-molecule runs it likewise
+stayed between 95 and 100 out of 100 with steps of up to 1\,\%.
+
+\textbf{So what is true, and what is not:}
+
+\begin{itemize}[leftmargin=1.4em,itemsep=3pt]
+\item \textbf{True: the 0.97 threshold was inoperative.} It never fired in 100 rounds, so every
+      re-simulation was triggered by a counter instead. A safety check that cannot fire is not doing
+      its job, whatever else is going on. This is what motivates changing it.
+\item \textbf{True: the steps were small.} 0.058\,\% per round at the median -- Adagrad's
+      learning-rate decay. That is \emph{why} $N_{\text{eff}}$ never fell, not the other way round.
+\item \textbf{Withdrawn: ``uniform weights mean the gradient carries no information''.} At the point
+      where the snapshots were generated the weights are uniform \emph{by construction}, and the
+      gradient there is a covariance between the observable and the interaction energy -- a
+      well-defined, non-zero quantity. That is exactly how the method is supposed to work. A high
+      $N_{\text{eff}}$ means the extrapolation is \emph{safe}, not that it is useless.
+\item \textbf{Withdrawn: ``a big box cannot support re-weighting''.} The 1200-molecule logs show
+      $N_{\text{eff}}$ at 95--100 out of 100 with 1\,\% steps. The big box handled the steps that were
+      actually taken perfectly well.
+\end{itemize}
+
+\keybox{\textbf{What survives, and it is still the useful part.} For the dimer box we have
+\emph{measured the map} from step size to $N_{\text{eff}}$: a 10\,\% step keeps 0.80--0.99 of the
+snapshots, a 30\,\% step keeps 0.13--0.96 depending on the family. The threshold can therefore be
+chosen from data rather than guessed, and we know in advance how large a step the method will
+tolerate. The old runs never established their own map -- they never took a step big enough to find
+out. \textbf{The improvement is that we now know our operating range, not that the old setup was
+incapable.}}
+
+\subsubsection*{What $N_{\text{eff}}$ actually is, and why one half is the right number here}
+
+\textbf{What it is.} After running the simulation once, we have (say) 400 snapshots. To ask ``what
+would the answer be with different interaction strengths?'', each snapshot is given a weight: a
+snapshot that the new parameters would have made \emph{more} likely counts for more, one they would
+have made less likely counts for less. If the parameters barely changed, all 400 weights are about
+equal and all 400 snapshots contribute. If the parameters changed a lot, a few snapshots take almost
+all the weight and the rest contribute nothing.
+
+$N_{\text{eff}}$ answers: \emph{how many snapshots am I effectively averaging over?} If 400 snapshots
+carry equal weight, $N_{\text{eff}} = 400$. If one snapshot carries all the weight,
+$N_{\text{eff}} = 1$ -- and the ``average'' is one snapshot, which is worthless. The fork tracks the
+fraction $N_{\text{eff}}/N$, and when it falls too far it stops re-using the old snapshots and runs
+new simulations.
+
+\textbf{Why one half is not just copied from elsewhere.} It is the value the reference implementation
+of this method uses, but for this project the question was checked directly. Two competing costs:
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+\item \emph{Too strict} (a threshold near 1) and you re-simulate constantly -- or, if the steps
+      happen to be small, the check simply never fires and you are carrying a safety mechanism that
+      does nothing at all. That is what the old 0.97 did: measured over 100 rounds, it never once
+      triggered, so every re-simulation came from a counter instead.
+\item \emph{Too loose} (a threshold near 0.1) and you are averaging over a handful of snapshots, so
+      the answer becomes noisy and eventually biased.
+\end{itemize}
+
+The right question is therefore \emph{how big a parameter step does a given threshold allow}, and that
+was measured for each family. From the right-hand panel above:
+
+\begin{table}[htbp]\centering\small
+\begin{tabular}{lcc}
+\toprule
+family & $N_{\text{eff}}/N$ after a 10\,\% step & after a 30\,\% step \\
+\midrule
+ring $\leftrightarrow$ backbone & 0.99 & 0.96 \\
+ring $\leftrightarrow$ ring & 0.98 & 0.83 \\
+ring $\leftrightarrow$ water & 0.93 & 0.24 \\
+backbone $\leftrightarrow$ water & 0.81 & 0.13 \\
+\bottomrule
+\end{tabular}
+\caption{Measured on the existing Martini~3 windows. A threshold of one half allows roughly a
+20--25\,\% step on the water families and well beyond 30\,\% on the two peptide--peptide families.}
+\end{table}
+
+\textbf{Read that against what the fork actually needs.} The two families it trains are the
+peptide--peptide ones, and the published fix asks for $\times 1.393$ on one of them -- a 39\,\% move.
+At a threshold of one half, that move can be made in one or two re-weighting steps rather than dozens.
+At the old 0.97 the same move would need on the order of a hundred re-simulations. \textbf{One half is
+therefore not a borrowed default here; it is the loosest setting that still keeps at least half the
+snapshots contributing, and it happens to match the size of step this particular problem requires.}
+
+\textbf{And it is cheap to be wrong.} If one half turns out to be too loose, the symptom is visible
+and specific -- the free-energy curve computed by re-weighting will disagree with the curve computed
+from fresh simulations at the same parameters. The fork already re-simulates often enough for that
+comparison to be made routinely, and getting the setting wrong costs eleven minutes, not twelve hours.
+The plan therefore records one half as a starting value to be checked on the first real run, not as a
+constant.
+
+
+
+Finally, the right-hand panel shows something practical: \textbf{the two water families are the
+expensive directions}. Their interaction energies involve hundreds of water beads (average $-218$ and
+$-86$~kJ/mol per snapshot, against $-3.9$ and $-1.8$ for the two peptide--peptide families), so the
+same percentage change costs far more usable data. This is one more reason to hold them fixed.
+
+\subsection{Check four: how many parameters can this measurement actually determine?}
+
+This check produced the most important result of the day, and it was not the expected one.
+
+\textbf{The question, by analogy.} Imagine a machine with four knobs and one dial. You want to work
+out the right setting for all four knobs by watching the dial. If turning knob~A and turning knob~B
+move the dial in exactly the same way, then no matter how carefully you read the dial you can only
+ever learn \emph{the combination} of A and B -- never the two separately. The dial has told you one
+number, not two. \textbf{This check asks: how many genuinely independent numbers can our dial -- the
+free-energy curve -- tell us about our four knobs?}
+
+\resultfig{../../phase0\_preflight/figures/F7_identifiability.png}{1.0}
+{\textbf{(a)} How each family changes the free-energy curve. \textbf{(b) The problem, demonstrated
+rather than argued}: two genuinely different parameter sets -- ring-to-ring turned up by 24\,\% with
+nothing else touched, and ring-to-backbone turned up by 49\,\% with nothing else touched -- produce
+curves that lie on top of each other. \textbf{(c)} How many independent things the curve can tell us.
+\textbf{(d)} The same two parameter sets, on a different measurement, where they separate cleanly.}
+
+\textbf{Panel (b) is the one to look at, and here is the experiment behind it.} It is fair to look at
+panel~(a) and object that the four curves are obviously different -- two go up, two go down, the sizes
+vary by a factor of four. They are different. But that is not the question. \textbf{The optimiser is
+free to turn any knob by any amount}, so a difference in \emph{size} is not distinguishing
+information: it just means one knob has to be turned further than another. What would distinguish
+them is a difference in \emph{shape}.
+
+So rather than argue about it, the experiment was run directly. Two parameter sets were constructed,
+each asked to produce \emph{exactly the same} well depth of 1.91~kJ/mol, starting from stock
+Martini~3 at 0.71:
+
+\begin{table}[htbp]\centering\small
+\begin{tabular}{lcccc}
+\toprule
+parameter set & ring-to-ring & ring-to-backbone & well depth & contact share \\
+\midrule
+stock Martini 3 & 1.000 & 1.000 & 0.71 & 0.2706 \\
+\textbf{set A} & \textbf{1.239} & 1.000 & \textbf{1.91} & \textbf{0.2496} \\
+\textbf{set B} & 1.000 & \textbf{1.492} & \textbf{1.91} & \textbf{0.2997} \\
+\bottomrule
+\end{tabular}
+\caption{Two genuinely different force fields, built to give the same well depth. Set A only
+strengthens ring-to-ring; set B only strengthens ring-to-backbone. Nothing else is touched.}
+\end{table}
+
+\textbf{Their whole curves differ by at most 0.32~kJ/mol anywhere in the comparison range}, against a
+tolerance of 1.00. In other words the free-energy curve cannot distinguish set~A from set~B
+\emph{at all} -- not just at the minimum, but everywhere. That is what panel~(b) shows: the green line
+and the dashed purple line are two different force fields.
+
+\textbf{Why this matters practically.} If the optimiser needs 1.2~kJ/mol of extra binding, it can get
+it from set~A, from set~B, or from any mixture of the two, and the measurement will score all of them
+identically. Something other than the measurement will pick one. That is the whole content of check
+four.
+
+\textbf{And panel (d) is the same experiment, scored differently.} Take those same two force fields
+and ask a different question: of the contacts the two molecules make, what fraction are
+ring-to-backbone? Set~A gives 0.2496, set~B gives 0.2997 -- \textbf{they differ by 0.050, about ten
+times the resolution of that measurement}, and they fall on opposite sides of stock Martini~3 at
+0.2706. So this second measurement separates cleanly exactly where the free-energy curve is blind.
+That is why it looked like the fix -- and why its failure (no usable target value, next page) is
+worth so much space.
+
+\textbf{Reading panel (c).} Each bar is one independent combination of the four knobs, ordered from
+best-seen to least-seen, and the height is how strongly that combination shows up in the measurement
+relative to its uncertainty. A bar below the dashed line at one means ``moving in this direction
+changes the curve by less than the noise'', i.e. invisible. The first bar towers over the rest: 84
+against 4.6, 2.7 and 0.6. \textbf{There is one clearly visible direction, then a cliff.}
+
+The one visible direction turns out to be
+$+0.38\times$(ring-ring) $+0.17\times$(ring-backbone) $-0.46\times$(ring-water)
+$-0.78\times$(backbone-water), which in words is: \emph{peptide--peptide attraction minus
+peptide--water attraction}. That is exactly ``how much net stickiness''. So the curve tells us how
+sticky the molecules should be. It cannot tell us \emph{which channel} the stickiness should come
+through.
+
+\warnbox{\textbf{Consequence, stated plainly.} Fitting four free parameters to the dimer curve alone
+would leave three directions almost completely undetermined. The optimiser would wander in them and
+whatever answer came out would have been chosen by the starting point and the regulariser, not by the
+measurement.}
+
+\textbf{A fix was proposed, and it costs nothing to compute.} On the very same snapshots one can also
+count \emph{what kind} of contacts the two molecules make: ring-to-ring, ring-to-backbone,
+backbone-to-backbone. The August campaign identified exactly this as the key discriminator, measuring
+0.193 against 0.146 for the ring-to-backbone share on a matched 80-molecule aggregate. And the
+mathematics works: raising the ring-to-ring strength \emph{lowers} that share while raising the
+ring-to-backbone strength \emph{raises} it -- opposite signs, where the free-energy curve saw them as
+identical.
+
+\warnbox{\textbf{And then the measurement killed it.} Once the Martini~2.1-E run finished, the target
+value for this second measurement could be computed -- and \textbf{the target and the starting point
+are the same}: 0.2690 for Martini~2.1-E against 0.2712 for stock Martini~3. There is nothing to fit.
+Worse, a loss term aiming at 0.269 would \emph{penalise} the direction the physics wants, because the
+tube-forming parameter set sits at 0.327.}
+
+\resultfig{../../phase0\_preflight/figures/F15_contact_share.png}{1.0}
+{The second measurement, taken directly from the same simulations. \textbf{Left:} what fraction of the
+contacts between the two molecules are of each type. \textbf{Right:} the ring-to-backbone share alone
+-- Martini~2.1-E and stock Martini~3 are indistinguishable. Cross-check that the quantity is computed
+correctly: reweighting alone predicted 0.2706 for stock Martini~3, and direct simulation gives 0.2712.}
+
+\textbf{Why it fails, and where it belongs instead.} The 24\,\% shortfall the August campaign measured
+was measured on a \emph{restrained 80-molecule aggregate}, where the architecture of the aggregate
+dictates which contacts are geometrically possible. Two free molecules can adopt any relative
+orientation they like, so the composition simply relaxes to whatever the overall stickiness dictates.
+\textbf{The contact composition is a many-molecule property. It belongs to step two of the roadmap,
+not step one.} It will still be computed and logged at every round -- it costs nothing and it is a
+useful diagnostic of \emph{how} the optimiser is buying its depth -- but it carries no weight in the
+loss at this stage.
+
+\keybox{\textbf{So the parameter count comes down, and the limitation is stated openly.} Stage one
+trains \textbf{two} interaction families: ring-to-backbone as the primary one (the family three
+independent lines of evidence name) and ring-to-ring as the secondary one, because ring-to-backbone
+alone cannot reach the target band inside physically sensible bounds. The two water families are held
+at their stock Martini~3 values.
+\\[4pt]
+\textbf{The free-energy curve fixes the total; a deliberate preference fixes the split between the two
+families; step two of the roadmap tests the split.} That preference is a three-to-one penalty against
+moving ring-to-ring, which is exactly what the published fix asks for ($\times 1.393$ against
+$\times 1.000$). Where the run lands in that plane will be reported, together with how flat the loss is
+along the undetermined direction -- so the degeneracy is visible rather than hidden.}
+
+\subsubsection*{So which sets of knobs \emph{can} be determined?}
+
+The next figure asks that question for \textbf{every possible choice}: all six pairs of families, all
+four trios, and the full set of four -- eleven rows in total. Each row gets one score.
+
+\textbf{What the score is.} It is called the \textbf{condition number}, and for our purposes it means
+exactly one thing:
+\[
+\text{condition number} \;=\; \frac{\text{how well the best-seen direction is seen}}
+                                   {\text{how well the worst-seen direction is seen}}
+\]
+within \emph{that particular choice} of knobs. So:
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+\item \textbf{1} would be perfect -- every trained knob seen equally well, all determined by the data.
+\item \textbf{10} means the worst-seen knob is ten times harder to see than the best. It is still
+      determined, but ten times less precisely.
+\item \textbf{100} means the worst-seen knob is essentially invisible: the fit will still hand you a
+      number for it, but that number came from where you started, not from the measurement.
+\end{itemize}
+
+\textbf{Where the cut-off of 10 comes from.} It is a rule of thumb, not a law of nature, and it is
+worth being honest about that. It is standard in regression and in inverse problems generally, and the
+reasoning is simple: the uncertainty on the worst-determined parameter grows in proportion to the
+condition number. At 10 the worst parameter is ten times less precise than the best -- awkward but
+usable. At 100 it is a hundred times less precise, which for our parameters (a plausible range of
+roughly 0.7 to 1.6) means no useful constraint at all. Our measured values are so far apart -- 2.3 at
+best, 94 for all four -- that the conclusion does not depend on where exactly the line is drawn
+between them.
+
+\textbf{Why to read only the red bars now.} The figure was made before the second measurement was
+tested. Red = the free-energy curve on its own. Green/grey = curve \emph{plus} the contact balance.
+The contact balance was then measured and rejected (next page), so \textbf{red is the situation we are
+actually in}; the green bars are kept only to record what the rescue would have bought. Reading the
+red bars: \emph{no} pair of families is comfortably determined by the curve alone -- the best pair
+scores 52 -- and three or four families is hopeless. That is precisely why the fork trains two and
+states openly that even their split comes from a deliberate preference rather than from the data.
+
+\resultfig{../../phase0\_preflight/figures/F8_subsets.png}{0.95}
+{Every possible choice of which interaction families to train, sorted by how well determined the
+result would be. The horizontal axis is a standard measure of how badly conditioned a fitting problem
+is -- lower is better, and anything to the right of the dashed line means at least one trained
+parameter is being set by assumption rather than by the measurement. \textbf{Read the red bars}: those
+are the free-energy curve on its own, which is the situation after the second measurement was
+withdrawn. The green bars show what the contact balance \emph{would} have bought, and are kept for the
+record.}
+
+This figure is what the second measurement \emph{would} have bought: with it, training the two
+peptide--peptide families would have a conditioning number of 2.3, essentially ideal, against 94 for
+all four. Read the red bars instead -- those are the honest ones now that the contact balance has been
+withdrawn. With the free-energy curve alone, \textbf{no} choice of two families is comfortably well
+determined, and three or four is hopeless.
+
+\keybox{\textbf{The answer, after the second measurement was withdrawn.} Train \textbf{two} families,
+ring-to-backbone and ring-to-ring, and \textbf{say plainly that the curve determines their total while
+a deliberate preference determines the split}. Do not train four; the extra two would be set by
+assumption while looking like results. The split is what step two of the roadmap is for.}
+
+\subsection{Check five: does the cheap protocol itself give the right answer?}
+
+The four checks above all reused simulations that already existed. The last one is a genuine test of
+the new protocol: 31 windows from 0.30 to 1.80~nm, a 5.2~nm box with about 1000 beads, 2~nanoseconds
+discarded plus 20~nanoseconds measured per window, run three times -- for stock Martini~3, for
+Martini~3 with the interaction-strength multipliers applied, and for Martini~2.1-E. Bead types are
+stock Martini~3 throughout; only the interaction strengths differ.
+
+\resultfig{../../phase0\_preflight/figures/F13_pstar.png}{1.0}
+{Direct simulation under the protocol the new fork will use. All three force fields get identical
+treatment, so the comparison is clean. \textbf{Right:} the shaded band is the success criterion
+established in check two.}
+
+\input{pstar_table.tex}
+
+\keybox{\input{pstar_key.tex}\unskip}
+
+\resultfig{../../phase0\_preflight/figures/F14_windows.png}{1.0}
+{Sampling quality, checked rather than assumed. \textbf{Left:} how far the spring was stretched in
+each window -- this quantity, multiplied by the spring stiffness, \emph{is} the slope of the
+free-energy curve. Where the two force fields differ, the curves differ. \textbf{Right:} the width of
+each window. All of them sit at about 0.05~nm, which is exactly the width the chosen spring stiffness
+predicts, and exactly the spacing between neighbouring windows -- so neighbouring windows overlap
+properly with none wasted.}
+
+\newpage
+\section{Which parameters we will train}
+
+\subsection{What the parameters are}
+
+\resultfig{../../phase0\_preflight/figures/F4_molecule_groups.png}{1.0}
+{One FF molecule is eight coarse-grained beads: two charged backbone beads and six side-chain beads
+making up the two phenyl rings. Two molecules can touch in three ways. The optimiser does not change
+individual interaction strengths -- it multiplies whole families of them by one number. Today three
+families exist, and \textbf{the family that the published fix needs to change most has no group at
+all}.}
+
+\warnbox{\textbf{Careful -- this figure describes the \emph{old} state, not the plan.} It shows which
+families exist today in the current forks: three, with ring-to-backbone missing. The new fork
+\textbf{defines four} families (it adds ring-to-backbone) but \textbf{trains only two of them at
+launch} (ring-to-backbone and ring-to-ring), holding the two water families fixed at their stock
+Martini~3 values. Section 5.4 explains why, and it is worth reading before drawing any conclusion
+from this figure. Three numbers, all different, are easy to confuse here:
+\emph{three} families exist today; \emph{four} are defined in the new fork; \emph{two} are trained.}
+
+\subsection{What the ring-to-backbone interaction means physically}
+
+This deserves a paragraph of its own, because the arithmetic reason to add it is clear but the
+physical reason is easy to lose.
+
+In Martini~3 the backbone bead of FF is type Q5 -- a \emph{charged} bead: $+1$ at the N-terminus,
+$-1$ at the C-terminus. The three side-chain beads are apolar. So the ring-to-backbone strength is
+the attraction between \textbf{an apolar aromatic ring and a charged group on a neighbouring
+molecule}.
+
+In an all-atom picture that is a real and well-known interaction. A phenyl ring carries a large
+quadrupole -- negative charge above and below the ring plane, positive around the rim -- so an
+ammonium group sitting over a ring is a \emph{cation--$\pi$} interaction and a carboxylate near the
+rim is its counterpart. In a coarse-grained model there are no $\pi$ electrons and no quadrupoles;
+every bead is a sphere. \textbf{The single interaction strength between the charged bead and the
+aromatic beads is the only place that physics can live.} If it is set too weak, the model has no way
+to represent it at all.
+
+Three consequences follow, and all three are visible in the measurements:
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=3pt]
+\item \textbf{It decides whether the charged backbone can leave the water.} In stock Martini~3 the
+      charged bead's attraction to water is 6.34 -- the largest number in the whole interaction table
+      -- while its attraction to the rings is only 1.74. So when two FF molecules approach, their
+      charged backbones stay wrapped in water and act as a collar that keeps the molecules apart.
+      Raising the ring-to-backbone strength lets a backbone tuck against the neighbour's rings
+      instead of staying solvated.
+\item \textbf{It decides the \emph{pattern} of contacts, not just their number.} This is the sharpest
+      point, and it is measured. On the same 80-molecule aggregate with the same restraints,
+      Martini~3 makes essentially the \emph{same total} number of contacts as Martini~2.1
+      (40.7 against 38.3 per molecule) but \textbf{24\,\% fewer of them are ring-to-backbone}, with
+      the difference made up by extra ring-to-ring contacts. \textbf{Martini~3's aggregate is not
+      less sticky -- it is stuck in the wrong pattern.} Our own two-molecule measurement reproduces
+      this: turning the ring-to-backbone strength up moves the ring-to-backbone share from 0.271 to
+      0.327.
+\item \textbf{It is the interface between the two halves of a nanotube.} An FF nanotube wall has an
+      aromatic interior and a charged, hydrogen-bonded backbone network. Those two motifs have to
+      pack against each other. If rings and charges cannot touch favourably, the model can only make
+      one motif or the other -- a purely hydrophobic blob, or nothing. Raising ring-to-ring alone
+      makes rings clump with rings, which is stickiness without structure. Raising ring-to-backbone
+      makes the \emph{whole molecule} stick in a definite arrangement.
+\end{enumerate}
+
+\resultfig{../../phase0\_preflight/figures/F16_physical_meaning.png}{1.0}
+{The same idea in pictures. Note that in the published fix the change is not invented -- swapping the
+backbone bead from Q5 to Q3, which is what Sasselli \& Coluzza did by hand, \emph{increases} the
+tabulated ring-to-backbone strength from 1.740 to 2.424, a factor of 1.39. We are doing continuously
+what they did by picking from a list.}
+
+\warnbox{\textbf{One honest limitation.} Martini beads are spheres, so raising this number strengthens
+the interaction but cannot give it the \emph{orientation} dependence a real cation--$\pi$ contact has.
+We are tuning the strength of a piece of physics the model can only represent in an averaged way.
+That is a property of coarse graining, not of this project, but it should be said out loud.}
+
+\subsection{Why ring-to-backbone is the missing one: four independent lines}
+
+\begin{table}[htbp]\centering\small
+\begin{tabular}{p{4.6cm}p{10.4cm}}
+\toprule
+Line of evidence & What it says \\
+\midrule
+Arithmetic on the shipped parameter file & Turning stock Martini~3 into the published tube-forming
+set requires: ring-to-ring $\times 1.000$ (unchanged), ring-to-water $\times 1.000/0.824$,
+backbone-to-water $\times 0.897$, and \textbf{ring-to-backbone $\times 1.393$}. The largest change is
+the one family with no group. Bead sizes change by at most 2.9\,\%, so this is essentially a pure
+interaction-strength move. \\
+\addlinespace
+The published paper, in words & Sasselli \& Coluzza, p.~231: \emph{``the alterations introduced in
+MARTINI 3 to the balance of interactions of \textbf{charged beads with the apolar side chains} and
+water critically impact the model's ability\ldots''} Charged beads are the backbone; apolar side
+chains are the rings. \\
+\addlinespace
+Direct measurement on our own trajectories & On the same 80-molecule aggregate with the same
+restraints and the same total number of contacts (38.3 versus 40.7 per molecule), Martini~3 makes
+\textbf{24\,\% fewer ring-to-backbone contacts} -- 0.146 against 0.193. \\
+\addlinespace
+This session's measurement & Applied one at a time, ring-to-backbone gives $+0.91$, backbone-to-water
+$+1.56$ and ring-to-water $+0.71$~kJ/mol of extra depth; together they give $+4.08$. No single family
+reproduces the tube-forming set, and the effects are slightly more than additive. \\
+\bottomrule
+\end{tabular}
+\caption{Four independent reasons to add the ring-to-backbone family.}
+\end{table}
+
+\subsection{The plan, in stages}
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=3pt]
+\item \textbf{Stage one (launch here): train two families} -- \emph{ring-to-backbone} as the primary
+      one and \emph{ring-to-ring} as the secondary one -- against the free-energy curve. The two
+      water families are held at their stock Martini~3 values.
+\item \textbf{Stage two, only if a gap remains: release ring-to-water} (three families).
+\item \textbf{Stage three, only once a second, many-molecule measurement is in the loss: release
+      backbone-to-water.} It is the biggest lever and the least identifiable, so it is held back
+      deliberately.
+\end{enumerate}
+
+\textbf{Why start small and grow, rather than train everything at once?} Four reasons, and the first
+one is the important one.
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=3pt]
+\item \textbf{A fit cannot tell you that it was under-determined.} If four knobs are trained against a
+      measurement that only sees one direction, the optimiser still returns four numbers, and the
+      loss still goes down, and nothing in the output says ``three of these were decided by where you
+      started, not by the data''. The failure is silent. Training two and \emph{saying} that even
+      their split is prior-driven is the honest version of the same run. This is not a hypothetical
+      worry -- it is precisely what happened in the old fork, where two of the three trained
+      parameters ended up at 0.885 and 0.887, moving in lockstep because the single target number
+      could not tell them apart.
+\item \textbf{The physics points at one family in particular.} Three independent lines of evidence
+      name ring-to-backbone. Nothing names ring-to-water or backbone-to-water as needing a large
+      move; the published fix asks them for $\times 0.897$ and $\times 0.824$--$1.000$, i.e. small
+      corrections. Spending the search on the family that is diagnosed as broken is a better use of
+      it than spreading it over all four.
+\item \textbf{The water interactions are anchored to experiment.} Martini's strengths \emph{with
+      water} were fitted to measured partitioning free energies. They are the part of the model that
+      is known to be right about many other molecules. When two answers fit our curve equally well,
+      the one that leaves the experimentally anchored part alone is the better one to pick.
+\item \textbf{Each stage is a checkpoint that can fail informatively.} If stage one converges but only
+      by pushing ring-to-ring past about 1.30 -- well above the $\times 1.000$ the published fix asks
+      for -- that is a \emph{result}: it says the two-molecule level alone cannot get there, and the
+      many-molecule measurement is required. Train everything at once and that signal is buried.
+\end{enumerate}
+
+\keybox{\textbf{The one-sentence version.} Train the smallest set the measurement can support, name
+the family the physics names, keep the experimentally anchored part fixed, and add parameters only
+when a residual you cannot otherwise explain forces you to.}
+
+Bead types and bead sizes are \textbf{never} changed. The fork starts from stock Martini~3 exactly as
+it ships and only scales interaction strengths continuously. A published tube-forming set is used
+only as a reference \emph{point} to check that the search space contains a sensible answer -- it is
+never a starting force field. One consequence should be stated openly, and it is sharper than it
+first appears: \textbf{all three sets the paper ranks above a tube fraction of 0.4} --
+\texttt{SC4/SC4-Q4} (0.58, the best), \texttt{SC3/SC3-Q3} (0.54) and \texttt{SC4/SC5-Q4} (0.42) --
+enlarge the two smaller ring beads, a size change of up to 21\,\%, so \textbf{every one of them is
+permanently out of reach}. The single reachable tube-former, \texttt{SC3/TC3-Q3}, is the only combined
+S/T set that works at all and ranks below 0.4. The search space contains \emph{a} sensible answer, not
+the paper's best one.
+
+\newpage
+\section{What we aim at, and how tightly}
+
+\subsection{The target}
+
+Martini~2.1-E, re-measured with the new fork's own protocol. Two points about this.
+
+\textbf{Why Martini 2.1-E rather than 2.1-C.} They are indistinguishable on this measurement
+(6.59 versus 6.51, and 7.80 versus 7.41~kJ/mol) because their only difference is a bond stiffness
+\emph{inside} each molecule. The tie is broken by consistency: 2.1-E is the reference curve the source
+paper itself plots, it has the higher nanotube fraction (0.58 against 0.46), and it is the positive
+reference in this thesis's own shape-descriptor library, where 2.1-C is the \emph{negative} reference
+(it collapses into a shapeless aggregate rather than a tube). Targeting the negative reference's curve
+while calling it the negative reference would be incoherent, even though the number is the same.
+
+\textbf{Why it must be re-measured rather than copied from the existing file.} The same quantity
+measured two honest ways gave 7.80 and 6.59~kJ/mol. If the target comes from one protocol and the
+prediction from another, a 1~kJ/mol error is built into every comparison and the optimiser will spend
+real effort chasing it. Re-measuring under the identical protocol makes that error cancel exactly. It
+costs about 30~minutes.
+
+\subsection{How tightly to fit}
+
+\resultfig{../../phase0\_preflight/figures/F9_tolerance.png}{0.78}
+{Three candidate limits on how tightly the curve should be fitted, at each of the 21 comparison
+points. The protocol uncertainty of 1.0~kJ/mol is always the largest, at every single point.}
+
+The rule is simple: \emph{do not try to fit better than you can measure}. At each comparison point the
+tolerance is the largest of the statistical error bar, the Martini~2.1-E versus 2.1-C difference, and
+the 1~kJ/mol protocol uncertainty. Residuals smaller than the tolerance count as zero.
+
+\keybox{\textbf{A simplification found by measuring it.} The Martini~2.1-E versus 2.1-C difference
+averages 0.22~kJ/mol and \textbf{never once} exceeds the other two limits, at any of the 21 points. It
+adds nothing to the tolerance and is therefore \textbf{dropped from the loss}. Martini~2.1-C stays in
+the project as a one-line consistency check, not as an ingredient. The tolerance is simply
+$\max(\text{statistical error},\ 1.0\ \text{kJ/mol})$.}
+
+\subsection{Which part of the curve is compared}
+
+Comparison points run from 0.45 to 1.45~nm, every 0.05~nm -- 21 points.
+
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+\item \textbf{Below 0.45~nm} the curve is set by how big the beads are, and bead sizes are frozen.
+      Penalising something that cannot be changed only damages the parts that can. It is computed and
+      plotted, but given zero weight.
+\item \textbf{Above 1.45~nm} the curve is flat -- the molecules do not feel each other -- so it
+      carries no information. It is used only to set the zero level.
+\item \textbf{The position of the valley is never penalised.} The bottom is flat: the curve stays
+      within 0.3~kJ/mol of its minimum over 173~picometres. Adding four windows once moved the
+      reported minimum from 0.631 to 0.717~nm with no change in depth. The position is reported, not
+      optimised.
+\end{itemize}
+
+\newpage
+\section{Simulation settings: what is kept and what changes}
+
+Everything defining the \emph{physics} is kept exactly as the source papers have it: reaction-field
+electrostatics with a relative permittivity of 15, both interaction cutoffs at 1.1~nm,
+potential-shift, velocity-rescaling thermostat at 303~K.
+
+Three settings change, and only inside the small spring-held windows:
+
+\begin{table}[htbp]\centering\small
+\begin{tabular}{p{2.6cm}p{2.0cm}p{2.0cm}p{4.4cm}p{3.2cm}}
+\toprule
+Setting & Papers & New fork & What is gained & What is lost \\
+\midrule
+Time step & 25 fs & 20 fs & The quantity measured is a \emph{force}, which is more sensitive to
+integration error than an average. 20~fs is the step Martini~3's own documentation gives as standard.
+It also matches every dimer measurement this project already has. & 25\,\% more computer time, about
+4~minutes per round \\
+\addlinespace
+Pressure control & Berendsen & C-rescale & Berendsen gives the right average density but the wrong
+volume fluctuations -- it does not actually sample the correct constant-pressure ensemble, and it is
+deprecated in current GROMACS. Harmless for a structural number, but a standing criticism of any free
+energy computed under it. & Nothing measurable \\
+\addlinespace
+Constraint accuracy & order 4 & order 8 & Tighter ring geometry & Negligible \\
+\bottomrule
+\end{tabular}
+\caption{The three deviations from the source papers' simulation settings.}
+\end{table}
+
+Three reasons this is the right call here:
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+\item \textbf{The papers never ran this simulation.} Their settings were written for a 1200-molecule
+      assembly box. There is no published dimer number to become incomparable with.
+\item \textbf{The measurements that \emph{do} need to match all used the new settings.} Every dimer
+      number this project owns comes from windows run at 20~fs with C-rescale. Reverting would
+      invalidate the sanity check that the re-measured target must land between 6.0 and 8.5~kJ/mol.
+\item \textbf{It cancels out.} The comparison is ``our curve minus Martini~2.1-E's curve'', both
+      measured under the same settings. Any effect the settings have appears on both sides and
+      subtracts away.
+\end{enumerate}
+
+\textbf{Where the papers' settings are kept exactly:} every self-assembly simulation. The final
+1200-molecule validation run, the aggregation-propensity comparison, the shape-descriptor comparison,
+the concentration scan, the solubility controls. Those reproduce published numbers, so they use the
+published protocol. The change is confined to the optimiser's internal windows.
+
+\textbf{And it will be checked, not assumed:} the stock Martini~3 dimer curve will be measured under
+both settings and compared (about 40~minutes). The interaction strengths are parameters of the energy
+function; neither setting changes the energy function, so they should agree inside the 1~kJ/mol
+uncertainty.
+
+\newpage
+\section{What this proves and what it does not}
+
+\subsection{What is genuinely fixed}
+
+\begin{table}[htbp]\centering\small
+\begin{tabular}{p{5.6cm}p{9.4cm}}
+\toprule
+Problem measured in August & How the new setup handles it \\
+\midrule
+The reference simulations never reach equilibrium & With a spring holding two molecules at a fixed
+distance, nothing has to happen. The measurement is finished when the surrounding water has relaxed,
+which takes nanoseconds. Measured: about 1200--1400 statistically independent samples per
+20-nanosecond window. \\
+\addlinespace
+Each round starts where the last one ended, so early clumps survive & Every round starts every window
+from the \emph{same frozen set of starting structures}. Every round asks exactly the same question.
+The original lipid optimiser already does this for its melting-temperature measurement, for the same
+reason. \\
+\addlinespace
+Neither safety check can fail & Build the starting structures twice -- once by slowly pulling the
+molecules apart, once by pushing them together. If the two give the same curve, the measurement is
+converged. Comparing two starting states was the only check in the whole August campaign that
+actually caught anything. \\
+\addlinespace
+The re-simulation trigger never fired & Measured over 100 rounds, $N_{\text{eff}}$ never crossed its
+threshold, so every re-simulation came from a counter. Here the threshold is set from a measured map
+between step size and $N_{\text{eff}}$ (a 10\,\% step keeps 0.80--0.99 of the snapshots, a 30\,\% step
+keeps 0.13--0.96), so it will engage when it should. \\
+\addlinespace
+One number cannot determine several parameters & A 21-point curve carries far more than one number,
+but measurement showed it is still worth only about \emph{one} parameter. So the number of trained
+parameters was cut from four to two, and the remaining ambiguity is stated rather than hidden. \\
+\addlinespace
+A parameter that cannot be touched & The ring-to-backbone family is added, and it is one of only two
+that will be trained. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{What it cannot do}
+
+\warnbox{\textbf{It will not produce nanotubes by itself.} A free energy between \emph{two} molecules
+cannot describe a many-molecule structure. Martini~2.1's own dimer valley is only about three times
+thermal energy, and the August campaign's conclusion was explicit: a valley that shallow does not
+build a nanotube on its own; the aggregation must come from many-body cooperation. Measured: binding
+strengthens by a factor of 2.6 in Martini~2.1 and at least 8.4 in Martini~3 when going from a pair to
+an 80-molecule aggregate -- and that \emph{factor itself} differs between the two force fields.
+\\[4pt]
+\textbf{It cannot see how the molecules are oriented.} Everything is collapsed onto one number, the
+distance between centres. Whether the rings stack face to face or edge to edge -- which is what makes
+a tube rather than a shapeless blob -- is invisible to it.
+\\[4pt]
+\textbf{It cannot fix anything set by bead size}, because bead sizes are frozen.}
+
+\subsection{How do we actually know a window has equilibrated?}
+
+This deserves its own answer, because ``an umbrella window is an equilibrium ensemble by
+construction'' is an argument, and arguments are what got the previous approach into trouble.
+
+\textbf{What was wrong before, in one sentence.} The old measurement was a property of a state the
+system had to \emph{reach by itself}: molecules had to find each other, form clusters, and those
+clusters had to merge. The slowest of those steps -- cluster--cluster merging -- was measured not to
+finish: exposed surface fell 190 to 77~nm$^2$ over 2.1~microseconds and was still falling.
+
+\textbf{What is different now, quantitatively.} The one coordinate that is slow -- how far apart the
+two molecules are -- is not waited for. It is \emph{held} by a spring. What is left to relax at fixed
+separation is the water shell around the pair (tens of picoseconds) and the relative orientation of
+the two molecules (nanoseconds). The useful number is the ratio between how long we run and how long
+the system takes to forget where it started:
+
+\begin{table}[htbp]\centering\small
+\begin{tabular}{lccc}
+\toprule
+& run length & time to forget & \textbf{ratio} \\
+\midrule
+old self-assembly box & 1.25 $\mu$s & $>$ 2.1 $\mu$s (never converged) & \textbf{$<$ 1} \\
+one dimer window & 20 ns & $\approx$ 15--30 ps (measured) & \textbf{$\approx$ 1000} \\
+\bottomrule
+\end{tabular}
+\caption{The correlation time is measured, not assumed: the statistical inefficiency of the umbrella
+coordinate is 21--29 at a 1~ps stride, giving 1200--1400 statistically independent samples per 20~ns
+window.}
+\end{table}
+
+\textbf{But that is still not proof, and the plan says so.} A correlation time measures what the
+trajectory \emph{did} explore, not what it failed to explore. A slow motion that never happens in
+20~nanoseconds is invisible to it. For two anisotropic molecules held at a fixed centre distance, the
+plausible hidden slow motion is their relative \emph{orientation} -- face-to-face against edge-on.
+
+\textbf{So four checks are required before the campaign, and one of them is designed to fail.}
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+\item \textbf{Drift within a window}: split each 20~ns into four blocks and look for a trend in the
+      spring force. Catches a window still relaxing.
+\item \textbf{Two different starting states} $\leftarrow$ \textbf{the important one}. Build every
+      window twice, once by pulling the molecules apart and once by pushing them together, and compare.
+      A window trapped in one orientation will give two different answers. \emph{This is the only one
+      of the four that can see a mode that never activates}, and it is the same test the August
+      campaign identified as the only check that ever caught anything.
+\item \textbf{Doubling the length} on five windows: 40~ns must give the same answer as 20~ns.
+\item \textbf{Report the numbers}: correlation time, independent samples, and the ratio above, per
+      window.
+\end{enumerate}
+
+\keybox{\textbf{The honest formulation.} We have not proven equilibrium -- nobody can. What we have
+done is change the problem from one where the ratio of run length to relaxation time was \emph{less
+than one} to one where it is \emph{about a thousand}, and then added a check that can fail. That is
+the difference between hoping and testing.}
+
+\subsection{Can the optimisation get stuck in a wrong minimum?}
+
+Two different things get called ``a minimum'' here and they need separating.
+
+\textbf{(a) Getting stuck in the wrong physical state.} This is what happened before: a simulation
+could fall into a metastable clump and never leave, and everything measured from it would describe
+that clump. The umbrella springs remove this by construction -- the whole range of separations is
+visited because the springs force it, not because the system chooses to.
+
+\textbf{(b) Getting stuck in a wrong parameter set.} This is a question about the shape of the loss
+as a function of the two trained numbers, and it can be answered by simply computing it. A 25 by 25
+scan was run:
+
+\resultfig{../../phase0\_preflight/figures/F18_landscape.png}{1.0}
+{\textbf{(a)} The loss over the two trained families. Smooth diagonal contours: one valley running
+from lower-right to upper-left. \textbf{(b)} The same square, showing where re-weighting is still
+trustworthy and where the target depth band lies. Star: the best point found in this box. Orange
+circle: the published fix. Red square: the starting point.}
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+\item \textbf{There are no traps.} Four grid points technically qualify as local minima, but their
+      losses differ by \textbf{0.007} -- seven thousandths of one tolerance unit -- and they sit in a
+      line along the valley floor. They are one minimum chopped up by the grid spacing, not separate
+      basins.
+\item \textbf{The valley is long and narrow.} The region within 0.10 of the best loss stretches from
+      ring-to-ring 1.37 to 1.55 and ring-to-backbone 1.14 to 1.60, about \textbf{seven times longer
+      than it is wide}, running exactly along the ``trade one family for the other'' direction.
+\item \textbf{So the risk is the opposite of the usual one}: not falling into a wrong basin, but
+      \emph{sliding along the right one} without the measurement caring where you stop. That is the
+      identifiability problem of check four, seen from a different angle -- and it is why the plan
+      trains two parameters and states openly that a deliberate preference, not the data, fixes their
+      split.
+\end{itemize}
+
+\keybox{\textbf{Compare with what the old objectives did.} Aggregation propensity has a genuinely
+\emph{wrong} attractor: it rewards burying surface, and the shape that buries the most surface for a
+given volume is a sphere -- so its ideal answer is a shapeless ball, not a tube. And the tube-shape
+score had the opposite failure: when no simulation frame contains a tube, its gradient is not small,
+it is \textbf{exactly zero}, so it cannot point anywhere at all. \textbf{The new objective has neither
+pathology: one smooth valley whose floor contains the answer.} What it has instead is a flat
+direction, which is a milder and, importantly, a \emph{visible} problem.}
+
+\subsection{The honest position}
+
+Martini~3's second virial coefficient for two FF molecules is \emph{positive} ($+0.38$~nm$^3$, against
+$-16.9$ for Martini~2.1-E). In plain terms: in Martini~3, two FF molecules in water repel each other
+on balance. That is a necessary condition for assembly that the model currently fails, and no amount
+of many-body physics rescues it.
+
+So: fixing the pair free energy is \textbf{necessary but not sufficient}. It is the right first step
+because it is the cheapest well-posed thing to fix, because the measurement demonstrably separates
+force fields that build tubes from ones that do not, and because everything built for it carries
+directly into the next step.
+
+\newpage
+\section{Where this fits}
+
+\resultfig{../../phase0\_preflight/figures/F12_roadmap.png}{1.0}
+{The plan, one step at a time. Each step is checked before the next begins.}
+
+\subsection{Step three: the cheapest system in which ``does it build tubes?'' can honestly be asked}
+
+Running 1200 molecules is expensive, and it turns out to be unnecessary. The source paper's own
+screening data answers the question directly. For a cubic box of side $L$ the concentration is
+$c = N/(N_A L^3)$; for $L = 17.0$~nm that is $c\,[\mathrm{mM}] = 0.338\,N$, which reproduces every
+concentration the paper quotes.
+
+\begin{table}[htbp]\centering\small
+\begin{tabular}{ccp{9.6cm}}
+\toprule
+molecules (17.0 nm box) & mM & what the paper reports \\
+\midrule
+300 & 101 & 300 molecules in a \emph{12.5}~nm box produced no tubes at all, even for Martini~2.1 \\
+500 & 169 & Martini~2.1 reaches a tube fraction of 0.5 or better from here upwards \\
+\textbf{600} & \textbf{203} & \emph{``only one simulation among all the Martini~3 parameter sets showed tube formation for systems with fewer than 600 molecules''}. The paper's own headline metric is computed using only systems of 600 or more \\
+\textbf{800} & \textbf{270} & \textbf{Tubes formed here for Martini~2.1 and for three Martini~3 sets} -- the most directly documented tube-forming configuration at this box size \\
+1200 & 406 & tube fraction \emph{drops}: above 400~mM the paper reports artefacts from molecules binding across the periodic boundary \\
+\bottomrule
+\end{tabular}
+\caption{Two independent constraints: at least 600 molecules, and a box of at least 17~nm. The second
+is not implied by the first -- 300 molecules in a 12.5~nm box has almost the same concentration as
+800 in a 17~nm box (256 against 267~mM) and yet failed completely.}
+\end{table}
+
+\textbf{And now the useful part.} The cost of a simulation is set by the total number of beads, which
+is set by the \emph{box volume} -- adding peptides simply displaces water. Measured on the existing
+400-molecule system (39\,863 beads in a 17.0~nm box):
+
+\begin{table}[htbp]\centering\small
+\begin{tabular}{lccc}
+\toprule
+system & box & total beads & cost \\
+\midrule
+400 molecules & 17.0 nm & 39\,863 (measured) & \textbf{0.33$\times$} \\
+600 molecules & 17.0 nm & $\approx$ 39\,500 & \textbf{0.33$\times$} \\
+800 molecules & 17.0 nm & $\approx$ 39\,100 & \textbf{0.33$\times$} \\
+1200 molecules & 24.5 nm & $\approx$ 119\,000 & 1.00$\times$ \\
+\bottomrule
+\end{tabular}
+\caption{Inside a fixed box, 400, 600 and 800 molecules cost the same. The number of molecules is a
+free scientific choice; only the box size costs anything.}
+\end{table}
+
+\keybox{\textbf{Recommendation: 800 molecules in a 17.0~nm box (270~mM), with 600 molecules (203~mM)
+as a second point.} 800 is what the paper documents as tube-forming at this box size for both force
+fields; 600 is its own floor for reporting a Martini~3 tube fraction at all; both sit inside the
+100--400~mM working range it identifies. Both cost \textbf{one third} of the 1200-molecule box --
+about 5.7~hours per 1.25~microsecond replica on one graphics card, so the four independent replicas
+the paper uses to compute a tube fraction fit on the four cards at once.
+\\[4pt]
+\textbf{Do not go below 600, and do not shrink the box below 17~nm even at matched concentration.}
+The paper measured that 12.5~nm fails.}
+
+\warnbox{\textbf{One warning about optimising at this scale.} If step three shows a gap and the
+temptation arises to optimise directly on the 800-molecule system, note that \emph{aggregation
+propensity must not be the target} -- that is exactly the endpoint-of-a-drifting-trajectory quantity
+this whole document exists to move away from. Use an equilibrium quantity instead: the saturation
+concentration and transfer free energy (measured in August to converge in 200~ns where the cluster
+fraction does not), or the biased assembly free energy along an intermolecular coordination number,
+which is the same kind of object as the dimer curve and so needs no new loss machinery.}
+
+Step two is deliberately designed to need no new code. The cost of pulling one molecule off an
+80-molecule aggregate was already measured in August (16.30~kJ/mol at matched separation, with an
+error bar of 0.2). It is the same kind of object -- a free-energy profile built from spring-held
+windows -- so if the loss is written to accept a \emph{list} of profiles from the start, adding it is
+a configuration change rather than a rewrite. That is the many-body term, and it is affordable.
+
+Step three is the real test, and it is genuinely held out: the shape descriptors are never part of
+what is being fitted, so comparing the optimised force field's nanotube fingerprint against the
+Martini~2.1-E reference is an honest prediction, not a circular check.
+
+\section{Decisions taken, and what is still open}
+
+\subsection{Decided}
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+\item Target: \textbf{Martini 2.1-E}, re-measured under the new protocol. Martini~2.1-C kept as a
+      consistency check only.
+
+      \emph{To be clear about a possible misreading: the target \textbf{is} Martini~2.1-E.} The
+      residual that the optimiser minimises is measured against Martini~2.1-E's curve and nothing
+      else. The band in the next item is a \emph{stopping rule}, not a second target. It says: once
+      the depth is anywhere between 3.8 and 7.2~kJ/mol and the shape matches within the tolerance,
+      stop -- do not keep pushing towards the last decimal of 7.24. Two reasons for that.
+      \textbf{(i)} A Martini~3 parameter set that demonstrably builds nanotubes achieves it at 3.8,
+      so anything above that is already sufficient on the evidence available.
+      \textbf{(ii)} Martini~2.1 is repeatedly described in the literature as ``too sticky'' -- it
+      over-aggregates peptides that should stay dissolved. Driving Martini~3 all the way to
+      Martini~2.1's pairwise binding risks importing that flaw along with the useful behaviour. The
+      band is how we take what is useful from Martini~2.1 without adopting its known failure.
+
+      \emph{Where inside the band should we stop? We cannot decide that yet, and we should not
+      pretend otherwise.} Nothing measured so far distinguishes 4.5 from 6.5~kJ/mol -- both are
+      ``bound'', both are between the two reference points. The information that would decide it does
+      not exist at the two-molecule level; it only appears once many molecules are involved. So the
+      honest plan is to \textbf{treat the position inside the band as an output of the next two
+      steps, not an input to this one}:
+
+      \begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+      \item \textbf{Stage one produces a curve, not a point.} Rather than picking one answer, record
+            the whole trajectory of the optimisation: at every round, the depth reached and the two
+            interaction strengths that produced it. That gives a family of candidate parameter sets
+            spread across the band -- one at 4.0, one at 5.0, one at 6.0, and so on -- all of which
+            fit the two-molecule measurement within its tolerance. Save them; the run already logs
+            everything needed.
+      \item \textbf{Step two narrows it.} The many-molecule measurement (pulling one molecule off an
+            80-molecule aggregate, which Martini~2.1-E does at 20.5~kJ/mol) is sensitive to the
+            \emph{split} between the two families, which the dimer is not. Scoring the saved
+            candidates against it -- no re-optimisation needed, just one measurement each -- should
+            eliminate most of the band.
+      \item \textbf{Step three decides it.} The 1200-molecule run under each surviving candidate,
+            scored against the nanotube fingerprint. That is the actual question, and it is the only
+            thing that can answer ``how deep is deep enough''.
+      \end{itemize}
+
+      \textbf{So the band is deliberately wide at this stage, and it is meant to narrow from the
+      outside in.} If it turns out that only 6.5--7.2 builds tubes, we will have learned something
+      real about how much pairwise binding a nanotube needs -- which is itself a publishable
+      statement, and one nobody has measured. If a set at 4.0 already builds tubes, we will have shown
+      that Martini~2.1's stickiness is not necessary. Either way the band shrinks by measurement, not
+      by assumption.
+\item Success criterion: valley depth in the band \textbf{5.5 to 7.2~kJ/mol} -- both ends measured
+      directly under one protocol, the lower being the published tube-builder and the upper being
+      Martini~2.1-E -- with the curve shape matched inside the tolerance. Not an exact match to
+      Martini~2.1-E.
+\item Train \textbf{two} interaction families (ring-to-backbone as primary, ring-to-ring as
+      secondary), against the free-energy curve alone. The water families stay at their stock
+      Martini~3 values. A ten-to-one preference against moving ring-to-ring encodes what the
+      published fix asks for. \textbf{The curve determines the total; the preference determines the
+      split; step two tests the split.}
+
+      \emph{That sentence unpacked.} Suppose the fit needs 3.2~kJ/mol of extra binding. The
+      free-energy curve can tell us that the \emph{total} extra attraction must be 3.2 -- that is the
+      one direction it sees clearly. What it cannot tell us is whether that 3.2 should come mostly
+      from ring-to-backbone, mostly from ring-to-ring, or half from each: all three give the same
+      curve. \emph{Something} has to choose, and if we do not choose deliberately then the starting
+      point and the optimiser's own path will choose for us, silently. So we choose deliberately: a
+      penalty term makes moving ring-to-ring ten times more ``expensive'' than moving
+      ring-to-backbone, so the optimiser spends ring-to-backbone first and borrows ring-to-ring only
+      when it has to. That preference is not arbitrary -- it is what the published fix asks for
+      ($\times 1.393$ against $\times 1.000$). And it is testable: the many-molecule measurement in
+      step two \emph{can} distinguish the two channels, so it will either confirm the split we
+      assumed or contradict it. Assumed, stated, and then tested -- rather than assumed and hidden.
+\item Bead types and bead sizes are never changed. Stock Martini~3 throughout.
+\item Tolerance is $\max(\text{statistical error},\ 1.0\ \text{kJ/mol})$. The Martini~2.1-E versus
+      2.1-C difference is dropped -- measured to be irrelevant at every point.
+
+      \emph{Where the 1.0 comes from, since it is not a free choice.} The same physical quantity --
+      the depth of Martini~2.1-E's dimer valley -- was measured twice in August by two honest,
+      carefully executed protocols, and they gave \textbf{7.80} and \textbf{6.59}~kJ/mol. Both had
+      statistical error bars of only 0.28--0.45. So the disagreement is not statistical: it is what
+      the measurement \emph{method} contributes, and it is about \textbf{1.2~kJ/mol}. Rounding down
+      slightly gives 1.0. In other words: \emph{we cannot currently define this quantity to better
+      than about 1~kJ/mol, so we must not ask the optimiser to fit it to better than that.} Doing so
+      would spend real interaction strength chasing an artefact of the analysis.
+      \\[3pt]
+      Practically, this sets the stopping point: a run is converged when the difference from the
+      target is below 1~kJ/mol at every one of the 21 comparison points. A residual far \emph{below}
+      1~kJ/mol is not a better force field -- it is a sign of a bug, and the run should be inspected.
+      \\[3pt]
+      \emph{One subtlety worth stating, because it cuts the other way.} Because the target and the
+      prediction are measured with the \emph{same} protocol, whatever bias that protocol has largely
+      cancels in the difference between them -- so in principle the residual could legitimately be
+      driven below 1~kJ/mol. We deliberately do not. Fitting below the level at which the quantity is
+      defined would mean tuning the force field to compensate for our own analysis choices rather
+      than for physics. The floor is a guard against that, not just against statistical noise.
+      \\[3pt]
+      If a future measurement narrows the spread -- for example by running the target several times
+      and averaging -- the tolerance should be narrowed with it. It is a measured number, not a
+      preference, and it lives in one field of the configuration file.
+\item The contact balance is \textbf{computed and logged every round but carries no weight} at this
+      stage. It moves into the loss at step two, where it is measured to be informative.
+\item The optimisation algorithm, reweighting mathematics, parallelisation and file layout are
+      unchanged.
+\end{enumerate}
+
+\subsection{Still open}
+
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+\item Whether to accept the three simulation-setting deviations (recommended) or keep the source
+      papers' settings exactly and re-measure the target under those instead. Either works; the first
+      keeps continuity with all existing dimer measurements.
+\item Compute budget sign-off for the main campaign: roughly 20--25~hours spread over about 60 rounds,
+      using processors rather than graphics cards -- see the next section for why.
+\end{enumerate}
+
+\subsection{Processors or graphics cards? Measured for both system sizes}
+
+This was raised as a question, so it was measured rather than argued -- on the two cards that were
+free at the time, and for \emph{both} of the system sizes this project cares about.
+
+\resultfig{../../phase0\_preflight/figures/F17_gpu.png}{1.0}
+{All six numbers measured on this machine on 9 August 2026; nothing here is an estimate.
+\textbf{(a)} One dimer window on its own. \textbf{(b)} All 31 windows together -- what a round of the
+new fork actually has to finish. \textbf{(c)} A single 400-molecule box, for comparison.}
+
+\textbf{(a) One dimer window.} A card to itself gives 23\,350 against 13\,885 nanoseconds per day on
+two processor threads -- a factor of 1.7. Modest, because the system is tiny (about 1000 beads) and
+most of the card sits idle. \textbf{Two windows sharing one card collapse to 3\,422 each} -- worse
+than either alternative, and worth knowing before someone tries it.
+
+\textbf{(b) All 31 windows, which is what matters.} The windows are completely independent, so 31 of
+them run side by side on 62 of this machine's 64 processor cores, while only four fit on the four
+cards. Aggregate: \textbf{430\,000 against 93\,000 nanoseconds per day}. The processors win by 4.6
+times. Sharing cards to fit more windows makes it far worse, not better (27\,000).
+
+\textbf{(c) The opposite answer for a big box.} A 400-molecule system is 40 times larger, and it is
+\emph{one} simulation rather than 31. There the processors saturate at about 16 threads (3\,234, and
+32 threads is no better at 3\,135) while a card reaches \textbf{5\,227} -- 1.6 times faster, using
+16 threads plus one card and leaving 48 cores free for anything else.
+
+\subsubsection*{The machine is shared -- how should a smaller budget be spent?}
+
+Taking 62 of 64 cores is not neighbourly, and it turns out not even to be fastest. Measured, one round
+of 31 windows, three ways of spending about 32 cores:
+
+\begin{table}[htbp]\centering\small
+\begin{tabular}{lccc}
+\toprule
+configuration & cores used & ns/day per window & \textbf{time to finish all 31 windows} \\
+\midrule
+\textbf{31 windows $\times$ 1 thread} & \textbf{31} & 10\,296 & \textbf{80.6 s} \\
+16 windows $\times$ 2 threads & 32 & 12\,715 & 86.4 s \\
+8 windows $\times$ 4 threads & 32 & 14\,261 & 123.7 s \\
+\addlinespace
+31 windows $\times$ 2 threads & 62 & 8\,206 & 82.7 s \\
+\bottomrule
+\end{tabular}
+\caption{\textbf{Every row completes all 31 windows}, so the last column compares equal amounts of
+work. Measured while the machine was also running other jobs, which is the realistic condition. Note
+the last row: taking twice as many cores made things \emph{worse}, because 62 threads plus everyone
+else's work oversubscribes the machine.}
+\end{table}
+
+\warnbox{\textbf{A trap in reading this kind of table, and one an earlier draft fell into.} It is
+tempting to time a single batch and compare: eight windows with four threads each finish in 37
+seconds, which looks like the fastest thing on the page. But eight windows is not a round --- a round
+is 31, so that configuration needs four batches. \textbf{Only compare configurations that have
+finished the same amount of work.} The column above does; the earlier draft's did not, and it made
+the worst option look like the best.}
+
+\keybox{\textbf{Recommended: 31 windows, one thread each, 31 cores.} It is the fastest of the four --
+including the one that takes twice as many cores -- and it leaves 33 cores for other users. The reason
+is that these systems are so small that a second thread adds only about 25--40\,\% while costing
+100\,\% more cores. Spending cores on \emph{more windows} beats
+spending them on \emph{faster windows}, every time, until you run out of windows.}
+
+\keybox{\textbf{The rule, in one line: many small jobs $\rightarrow$ processors; one big job
+$\rightarrow$ graphics card.}
+\\[4pt]
+$\bullet$ \textbf{This fork (31 windows of 1000 beads): processors, one thread per window, 31 cores.}
+About 6--8 minutes per round, and it leaves half the machine free.
+\\
+$\bullet$ \textbf{A 400-molecule campaign: graphics card}, with 16 threads. That is a different fork
+and a different kind of job -- one big box instead of many small ones -- and the answer flips.
+\\
+$\bullet$ \textbf{Step two of the roadmap} (pulling a molecule off an 80-molecule aggregate) sits
+between the two and should be re-measured when it is set up.
+\\
+$\bullet$ \textbf{Never put two windows on one card.}}
+
+\subsection{A performance bug found while answering this question}
+
+Comparing the timings above with the smoke test that was running in parallel turned up something that
+had nothing to do with graphics cards, and it is worth recording because it changes the wall-clock
+numbers in this report by a large factor.
+
+\textbf{The symptom.} In the smoke test, individual windows were taking 277 seconds for 2000 steps.
+Rerunning \emph{the identical input file} on its own took \textbf{0.26 seconds} -- a factor of about a
+thousand. The simulations were healthy; the slowdown was entirely in how they were launched.
+
+\textbf{The cause.} The optimiser launches each simulation as \texttt{mpirun -n 1 gmx\_mpi mdrun}.
+That was harmless in the older forks, which ran \emph{one} simulation per round. This fork runs 31 at
+once, and every independent \texttt{mpirun} pins its process to the same processor core by default --
+so all 31 simulations end up fighting over one or two cores while the other 62 sit idle.
+
+\textbf{Measured, eight identical windows launched together on a quiet machine:}
+
+\begin{table}[htbp]\centering\small
+\begin{tabular}{lcc}
+\toprule
+launch method & total wall time & per window \\
+\midrule
+\texttt{mpirun -n 1 \ldots} \emph{(what the fork does now)} & 35.8 s & 15.5 s \\
+\texttt{mpirun -n 1 -{}-bind-to none \ldots} & 11.1 s & \textbf{0.3 s} \\
+no \texttt{mpirun}, call \texttt{gmx\_mpi} directly & 9.6 s & \textbf{0.3 s} \\
+\bottomrule
+\end{tabular}
+\caption{A factor of 52 per window at only eight concurrent windows -- and worse at 31. The
+protocol-P$^*$ runs elsewhere in this report were fast precisely because their launcher calls
+\texttt{gmx\_mpi} directly, with no \texttt{mpirun}.}
+\end{table}
+
+\keybox{\textbf{One-line fix, two acceptable forms:} add \texttt{-{}-bind-to none} to the
+\texttt{mpirun} call, or drop \texttt{mpirun} and invoke \texttt{gmx\_mpi} directly with
+\texttt{-pin off}, which is what the already-validated protocol scripts do. Until this is fixed, no
+timing measured inside the optimiser should be trusted, and the ``11 minutes per round'' figure
+quoted throughout this report refers to the correctly-launched protocol runs, not to the smoke test.}
+
+\textbf{A second, smaller point about timing.} A short smoke test is not proportionally cheaper than a
+real round. Each window carries a fixed cost -- writing input files, building the run, starting the
+process, the first neighbour search -- of roughly 20 to 30 seconds, regardless of how many steps
+follow. At 2000 steps the actual simulation is about one second, so more than 95\,\% of the time is
+that fixed cost. At the real setting of 1\,100\,000 steps the simulation is about three minutes and
+the fixed cost becomes a small correction. \textbf{Smoke tests measure overhead; they do not predict
+production speed.}
+
+\newpage
+\appendix
+\section{All numbers in one place}
+
+\begin{table}[htbp]\centering\small
+\begin{tabular}{lrrr}
+\toprule
+Quantity & Martini 2.1-E & Martini 2.1-C & Martini 3 \\
+\midrule
+\multicolumn{4}{l}{\emph{Dimer free energy, August campaign, in-house protocol (39 windows, 150 ns)}} \\
+\quad depth of the valley (kJ/mol) & $7.80 \pm 0.45$ & $7.41 \pm 0.43$ & $0.55 \pm 0.44$ \\
+\quad position (nm) & 0.565 & 0.570 & 1.025 \\
+\addlinespace
+\multicolumn{4}{l}{\emph{Dimer free energy, replicated protocol (25 windows, 20 ns)}} \\
+\quad depth of the valley (kJ/mol) & $6.59 \pm 0.28$ & $6.51 \pm 0.28$ & $0.41 \pm 0.08$ \\
+\addlinespace
+\multicolumn{4}{l}{\emph{Other equilibrium measurements}} \\
+\quad second virial coefficient (nm$^3$) & $-16.90$ & $-15.82$ & $+0.38$ \\
+\quad saturation concentration (mM) & $\le 1.14$ & $\le 1.71$ & $\ge 77.4$ \\
+\quad cost to pull one molecule off an 80-mer (kJ/mol) & $20.47 \pm 0.21$ & -- & $4.18 \pm 0.13$ \\
+\quad ring-to-backbone contact share (matched aggregate) & 0.1926 & -- & 0.1461 \\
+\bottomrule
+\end{tabular}
+\caption{Measurements from \texttt{equilibrium\_measurements\_2026\_08}.}
+\end{table}
+
+\input{pstar_appendix.tex}
+
+\begin{table}[htbp]\centering\small
+\begin{tabular}{lrr}
+\toprule
+Interaction family & Average energy per snapshot & Effect of a 10\,\% change on the curve \\
+\midrule
+ring to ring & $-3.92$ kJ/mol & 1.55 kJ/mol \\
+ring to backbone & $-1.80$ kJ/mol & 0.73 kJ/mol \\
+ring to water & $-86.49$ kJ/mol & 1.66 kJ/mol \\
+backbone to water & $-218.17$ kJ/mol & 3.37 kJ/mol \\
+\bottomrule
+\end{tabular}
+\caption{Measured this session on the existing Martini~3 windows.}
+\end{table}
+
+\section{Where the files are}
+
+\begin{table}[htbp]\centering\small
+\begin{tabular}{ll}
+\toprule
+What & Where \\
+\midrule
+The full technical plan & \texttt{plan\_FF\_dimer\_PMF.md} \\
+This session's measurements, with all caveats & \texttt{FINDINGS-2026-08-08-dimer-pmf-preflight.md} \\
+Scripts, data and figures & \texttt{phase0\_preflight/} \\
+The August campaign & \texttt{equilibrium\_measurements\_2026\_08/} (\texttt{RESULTS.md}, \texttt{report/report.pdf}) \\
+Why the current parameter space cannot reach the answer &
+\texttt{FINDINGS-2026-08-01-m21-vs-m3-reachability.md} \\
+This document & \texttt{reports/dimer\_pmf\_fork/} (rebuild with \texttt{build.sh}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}

@@ -3,7 +3,7 @@
 
 Generate window w0p60's md.mdp with the fork's own template machinery
 (utils.fill_template + opt_wet_m3's pull-block construction) and diff it
-against phase0_preflight/pstar/stock/windows/w0p60/umb.mdp. Every
+against PMF_prework/pstar_beadswap_validation/preflight/stock/windows/w0p60/umb.mdp. Every
 physics-relevant line must match exactly. Only nsteps, nstxout-compressed,
 pull-coord1-init, gen_vel/gen_seed may differ (plan's own list).
 
@@ -20,7 +20,7 @@ sys.path.insert(0, str(FORK))
 import utils
 import opt_wet_m3 as m
 
-REFERENCE_MDP = REPO / "phase0_preflight" / "pstar" / "stock" / "windows" / "w0p60" / "umb.mdp"
+REFERENCE_MDP = REPO / "PMF_prework" / "pstar_beadswap_validation" / "preflight" / "stock" / "windows" / "w0p60" / "umb.mdp"
 
 # Physics-relevant keys that MUST match exactly (plan's own list of what may
 # differ is the complement: nsteps, nstxout-compressed, pull-coord1-init,

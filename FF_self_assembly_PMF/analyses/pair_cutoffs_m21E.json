@@ -1,0 +1,45 @@
+{
+  "source_csv": "output/sixff_panel_800mol/run5_martini21E/analysis/rdf/rdf_by_pair.csv",
+  "global_cutoff_A": 6.5,
+  "note": "first minimum of each pair's own g(r); peak-normalised curves, so positions are meaningful and g values are not comparable between pairs",
+  "cutoffs_A": {
+    "SC1_SC1": 7.75,
+    "SC1_SC23": 5.75,
+    "SC23_SC23": 6.05,
+    "SC1_BB": 8.15,
+    "SC23_BB": 6.35,
+    "BB_BB": 6.75
+  },
+  "detail": {
+    "SC1_SC1": {
+      "first_peak_A": 5.15,
+      "first_min_A": 7.75,
+      "how": "first minimum"
+    },
+    "SC1_SC23": {
+      "first_peak_A": 4.85,
+      "first_min_A": 5.75,
+      "how": "first minimum"
+    },
+    "SC23_SC23": {
+      "first_peak_A": 4.65,
+      "first_min_A": 6.05,
+      "how": "first minimum"
+    },
+    "SC1_BB": {
+      "first_peak_A": 5.35,
+      "first_min_A": 8.15,
+      "how": "first minimum"
+    },
+    "SC23_BB": {
+      "first_peak_A": 5.35,
+      "first_min_A": 6.35,
+      "how": "first minimum"
+    },
+    "BB_BB": {
+      "first_peak_A": 5.15,
+      "first_min_A": 6.75,
+      "how": "first minimum"
+    }
+  }
+}

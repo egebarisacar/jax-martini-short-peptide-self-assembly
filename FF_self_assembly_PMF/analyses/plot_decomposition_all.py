@@ -1,8 +1,9 @@
 """Cross-system summary of every potential-of-mean-force decomposition on disk.
 
-ONE figure, in output/all_simulations_figures/. Each run keeps its own decomposition.png;
-this collects the single number each of them reduces to -- how much of the attraction at
-the free-energy minimum is Lennard-Jones and how much is Coulomb.
+ONE figure, in output/all_simulations_figures/. Each run keeps its own decomposition.csv (as of
+2026-09-30 split into two figures, one per channel, not one decomposition.png); this collects the
+single number each of them reduces to -- how much of the attraction at the free-energy minimum is
+Lennard-Jones and how much is Coulomb.
 
 ⭐ WHY IT MATTERS. Anderson et al. find the ATOMISTIC diphenylalanine dimer is held together
 by electrostatics, with the Lennard-Jones term repulsive across the whole curve. If every
@@ -31,18 +32,22 @@ OUT = FORK / "output/all_simulations_figures"
 # The reference curves are not training runs, so they live beside their own window sets in
 # PMF_prework/, each under <simulation>/analysis/pmf_decomposition{,_80mer}/ -- the same
 # place a training keeps its own. This is the only script that reads across all of them.
+# ⚑ TRAINING runs moved to <run>/analysis/overview/pmf_decomposition/{dimer,80mer}/ on
+# 2026-09-13 (user's instruction). The PMF_prework reference sets keep the older flat
+# layout, so this file reads two shapes deliberately.
+DECOMP = "analysis/overview/pmf_decomposition"
 PREWORK = FORK.parent / "PMF_prework"
 # label -> (path fragment, system) for the reference sets, so the figure names them the way
 # the rest of the project does rather than by directory name
 REF_LABEL = {
-    "03_dimer_free_energy/windows_martini21E": ("M2.1-E dimer (in-house)", "dimer"),
-    "03_dimer_free_energy/windows_martini21C": ("M2.1-C dimer (in-house)", "dimer"),
-    "03_dimer_free_energy/windows_martini3":   ("M3 dimer (in-house)", "dimer"),
-    "06_atomistic_replication/windows_martini21E": ("M2.1-E dimer (atomistic protocol)", "dimer"),
-    "06_atomistic_replication/windows_martini21C": ("M2.1-C dimer (atomistic protocol)", "dimer"),
-    "06_atomistic_replication/windows_martini3":   ("M3 dimer (atomistic protocol)", "dimer"),
-    "05_assembly_free_energy/windows_martini21E_restrained": ("M2.1-E 80-mer", "80mer"),
-    "05_assembly_free_energy/windows_martini3_restrained":   ("M3 80-mer", "80mer"),
+    "binding_free_energy/two_molecule_umbrella/windows_martini21E": ("M2.1-E dimer (in-house)", "dimer"),
+    "binding_free_energy/two_molecule_umbrella/windows_martini21C": ("M2.1-C dimer (in-house)", "dimer"),
+    "binding_free_energy/two_molecule_umbrella/windows_martini3":   ("M3 dimer (in-house)", "dimer"),
+    "binding_free_energy/two_molecule_atomistic_protocol/windows_martini21E": ("M2.1-E dimer (atomistic protocol)", "dimer"),
+    "binding_free_energy/two_molecule_atomistic_protocol/windows_martini21C": ("M2.1-C dimer (atomistic protocol)", "dimer"),
+    "binding_free_energy/two_molecule_atomistic_protocol/windows_martini3":   ("M3 dimer (atomistic protocol)", "dimer"),
+    "binding_free_energy/monomer_detachment_umbrella/carved_droplet_restrained/martini21E": ("M2.1-E 80-mer", "80mer"),
+    "binding_free_energy/monomer_detachment_umbrella/carved_droplet_restrained/martini3":   ("M3 80-mer", "80mer"),
 }
 
 
@@ -63,13 +68,15 @@ def read_one(csv_path, pmf_min_A):
 def collect():
     out = []
     # trained dimer curves
-    for f in glob.glob(str(FORK / "output/*/*/analysis/pmf_decomposition/iter*/decomposition.csv")):
+    for f in (glob.glob(str(FORK / f"output/*/*/{DECOMP}/dimer/iter*/decomposition.csv"))
+              + glob.glob(str(FORK / f"output/*/*/*/{DECOMP}/dimer/iter*/decomposition.csv"))):
         run = f.split("/analysis/")[0].split("/")[-1]
         it = re.search(r"iter(\d+)", f).group(1)
         v = read_one(f, 6.0)
         if v: out.append((f"{run}  [iter{it}]", *v, "dimer", "trained"))
     # trained 80-mer curves
-    for f in glob.glob(str(FORK / "output/*/*/analysis/pmf_decomposition_80mer/iter*/decomposition.csv")):
+    for f in (glob.glob(str(FORK / f"output/*/*/{DECOMP}/80mer/iter*/decomposition.csv"))
+              + glob.glob(str(FORK / f"output/*/*/*/{DECOMP}/80mer/iter*/decomposition.csv"))):
         run = f.split("/analysis/")[0].split("/")[-1]
         v = read_one(f, 30.0)
         if v: out.append((f"{run}", *v, "80mer", "trained"))

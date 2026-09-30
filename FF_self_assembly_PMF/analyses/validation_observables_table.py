@@ -9,15 +9,17 @@ each column holds is the quantity that technique measures, computed here:
   FRET measures a DIMERIZATION FREE ENERGY      -> the dimer PMF well depth, kJ/mol
   NMR measures WHICH FACES TOUCH                -> the salt-bridge share of the
                                                    backbone-backbone contacts, %
-  static light scattering measures B22          -> b22_from_pmf, nm^3
   FCS / NMR measure a DIFFUSION COEFFICIENT     -> apparent D from the MSD, nm^2/ns
 
-TWO COLUMNS ARE EMPTY FOR MOST REFERENCE ROWS, ON PURPOSE. The dimer PMF depth and
-B22 both come from a dimer potential of mean force. Only the optimizer runs ran one,
+ONE COLUMN IS EMPTY FOR MOST REFERENCE ROWS, ON PURPOSE. The dimer PMF depth comes
+from a dimer potential of mean force. Only the optimizer runs ran one,
 and only Martini 2.1-E has one besides -- it is the TARGET the runs were trained
 against, read from targets/ff_dimer_303K/reference/pmf_m21E_Pstar.npz. The bead
 swaps, Martini 2.1-C and stock Martini 3 have no dimer PMF in this project, so those
 cells are blank rather than filled with a substitute.
+
+⚑ A second virial coefficient column stood beside the depth until 2026-09-13. It was
+removed at the user's instruction: no decision in this project was ever taken on it.
 
 THE NMR COUNTERPART, stated precisely. FF is a zwitterion: residue 1's backbone bead
 carries +1, residue 2's -1. In the real crystal the backbone-backbone contact is
@@ -31,6 +33,14 @@ motion is sub-diffusive and no single D describes it. What is reported is the
 Einstein slope over the second half of the production run, which is a fair
 comparison BETWEEN these systems -- all 800 molecules, all 1.25 us, all ~16.5 nm --
 and is not a transferable material constant.
+
+ROWS, AND WHICH SIMULATIONS THEY AVERAGE (2026-09-07). One row per finished
+training plus the six reference force fields. The salt-bridge share and the
+apparent diffusion coefficient are measured ON the held-out 800-molecule
+trajectory, so an optimizer row is the mean over that run's three SEEDED tests
+(test_seed1/2/3); `test/` is excluded because its gen_seed is -1 and cannot be
+reproduced. The dimer well depth comes from the training's own logs and is one
+number per run either way. See nb_params_table_all_runs.SEED_TESTS.
 
 COLOUR: green within +-10 % of the Martini 2.1-E row, red more than 10 % below,
 orange more than 10 % above. No title, no caption; a colour key and a definition of
@@ -68,7 +78,6 @@ REF_BG, SWAP_BG, HDR_BG = "#e0f2fe", "#ede9fe", "#e2e8f0"
 COLUMNS = [
     ("depth", "dimerization\nfree energy\n(kJ/mol)"),
     ("saltbridge", "salt-bridge share of\nbackbone contacts\n(%)"),
-    ("b22", "second virial\ncoefficient $B_{22}$\n(nm$^3$)"),
     ("diffusion", "apparent diffusion\ncoefficient\n(nm$^2$/ns)"),
 ]
 
@@ -130,7 +139,7 @@ def last_logged(path, system="FFdimer"):
 
 
 def pstar_dimer_rows():
-    """{row label: {"depth": (mean, sd, n), "b22": (mean, sd, n)}} from
+    """{row label: {"depth": (mean, sd, n)}} from
     checks/pstar_corrected_pmf.json. Returns {} with a printed warning if that
     file is missing, so the table still builds -- with the four dimer cells
     blank, which is the honest state when the correction has not been run."""
@@ -147,20 +156,17 @@ def pstar_dimer_rows():
             continue
         out[label] = {
             "depth": (got["depth_mean"], got["depth_sd"], got["n"]),
-            "b22": (got["b22_mean"], got["b22_sd"], got["n"]),
             "_runs": [r["run"] for r in got.get("runs", [])],
         }
     return out
 
 
-def target_depth_and_b22():
+def target_depth():
     import jax.numpy as jnp
     from observables import pmf as pmf_obs
     d = onp.load(TARGET_NPZ)
-    kT = 303.0 * 0.0083144621
     depth, _pos = pmf_obs.depth_and_position(jnp.asarray(d["w_target"]), jnp.asarray(d["r_fit"]), 0.30, 1.80)
-    b22 = pmf_obs.b22_from_pmf(jnp.asarray(d["w_target"]), jnp.asarray(d["r_fit"]), kT, 0.30, 1.80)
-    return float(depth), float(b22)
+    return float(depth)
 
 
 def salt_bridge_share(gro):
@@ -223,45 +229,53 @@ def apparent_diffusion(gro, xtc):
 
 
 def collect():
-    tgt_depth, tgt_b22 = target_depth_and_b22()
+    tgt_depth = target_depth()
     pstar = pstar_dimer_rows()
     rows, dropped = [], []
 
-    def measure(base, label, kind, depth, b22, depth_sd=None, b22_sd=None, n_rep=None):
+    def measure(base, label, kind, depth, depth_sd=None, n_rep=None):
         gro, xtc = base / "md.gro", base / "md.xtc"
         if not gro.exists() or not xtc.exists():
             return None
         print(f"  measuring {label} ...", flush=True)
-        return {"label": label, "kind": kind, "depth": depth, "b22": b22,
-                "depth_sd": depth_sd, "b22_sd": b22_sd, "n_rep": n_rep,
+        return {"label": label, "kind": kind, "depth": depth,
+                "depth_sd": depth_sd, "n_rep": n_rep,
                 "saltbridge": salt_bridge_share(gro),
                 "diffusion": apparent_diffusion(gro, xtc)}
 
     for d, label, kind in REFERENCE_ROWS:
         is_ref = label.startswith("Martini 2.1-E")
         depth = tgt_depth if is_ref else None
-        b22 = tgt_b22 if is_ref else None
-        depth_sd = b22_sd = n_rep = None
+        depth_sd = n_rep = None
         if label in pstar:
             got = pstar[label]
             if "depth" in got:
                 depth, depth_sd, n_rep = got["depth"]
-            if "b22" in got:
-                b22, b22_sd, n_rep = got["b22"]
-        r = measure(d, label, kind, depth, b22, depth_sd, b22_sd, n_rep)
+        r = measure(d, label, kind, depth, depth_sd, n_rep)
         if r is None:
             raise FileNotFoundError(f"{label}: no md.gro/md.xtc under {d}")
         rows.append(r)
 
     for run in drv.discover_runs()[0]:
-        r = measure(run / "test", run.name, "run",
-                    last_logged(run / "log" / "pmf_depth.txt"),
-                    last_logged(run / "log" / "b22.txt"))
-        if r is None:
+        # The two dimer columns come from the TRAINING's own logs, so they are one
+        # number per run however many held-out tests it has. The salt-bridge share
+        # and the apparent diffusion are measured ON the held-out trajectory, so
+        # they are averaged over that run's three seeded tests -- see
+        # nb_params_table_all_runs.SEED_TESTS for why `test/` is not among them.
+        depth = last_logged(run / "log" / "pmf_depth.txt")
+        per_seed = [m for m in (measure(t, f"{run.name} [{t.name}]", "run", depth)
+                                for t in drv.seed_test_dirs(run)) if m is not None]
+        if not per_seed:
             dropped.append(run.name)
             continue
-        rows.append(r)
-    return rows, dropped, tgt_depth, tgt_b22, pstar
+        sb, sb_sd, n_test = drv.mean_sd([m["saltbridge"] for m in per_seed])
+        df, df_sd, _ = drv.mean_sd([m["diffusion"] for m in per_seed])
+        rows.append({"label": run.name, "kind": "run", "depth": depth,
+                     "depth_sd": None, "n_rep": None,
+                     "saltbridge": sb, "saltbridge_sd": sb_sd,
+                     "diffusion": df, "diffusion_sd": df_sd,
+                     "n_test": n_test})
+    return rows, dropped, tgt_depth, pstar
 
 
 def score(value, ref):
@@ -275,14 +289,20 @@ def score(value, ref):
     return GREEN
 
 
-FMT = {"depth": "{:.3f}", "saltbridge": "{:.1f}", "b22": "{:.2f}", "diffusion": "{:.4f}"}
-SD_KEY = {"depth": "depth_sd", "b22": "b22_sd"}
+FMT = {"depth": "{:.3f}", "saltbridge": "{:.1f}", "diffusion": "{:.4f}"}
+SD_KEY = {"depth": "depth_sd",
+          "saltbridge": "saltbridge_sd", "diffusion": "diffusion_sd"}
 
 
 def cell_text(row, key):
     """The number as it appears in the table. Where a spread over replicas was
     measured it is printed with the mean, because a single number would hide that
-    two of the three bead swaps have a spread as large as their own mean."""
+    two of the three bead swaps have a spread as large as their own mean.
+
+    Two different replicate sets meet in this table, and they are not the same
+    thing. `depth` carries the spread over the P* dimer replicas of a
+    reference force field. `saltbridge` and `diffusion` carry the spread over an
+    optimizer run's three seeded 800-molecule held-out tests (2026-09-07)."""
     value = row[key]
     if value is None:
         return "\u2014"
@@ -300,6 +320,7 @@ LEGEND_ENTRIES = [
 ]
 
 COLUMN_NOTES = [
+    "WHAT THE $\\pm$ MEANS, and it is not the same thing in every column. Optimizer rows report the salt-bridge share and the apparent diffusion coefficient as the MEAN over that run's THREE SEEDED held-out 800-molecule tests (gen_seed 1, 2 and 3), with the sample standard deviation over those three. The random-seed test is excluded from the rows and from the mean alike: its gen_seed is -1, drawn from the clock and recorded nowhere, so a mean containing it could not be reproduced. The two dimer columns carry no such spread for an optimizer run -- they are read from that TRAINING's own logs, one number per run -- while for a reference force field they carry the spread over its P* dimer replicas instead. The six reference rows are one 800-molecule simulation each, so their salt-bridge and diffusion cells show a single number.",
     "dimerization free energy = the depth of that force field's own dimer potential of mean force, the quantity FRET "
     "measures. Martini 2.1-E's value is the TARGET curve every run was trained against. The three bead swaps were "
     "measured under the same 31-window protocol, three replicas each; stock Martini 3 is the mean over every training "
@@ -359,14 +380,18 @@ def write_csv(rows, path):
     keys = [k for k, _ in COLUMNS]
     with open(path, "w", newline="") as fh:
         w = csv.writer(fh)
-        w.writerow(["row"] + keys + ["depth_sd", "b22_sd", "n_replicas"]
+        # Every column that can carry a spread now does. The depth spread is over a
+        # reference force field's P* dimer replicas; saltbridge/diffusion spreads are
+        # over an optimizer run's three seeded 800-molecule held-out tests.
+        sd_cols = ["depth_sd", "saltbridge_sd", "diffusion_sd"]
+        w.writerow(["row"] + keys + sd_cols + ["n_replicas_dimer", "n_seeded_tests"]
                    + [f"colour_{k}" for k in keys])
         ref = next(r for r in rows if r["label"].startswith("Martini 2.1-E"))
         for r in rows:
             vals = ["" if r[k] is None else round(r[k], 6) for k in keys]
-            vals += ["" if r.get(x) is None else round(r[x], 6)
-                     for x in ("depth_sd", "b22_sd")]
+            vals += ["" if r.get(x) is None else round(r[x], 6) for x in sd_cols]
             vals += ["" if r.get("n_rep") is None else r["n_rep"]]
+            vals += ["" if r.get("n_test") is None else r["n_test"]]
             cols = []
             for k in keys:
                 if r is ref or r[k] is None:
@@ -427,8 +452,8 @@ def write_figure(rows, path):
 
 
 def main():
-    rows, dropped, tgt_depth, tgt_b22, pstar = collect()
-    print(f"\n{len(rows)} row(s); Martini 2.1-E target depth {tgt_depth:.3f} kJ/mol, B22 {tgt_b22:.3f} nm^3")
+    rows, dropped, tgt_depth, pstar = collect()
+    print(f"\n{len(rows)} row(s); Martini 2.1-E target depth {tgt_depth:.3f} kJ/mol")
     for label, got in pstar.items():
         runs = got.get("_runs", [])
         n = got.get("depth", (None, None, 0))[2]

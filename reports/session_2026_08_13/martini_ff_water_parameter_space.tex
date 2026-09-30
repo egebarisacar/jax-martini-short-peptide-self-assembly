@@ -65,7 +65,7 @@
 {\LARGE\bfseries\color{hdr} The Complete Force-Field Parameter Space of\\[2pt]
 Diphenylalanine + Water in Martini}\\[10pt]
 {\large Every parameter that exists, what Martini 2.1 and Martini 3 set it to,\\
-why this thesis trains a small subset of them, and which others are worth opening}\\[14pt]
+and why this thesis trains a small subset of them}\\[14pt]
 {\normalsize 13 August 2026, revised and extended 20 August 2026
 \quad$\cdot$\quad \texttt{jax-martini} thesis, TU Munich}\\[6pt]
 \end{center}
@@ -77,8 +77,7 @@ diphenylalanine (FF) peptides in water, under Martini 2.1 and under Martini 3. E
 Parts I--IV was read directly out of the \texttt{.itp} and \texttt{.mdp} files shipped in this
 repository (paths in Appendix~B) and recomputed with a short script that is also in the repository:
 none of it is quoted from memory or from a paper's prose. Part~V explains, with the project's own
-measurements, why only four numbers out of roughly forty were trained when this was written. Part~VI
-ranks every other parameter you \emph{could} open, with what it would buy and what it would cost.
+measurements, why only four numbers out of roughly forty were trained when this was written.
 Part~VII, added a week later, lists every parameter of all three force fields at once, and writes the
 six force fields of the 800-molecule panel out in the nine terms the optimizer trains today.
 
@@ -89,6 +88,10 @@ about one to two independent directions, and (c) the single largest real differe
 force fields, the \emph{size} of the aromatic ring beads, is not an $\varepsilon$ at all and
 cannot be reached by scaling any $\varepsilon$. \hyperref[sec:why]{Part~IV} and \hyperref[sec:sigma]{Part~V} make
 that precise.
+
+\textbf{Trimmed on 13 September 2026, at the author's request.} Proposals for later work were
+removed: the ranked ways to attack the $\sigma$ problem, the ranked list of further parameters to open
+(the former Part~VI) and the recommendation list of Part~VIII. The limitations were kept.
 \end{keybox}
 
 \vspace{8pt}
@@ -103,9 +106,9 @@ kJ~mol$^{-1}$~rad$^{-2}$, and the grouping hierarchy of Table~\ref{tab:hierarchy
 levels the project actually passed through.
 
 \textbf{The trainable space grew from four terms to nine between 13 and 20 August 2026.}
-\hyperref[sec:why]{Parts~IV} to \hyperref[sec:catalogue]{VI} argue about the four-term configuration as it stood on
+\hyperref[sec:why]{Parts~IV} and \hyperref[sec:sigma]{V} argue about the four-term configuration as it stood on
 13 August, and that argument is left as written, because it is the reasoning that led to the
-expansion. Two of the items it recommends have since been carried out: \texttt{backbone\_backbone}
+expansion. In that expansion \texttt{backbone\_backbone}
 was added as a fifth term, and the three ring terms were split by bead size into six, giving nine.
 Where a sentence in those Parts says ``four'', read it as a statement about 13 August. Table~\ref{tab:panel-nine} in
 \hyperref[sec:census-complete]{Part~VII} carries the nine-term result.
@@ -266,7 +269,7 @@ inside the band, one per cent from Martini 2.1-E's 4.70.
 $\varepsilon$.} All three of the paper's sets above tube fraction 0.4 enlarge the two ring beads
 from tiny ($\sigma = 0.340$ nm) to small ($\sigma = 0.410$ nm), a $+20.6\%$ size change.
 $\sigma$ is frozen in every fork. \hyperref[sec:sigma]{Part~V} shows exactly how much of the gap this
-accounts for and gives three ways to attack it.
+accounts for.
 \end{enumerate}
 
 % =========================================================== PART I
@@ -737,9 +740,9 @@ that were never built.}
 2 & 3  & \texttt{aromatic\_ff\_ff}, \texttt{aromatic\_water}, \texttt{backbone\_water} & the original three forks (2026-04 to 2026-08)\\
 \rowcolor{lightrow}
 3 & 4 & + \texttt{aromatic\_backbone} & added 2026-08-09; runs \texttt{phase6c}, \texttt{phase8b}\\
-4 & 5 & + \texttt{backbone\_backbone} & added 2026-08-14, the item this report's \hyperref[sec:catalogue]{Part~VI} T1.2 asked for; runs \texttt{phase9}, \texttt{phase9b}\\
+4 & 5 & + \texttt{backbone\_backbone} & added 2026-08-14; runs \texttt{phase9}, \texttt{phase9b}\\
 \rowcolor{lightrow}
-5 & \textbf{9} & \textbf{split the three ring groups by bead size} & \textbf{current}: the six \texttt{phase13} runs, of which \texttt{phase13f} is the joint two-profile one. \hyperref[sec:catalogue]{Part~VI} T1.1 asked for part of this\\
+5 & \textbf{9} & \textbf{split the three ring groups by bead size} & \textbf{current}: the six \texttt{phase13} runs, of which \texttt{phase13f} is the joint two-profile one.\\
 6 & 10 & + \texttt{water\_water} & every $\varepsilon$ free; the maximum $\varepsilon$-only space\\
 7 & 20 & every $\varepsilon$ \emph{and} every $\sigma$ free & requires unfreezing $\sigma$; \hyperref[sec:sigma]{Part~V}\\
 8 & 34 & + charges + bonded & the whole force field for this system\\
@@ -896,8 +899,7 @@ Where two numbers appear separated by a slash they are the small-bead and tiny-b
 \par\medskip
 
 Where two numbers appear, they are the S-bead and T-bead values: a single scalar per group cannot
-produce both, which is a real approximation the current scheme makes
-(see \hyperref[sec:catalogue]{Part~VI}, T1.1).
+produce both, which is a real approximation the current scheme makes.
 
 Three readings of Table~\ref{tab:reach}:
 
@@ -1074,192 +1076,17 @@ preserves bead sizes, $\varepsilon$ multipliers are a faithful substitute}. When
 are not: \texttt{SC4/SC4-Q4}'s well sits 75 pm further out than Martini 2.1-E's, which is the
 $+21\%$ $\sigma$ showing up directly, and an $\varepsilon$-only fit cannot move it.
 
-\subsection{Three ways to attack it, ranked}
-
-\par\medskip
-\begin{center}
-\small
-\rowcolors{2}{lightrow}{white}
-\footnotesize
-\begin{tabular}{C{0.6cm}L{4.2cm}L{6.0cm}L{5.0cm}}
-\toprule
-& \textbf{approach} & \textbf{what it costs} & \textbf{verdict}\\
-\midrule
-S1 & Train $\sigma$ on the two ring bead pairs only (T--T, S--T), 2 extra numbers &
-Needs a $\sigma$-sensitive observable (an RDF peak position, or the PMF \emph{position} rather than
-depth); $\sigma$ enters the energy nonlinearly, so reweighting is no longer exact and $N_{\text{eff}}$
-will fall faster & \textbf{The right next step} if the position residual survives after
-$\varepsilon$ converges. Small, targeted, interpretable.\\
-S2 & Accept the discrete bead swap: run the optimizer \emph{starting from} S-beads &
-Abandons ``no bead-type screening''; but it is one substitution, not a screen, and the paper already
-did the screen & Defensible as a \emph{second} campaign to show the $\varepsilon$ optimizer improves
-the best hand-found set too.\\
-S3 & Do nothing; report the ceiling &
-Nothing & \textbf{Currently correct and already documented.} The thesis claim becomes ``the best
-achievable inside an $\varepsilon$-only space'', which is honest and defensible.\\
-\bottomrule
-\end{tabular}
-\end{center}
-\par\medskip
 
 % =========================================================== PART VI
-\section{Part VI --- Everything else you could train, ranked}
+\section{Part VI --- Removed}
 \label{sec:catalogue}
 
-Each entry gives what it is, what the evidence says, what it would buy, what it would cost, and a
-verdict. Tier 1 items are worth doing; Tier 2 need a second observable first; Tier 3 should stay
-closed.
+This Part ranked every further parameter that could be opened. It was removed on 13 September 2026 at
+the author's request, because it was a list of proposals for later work. The two of its items that
+were carried out are recorded where they happened: \texttt{backbone\_backbone} was added on
+14 August 2026, and the three ring groups were split by bead size on 16 August 2026
+(Table~\ref{tab:hierarchy} and Table~\ref{tab:panel-nine}).
 
-\subsection{Tier 1 --- worth opening next}
-
-\paragraph{T1.1 --- Split \texttt{aromatic\_water} into an S-bead and a T-bead scale (+1 parameter).}
-The reachability table shows the S bead wants $1.000$ and the two T beads want $0.824$ on Route A.
-One scalar cannot do both; the project currently uses a blended 0.900. The measured cost of that
-blend is bounded: the $\varepsilon$-emulated and real \texttt{SC3/TC3-Q3} dimer curves differ by 0.07
-kJ/mol. \textbf{Buys:} exact reproduction of the one reachable published set, and a cleaner claim.
-\textbf{Costs:} one extra flat direction unless the second profile is in the loss. \textbf{Verdict:}
-do it, but only together with the 80-mer profile.
-\emph{Done on 16 August 2026, and wider than proposed here: all three ring groups were split by bead
-size, not only \texttt{aromatic\_water}, and \texttt{phase13f} ran the nine-term version against
-both profiles together. Table~\ref{tab:panel-nine} carries the result.}
-
-\paragraph{T1.2 --- Add \texttt{backbone\_backbone} (Q5$\times$Q5) (+1 parameter).}
-This is the finding of this report. Q5--Q5 is the deepest LJ well in the entire system (6.45 kJ/mol,
-2.56 $kT$), there are four such pairs between every molecule pair, it contributes 21\% of
-$\Sigma\varepsilon_{pp}$, it rose \textbf{22\%} from Martini 2.1, \emph{every} published tube-forming
-route lowers it (0.845--0.922), and it is in no mask.
-\textbf{Buys:} the last uncovered role; a direction that all four reachability routes agree on.
-\textbf{Costs:} it is partly redundant with the Coulomb term at the same distance, so it may be hard
-to separate; and lowering it makes the termini less self-attracting, which is the opposite of
-what the head-to-tail steering argument wants, so it must be watched, not assumed helpful.
-\textbf{Verdict:} add the mask and \emph{log} its sensitivity in the next campaign before training
-it. The measurement is nearly free.
-\emph{Done on 14 August 2026. It is now trained, and \texttt{phase13f} raises it by a factor of
-1.156, the third largest of that run's nine multipliers, behind the two ring$\leftrightarrow$ring
-terms at 1.186 and 1.183.}
-
-\paragraph{T1.3 --- Ring-bead $\sigma$ (+2 parameters).}
-See \hyperref[sec:sigma]{Part~V} S1. \textbf{Buys:} the only route to the 110 pm shell separation and hence to
-the paper's best sets. \textbf{Costs:} nonlinear in the energy, faster $N_{\text{eff}}$ decay, needs
-a position-sensitive target. \textbf{Verdict:} the highest-ceiling item on this list and the one most
-likely to be a thesis chapter of its own. Do it after $\varepsilon$ converges and only if the
-position residual is real.
-
-\paragraph{T1.4 --- Terminal charge magnitude (+1 parameter).}
-Both models put $\pm 1$ on the termini and both use $\varepsilon_r = 15$. He et al.\ (JPCB 2026)
-screened 40 dipeptides against TEM and found that \textbf{terminal charge state is the single
-strongest determinant of predicted assembly}: with charged termini the predictive accuracy was
-67.5\% with a 100\% false-negative rate, and with neutral termini it rose to 77.5\%. That is a direct
-experimental statement that the charged-terminus treatment is where Martini's short-peptide error
-lives. Scaling $q$ from 1.0 continuously is a legitimate, differentiable parameter that the current
-space does not contain.
-\textbf{Buys:} access to the mechanism the literature says dominates, and one that $\varepsilon$
-cannot reach (Coulomb is $-7.85$ kJ/mol at contact, larger than any LJ well here).
-\textbf{Costs:} it changes hydration, screening and orientation steering simultaneously (exactly
-the aliasing the strategy report warns against), and it breaks compatibility with every other
-Martini topology. \textbf{Verdict:} do not train it. \emph{Do} run it as a two- or three-point
-\emph{scan} ($q = 1.0, 0.8, 0.6$) as a diagnostic, measuring the dimer PMF at each. It costs about
-30 minutes per point under protocol P$^*$, this project's own standard, validated dimer-PMF
-simulation setup, and would settle a question the literature says is central.
-
-\subsection{Tier 2 --- defensible only with a second observable}
-
-\paragraph{T2.1 --- Free all ten $\varepsilon$ values (+6 over current).}
-The maximum $\varepsilon$-only space. With one profile the SVD says four are already three too many;
-with two profiles perhaps three or four are determined. \textbf{Verdict:} no, unless the
-identifiability analysis on the two-profile loss shows more than four singular values above 1.
-That analysis is cheap and should be run. It is the same script that produced \hyperref[sec:why]{Part~IV}.
-
-\paragraph{T2.2 --- BB--SC1 bond length (1 number, 0.325 vs 0.310 nm).}
-The only bond length that differs. It sets how far the ring sits from the backbone, so it is one of
-the few bonded numbers that could plausibly move the side-chain shell relative to the backbone shell:
-the 110 pm vs 20 pm quantity. \textbf{Costs:} bonded parameters are nearly invisible to DiffTRe
-on fixed frames (Reason 4). \textbf{Verdict:} not trainable in this engine, but worth a two-point
-\emph{scan} (0.310 vs 0.325) exactly as for T1.4, because it is a direct test of the geometric
-hypothesis.
-
-\paragraph{T2.3 --- Ring constraint lengths / the BB--SC1--SC2 angle.}
-The ring geometry is the other half of the $\pi$-stacking argument. \textbf{Costs:} the same
-DiffTRe blindness, plus a real risk of producing a ring geometry no other Martini 3 aromatic has.
-\textbf{Verdict:} scan, do not train. Reverting the angle to $150^\circ$ is a single-line experiment
-that directly tests the paper's geometric claim.
-
-\paragraph{T2.4 --- BB--BB bond force constant (400 / 1250 / 4000).}
-The largest bonded difference. \textbf{Verdict:} \textbf{closed by measurement.} Martini 2.1-C and
-2.1-E differ only in this number and are indistinguishable on the dimer PMF (6.59 vs 6.51 kJ/mol),
-on $c_{\text{sat}}$, on contacts per molecule (44.5 vs 45.0) and on contact composition (identical to
-0.001). It is intramolecular and the observables are intermolecular. Do not reopen it.
-
-\subsection{Tier 3 --- leave closed, with reasons}
-
-\par\medskip
-\begin{center}
-\small
-\rowcolors{2}{lightrow}{white}
-\begin{tabular}{L{4.2cm}L{11.9cm}}
-\toprule
-\textbf{parameter} & \textbf{why it stays closed}\\
-\midrule
-\texttt{water\_water} $\varepsilon$ &
-Rescaling water against itself rescales the entire solvent thermodynamics of the model. It is
-mathematically equivalent to a temperature change plus a hydration change and would invalidate every
-other Martini parameter simultaneously.\\
-$\varepsilon_r$, $\varepsilon_{rf}$, cutoffs &
-Part of Martini's definition, not free parameters. Martini's own $\varepsilon$ values were fitted
-\emph{under} these settings.\\
-Bead masses &
-Thermodynamically irrelevant (they do not appear in the configurational partition function). They
-matter only for dynamics and for how GROMACS defines a pull-group centre, which is a real
-practical trap, not a parameter.\\
-Proper dihedrals &
-There are none to train. Adding one would be inventing a term neither model has, with no reference
-data to fit it to and no other Martini peptide carrying it.\\
-Improper dihedral $k$ &
-Keeps the ring planar. Both models use $k=50$. There is no evidence it is wrong and no observable
-that constrains it.\\
-Water model (4:1 mapping, polarizable water) &
-A different water model is a different force field, not a parameter. Worth naming as future work,
-not as an axis.\\
-\bottomrule
-\end{tabular}
-\end{center}
-\par\medskip
-
-\subsection{The catalogue in one table}
-
-\par\medskip
-\begin{center}
-\small
-\captionof{table}{Every parameter of the FF + water system, with a verdict. ``$\Delta$'' is the Martini 3
-value relative to Martini 2.1 where a comparison exists.}
-\rowcolors{2}{lightrow}{white}
-\begin{tabular}{L{4.2cm}C{1.1cm}C{1.3cm}C{1.2cm}L{7.5cm}}
-\toprule
-\textbf{parameter / family} & \textbf{count} & $\boldsymbol{\Delta}$ & \textbf{tier} &
-\textbf{verdict}\\
-\midrule
-\texttt{aromatic\_aromatic} $\varepsilon$ & 3 & $-32\%$ & --- & \YES{} trained since 2026-04\\
-\texttt{aromatic\_backbone} $\varepsilon$ & 2 & $-48\%$ & --- & \YES{} trained since 2026-08-09\\
-\texttt{aromatic\_water} $\varepsilon$ & 2 & $-44\%$ & --- & trained, frozen in Stage 1\\
-\texttt{backbone\_water} $\varepsilon$ & 1 & $+13\%$ & --- & trained, frozen in Stage 1\\
-\rowcolor{white}
-S/T split of \texttt{aromatic\_water} & +1 & --- & T1.1 & add with the second profile\\
-\texttt{backbone\_backbone} $\varepsilon$ & 1 & \up{$+22\%$} & T1.2 & \textbf{log first, then train}\\
-ring-bead $\sigma$ (T--T, S--T) & 2 & \up{$-21\%$} & T1.3 & highest ceiling; needs a position target\\
-terminal charge $q$ & 1 & $0$ & T1.4 & scan, do not train\\
-\rowcolor{white}
-all ten $\varepsilon$ free & 10 & --- & T2.1 & only if the SVD supports it\\
-BB--SC1 bond length & 1 & $+4.8\%$ & T2.2 & scan\\
-ring constraints, SC angle & 3 & up to $+26\%$ & T2.3 & scan\\
-BB--BB force constant & 1 & \up{$\times 3.2$} & T2.4 & \NO{}: closed by measurement\\
-\rowcolor{white}
-\texttt{water\_water} $\varepsilon$ & 1 & $-7\%$ & T3 & \NO\\
-$\varepsilon_r$, cutoffs, masses & 5 & 0 & T3 & \NO\\
-improper dihedral $k$ & 1 & 0 & T3 & \NO\\
-\bottomrule
-\end{tabular}
-\end{center}
-\par\medskip
 
 % =========================================================== PART VII
 \section{Part VII --- The complete census: every parameter, every model, side by side}
@@ -1435,48 +1262,12 @@ the analysis script waits for all six panel runs to finish before it starts.}
 \par\medskip
 
 % =========================================================== PART VIII
-\section{Part VIII --- Recommendations}
+\section{Part VIII --- Limitations}
 
-\subsection{The one-page answer to ``should we optimize more parameters?''}
 
-\textbf{Yes, but not by adding parameters. By adding observables.} The binding constraint measured in
-this project is not the size of the parameter space. It is the rank of the sensitivity matrix.
-One dimer curve supports about one parameter. Two curves (dimer + 80-mer) demonstrably support four,
-and that is the configuration whose answer independently lands in the tube-former cohesion band. The
-correct order of operations is therefore:
+\subsection{What an $\varepsilon$-only result cannot do}
 
-\begin{enumerate}
-\item \textbf{Re-run the identifiability analysis on the two-profile loss.} Same script as
-\hyperref[sec:why]{Part~IV}, on \texttt{phase8}'s own reference set. The number of singular values above 1 is the
-number of parameters you are entitled to. This costs minutes and it settles the whole question
-empirically instead of by argument.
-\item \textbf{Add the \texttt{backbone\_backbone} mask and log its sensitivity at weight zero.} Same
-pattern the contact-share diagnostic already uses. If its column in $J$ is not collinear with the
-others, that is a fifth trainable group with parameter-level evidence behind it.
-\item \textbf{Then, and only then, split \texttt{aromatic\_water} S/T} (T1.1). This is the last
-$\varepsilon$-space refinement with a specific target value attached.
-\item \textbf{Run the three diagnostic scans} (terminal charge, BB--SC1 length, ring angle) at
-about 30 minutes each under protocol P$^*$. They are not training; they are single measurements that
-tell you how much of the residual error is outside the $\varepsilon$ space at all. If the charge scan
-moves the dimer PMF more than all four $\varepsilon$ groups together, that is a thesis result in
-itself.
-\item \textbf{Open $\sigma$ on the two ring pairs last}, with the PMF \emph{position} (not only its
-depth) in the loss, and with the understanding that reweighting is no longer exact.
-\end{enumerate}
-
-\begin{keybox}
-\textbf{Status of this list on 20 August 2026.} Item 2 is done: \texttt{backbone\_backbone} was
-added on 14 August 2026 and trained in \texttt{phase9} and \texttt{phase9b}. Item 3 is done and went
-further than asked: all three ring groups, not only \texttt{aromatic\_water}, were split by bead
-size on 16 August 2026, giving the nine terms of Table~\ref{tab:panel-nine} and the six
-\texttt{phase13} runs. Item 1 was run for the two-profile loss and is reported in the session
-report's own Part VII. Items 4 and 5 are open, in that order.
-\end{keybox}
-
-\subsection{What to state as a limitation, either way}
-
-Even a perfect $\varepsilon$-only result inherits three ceilings, and they should be written into the
-thesis rather than discovered by an examiner:
+Even a perfect $\varepsilon$-only result inherits three ceilings:
 
 \begin{itemize}
 \item \textbf{The best published sets are unreachable.} Three of the paper's eleven sets exceed tube
@@ -1489,19 +1280,6 @@ dihedral exists in either force field, and the all-atom literature says a \emph{
 rearrangement is required. Shared limitation, but a real one.
 \end{itemize}
 
-\subsection{One thing this report changes about the current plan}
-
-The \texttt{backbone\_backbone} group (T1.2) is a gap that none of the existing planning documents
-name. It is the largest \emph{upward} role-level deviation between the two force fields
-($+22\%$), it is the deepest single well in the system, all four published routes move it in the
-same direction, and it is in no mask. It should at minimum be measured before the next campaign,
-using the machinery that already exists.
-\emph{Corrected 20 August 2026: this sentence originally read ``the second-largest role-level
-deviation''. By magnitude it is the fourth largest of the six roles in Table~\ref{tab:roles};
-ring$\leftrightarrow$backbone at $-48\%$, ring$\leftrightarrow$water at $-44\%$ and
-ring$\leftrightarrow$ring at $-32\%$ are all larger. It is the largest deviation in the upward
-direction, which is the sense the argument needs, and the rest of the paragraph is unaffected.
-The group was added to the optimizer on 14 August 2026 and is trained today.}
 
 \clearpage
 % =========================================================== APPENDICES
@@ -1605,8 +1383,7 @@ estimator and its equilibrium assumption.
 \textbf{2025},
 \href{https://doi.org/10.26434/chemrxiv-2025-dtt4k}{doi:10.26434/chemrxiv-2025-dtt4k}.
 The engine this project forked; its \texttt{opt\_dry\_m2.py} already trains LJ $\varepsilon$
-\emph{and} $\sigma$, and its \texttt{opt\_wet\_m3.py} trains bond and angle constants, so the
-machinery for T1.3 and T2.2 already exists upstream.
+\emph{and} $\sigma$, and its \texttt{opt\_wet\_m3.py} trains bond and angle constants.
 \item Martini Force Field Initiative, \href{https://cgmartini.nl}{cgmartini.nl} --- official
 parameter downloads and particle-definition documentation.
 \end{enumerate}

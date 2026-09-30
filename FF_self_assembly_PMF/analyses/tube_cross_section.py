@@ -7,11 +7,18 @@ a number to replace 80 with, taken from force fields that do build tubes.
 
 METHOD. Largest cluster under the minimum-image convention (reusing pbc_aware_shape's own
 clustering, so the definition matches everything else here), its principal axis from the
-gyration tensor, then molecules per nanometre of axial length. Two derived counts:
+gyration tensor, then molecules per nanometre of axial length.
 
-  per_repeat   molecules in a slab one bilayer repeat thick (1.9 nm, the compositional
-               repeat measured for this system in the axial-layering analysis)
-  per_diameter molecules in a slab as thick as the aggregate is wide, i.e. a cube of tube
+REMOVED 2026-09-01: a "molecules per 1.9 nm bilayer repeat" derived count used to live here,
+multiplying molecules_per_nm by a single global BILAYER_REPEAT_NM = 1.9 constant. That 1.9 nm
+was the axial-layering repeat measured on exactly two systems (`phase23`/`phase24`, the two
+plain-gradient-descent 9-parameter runs, important.md Q104.8) -- both flagged in the SAME
+entry as a flat-stacked-bilayer FAILURE MODE, not a real tube-former. Every other system
+tested with that same method, including the Martini 2.1-E reference, showed no stable axial
+repeat at all (5-7 A scatter between frames). So the constant was carrying a failure mode's
+own geometry into a target-sizing number for the systems that are supposed to be exemplars.
+molecules_per_nm has no such dependency -- it needs no repeat length, just the cluster and its
+axis -- so it is kept as the sizing number.
 
 ⚠ ONLY MEANINGFUL FOR AN ELONGATED AGGREGATE. For a sphere or a shapeless blob the axis is
 arbitrary and "per nanometre of length" means nothing. The asphericity is reported beside
@@ -29,7 +36,6 @@ sys.path.insert(0, str(_HERE))
 from pbc_aware_shape import clusters_pbc, unwrap_and_rank, shape_anisotropy  # noqa: E402
 
 SEL = "name BB or name SC1 or name SC2 or name SC3"
-BILAYER_REPEAT_NM = 1.9
 
 
 def main(argv=None):
@@ -77,8 +83,6 @@ def main(argv=None):
            "asphericity_pbc": float(np.mean(asph)),
            "aggregate_length_nm": float(np.mean(lengths)),
            "molecules_per_nm": pn, "molecules_per_nm_sd": pn_sd,
-           "molecules_per_bilayer_repeat": pn * BILAYER_REPEAT_NM,
-           "bilayer_repeat_nm": BILAYER_REPEAT_NM,
            "n_frames": len(per_nm),
            "caveat": "only meaningful for an elongated aggregate; check asphericity_pbc"}
     if cli.out_dir:
@@ -86,8 +90,7 @@ def main(argv=None):
         (d / "tube_cross_section.json").write_text(json.dumps(out, indent=2) + "\n")
     print(f"  {cli.label:26s} N={nmol_total:5d}  asph {out['asphericity_pbc']:+.3f}  "
           f"len {out['aggregate_length_nm']:6.1f} nm  "
-          f"{pn:6.1f} +- {pn_sd:.1f} molecules/nm  -> "
-          f"{out['molecules_per_bilayer_repeat']:5.0f} per {BILAYER_REPEAT_NM} nm repeat")
+          f"{pn:6.1f} +- {pn_sd:.1f} molecules/nm")
     return 0
 
 

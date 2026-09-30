@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Is the coordinate GROMACS restrained the coordinate the estimator assumed?
-And if not, what is the right answer? (important.md Q99,
-reports/parameter_weighting.pdf Section 15.)
+And if not, what is the right answer? (important.md Q99.)
 
 ⚑ THE FAULT THIS EXISTS FOR. GROMACS computes a pull group's centre as
 sum_i w_i m_i x_i / sum_i w_i m_i, so weights proportional to 1/m collapse it to
@@ -76,18 +75,18 @@ PSTAR_PROTOCOL = {"n_eq_steps_per_sim": "100000", "n_steps_per_sim": "1000000",
 STOCK_TARGETS = {"targets/ff_dimer_303K", "targets/phase8"}
 
 FAMILIES = [
-    ("pre-flight P*, stock",            "PMF_prework/pstar_beadswap_validation/preflight/stock/windows/w0p60"),
-    ("pre-flight P*, SC4/SC4-Q4",       "PMF_prework/pstar_beadswap_validation/preflight/sc4sc4q4/windows/w0p60"),
-    ("pre-flight P*, SC3/TC3-Q3",       "PMF_prework/pstar_beadswap_validation/preflight/beadswap/windows/w0p60"),
-    ("pre-flight P*, Martini 2.1-E",    "PMF_prework/pstar_beadswap_validation/preflight/m21E/windows/w0p60"),
-    ("pre-flight P*, route A",          "PMF_prework/pstar_beadswap_validation/preflight/routeA/windows/w0p60"),
+    ("pre-flight P*, stock",            "PMF_prework/before_the_optimizer/published_bead_swaps/umbrella_windows/stock/windows/w0p60"),
+    ("pre-flight P*, SC4/SC4-Q4",       "PMF_prework/before_the_optimizer/published_bead_swaps/umbrella_windows/sc4sc4q4/windows/w0p60"),
+    ("pre-flight P*, SC3/TC3-Q3",       "PMF_prework/before_the_optimizer/published_bead_swaps/umbrella_windows/beadswap/windows/w0p60"),
+    ("pre-flight P*, Martini 2.1-E",    "PMF_prework/before_the_optimizer/published_bead_swaps/umbrella_windows/m21E/windows/w0p60"),
+    ("pre-flight P*, route A",          "PMF_prework/before_the_optimizer/published_bead_swaps/umbrella_windows/routeA/windows/w0p60"),
     ("tube target, Martini 2.1-E",      "FF_self_assembly_PMF/targets/ff_tube_303K/phase14_v3_valid/windows/m21E/w0p35"),
     ("tube target, stock Martini 3",    "FF_self_assembly_PMF/targets/ff_tube_303K/phase14_v3_valid/windows/stockM3/w0p35"),
     ("tube target, optimized Martini 3","FF_self_assembly_PMF/targets/ff_tube_303K/phase14_v3_valid/windows/optM3/w0p35"),
-    ("dimer free energy, Martini 2.1-E","PMF_prework/03_dimer_free_energy/windows_martini21E/windows/w0p60"),
-    ("dimer free energy, Martini 2.1-C","PMF_prework/03_dimer_free_energy/windows_martini21C/windows/w0p60"),
+    ("dimer free energy, Martini 2.1-E","PMF_prework/binding_free_energy/two_molecule_umbrella/windows_martini21E/windows/w0p60"),
+    ("dimer free energy, Martini 2.1-C","PMF_prework/binding_free_energy/two_molecule_umbrella/windows_martini21C/windows/w0p60"),
     ("run, dimer-9p-50iter-adagrad iter0 (formerly phase13e)",       "FF_self_assembly_PMF/output/dimer_only/dimer-9p-50iter-adagrad/ref_traj/iter0/FFdimer/303K/w0p60"),
-    ("run, dimer_80mer-9p-50iter-adagrad iter0 (formerly phase13f)", "FF_self_assembly_PMF/output/dimer_80mer/dimer_80mer-9p-50iter-adagrad/ref_traj/iter0/FF80mer/303K"),
+    ("run, dimer_80mer-9p-50iter-adagrad iter0 (formerly phase13f)", "FF_self_assembly_PMF/output/dimer_80mer/carved_droplet/dimer_80mer-9p-50iter-adagrad/ref_traj/iter0/FF80mer/303K"),
     ("P*, sc4sc4q4-rep1",               "FF_self_assembly_PMF/output/pstar-sc4sc4q4-rep1/ref_traj/iter0/FFdimer/303K/w0p60"),
     ("P*, sc3sc3q3-rep1",               "FF_self_assembly_PMF/output/pstar-sc3sc3q3-rep1/ref_traj/iter0/FFdimer/303K/w0p60"),
     ("P*, sc4sc5q4-rep1",               "FF_self_assembly_PMF/output/pstar-sc4sc5q4-rep1/ref_traj/iter0/FFdimer/303K/w0p60"),
@@ -256,14 +255,13 @@ def mbar_pmf(geo, used, state):
     return w_raw - ref
 
 
-def depth_pos_b22(w):
+def depth_pos(w):
     wf, gf = w[FIT_MASK], GRID[FIT_MASK]
     ok = ~np.isnan(wf)
     wf, gf = wf[ok], gf[ok]
     depth = float(-wf.min())
     pos = float(gf[wf.argmin()])
-    b22 = float(-2.0 * np.pi * np.trapezoid((np.exp(-wf / KT) - 1.0) * gf ** 2, gf))
-    return depth, pos, b22
+    return depth, pos
 
 
 def params_of(run):
@@ -307,25 +305,22 @@ def run_reanalysis(skip):
         cases += [(n, SWAP_MASSES, label) for n in runs if (OUT / n).is_dir()]
 
     rows = defaultdict(list)
-    print(f"{'run':46s} {'set':16s} {'depth':>8s} {'pos':>7s} {'B22':>9s}")
+    print(f"{'run':46s} {'set':16s} {'depth':>8s} {'pos':>7s}")
     for name, masses, label in cases:
         geo, used, state = collect(name, masses)
-        d, p, b = depth_pos_b22(mbar_pmf(geo, used, state))
-        rows[label].append({"run": name, "depth": d, "pos": p, "b22": b,
+        d, p = depth_pos(mbar_pmf(geo, used, state))
+        rows[label].append({"run": name, "depth": d, "pos": p,
                             "coord_shift_max": float(np.abs(geo - used).max())})
-        print(f"{name:46s} {label:16s} {d:8.4f} {p:7.3f} {b:9.3f}", flush=True)
+        print(f"{name:46s} {label:16s} {d:8.4f} {p:7.3f}", flush=True)
 
     summary = {}
-    print(f"\n{'set':16s} {'n':>3s} {'depth (kJ/mol)':>24s} {'B22 (nm^3)':>24s}")
+    print(f"\n{'set':16s} {'n':>3s} {'depth (kJ/mol)':>24s}")
     for label, vals in rows.items():
         d = np.array([v["depth"] for v in vals])
-        b = np.array([v["b22"] for v in vals])
         sd_d = float(d.std(ddof=1)) if len(d) > 1 else None
-        sd_b = float(b.std(ddof=1)) if len(b) > 1 else None
         summary[label] = {"n": len(d), "depth_mean": float(d.mean()), "depth_sd": sd_d,
-                          "b22_mean": float(b.mean()), "b22_sd": sd_b, "runs": vals}
-        print(f"{label:16s} {len(d):3d} {d.mean():+13.4f} +/- {(sd_d or 0):6.4f} "
-              f"{b.mean():+13.3f} +/- {(sd_b or 0):6.3f}")
+                          "runs": vals}
+        print(f"{label:16s} {len(d):3d} {d.mean():+13.4f} +/- {(sd_d or 0):6.4f}")
     JSON_OUT.write_text(json.dumps(summary, indent=1))
     print(f"\nwrote {JSON_OUT}")
 

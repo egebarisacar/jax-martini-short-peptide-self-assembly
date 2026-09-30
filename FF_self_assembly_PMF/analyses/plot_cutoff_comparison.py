@@ -10,6 +10,8 @@ Right panel -- each pair's own radial distribution function with its first minim
 
 The curves are peak-normalised ("each curve divided by its own maximum"), so the g values
 are not comparable between pairs. Only the positions are.
+
+No title on either panel or above them (user, 2026-09-13); --label is only printed.
 """
 import argparse, csv, json, sys
 from pathlib import Path
@@ -64,7 +66,6 @@ def main(argv=None):
                    fontsize=6.6, color="#1B6CA8")
     ax[0].set_xticks(x); ax[0].set_xticklabels([NICE[p] for p in PAIRS], rotation=20, ha="right")
     ax[0].set_ylabel("share of intermolecular contacts (%)")
-    ax[0].set_title("The two definitions are not interchangeable", fontsize=9.5)
     ax[0].legend(frameon=False)
 
     rdf = run / "analysis" / "rdf" / "rdf_by_pair.csv"
@@ -79,12 +80,10 @@ def main(argv=None):
         ax[1].text(6.6, 1.02, "global 6.5 Å", fontsize=7, color="0.35")
         ax[1].set_xlim(3, 13); ax[1].set_xlabel("r (Å)")
         ax[1].set_ylabel("g(r), each curve / its own maximum")
-        ax[1].set_title("Dotted lines: each pair's first minimum = its cut-off", fontsize=9.5)
         ax[1].legend(frameon=False, ncol=2, loc="lower right")
     else:
         ax[1].text(0.5, 0.5, "no rdf_by_pair.csv for this run", ha="center", transform=ax[1].transAxes)
 
-    fig.suptitle(cli.label or run.name, fontsize=10)
     dest = cs / "contact_share_cutoff_comparison.png"
     fig.savefig(dest); plt.close(fig)
     print(f"  {cli.label or run.name}: BB-BB {old['BB_BB']:.2f}% -> {new['BB_BB']:.2f}%   {dest.name}")

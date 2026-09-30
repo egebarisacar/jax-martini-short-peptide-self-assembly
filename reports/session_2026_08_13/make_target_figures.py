@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Figures for Parts VII-XI of report.pdf: why the Martini 2.1-E target is wrong,
 and what replaces it.  Every number is read from the measured P* curves in
-PMF_prework/pstar_beadswap_validation/preflight/pstar_results.json or from the shipped martini_v3.0.0.itp --
+PMF_prework/before_the_optimizer/published_bead_swaps/umbrella_windows/pstar_results.json or from the shipped martini_v3.0.0.itp --
 nothing is typed in by hand.
 
     python make_target_figures.py
@@ -30,7 +30,7 @@ HERE = Path(__file__).resolve().parent
 FIG = HERE / "figures"
 FIG.mkdir(exist_ok=True)
 REPO = HERE.parent.parent
-PSTAR = REPO / "PMF_prework" / "pstar_beadswap_validation" / "preflight" / "pstar_results.json"
+PSTAR = REPO / "PMF_prework" / "before_the_optimizer" / "published_bead_swaps" / "umbrella_windows" / "pstar_results.json"
 M3ITP = REPO / "PMF_prework" / "shared_inputs" / "martini3" / "martini_v3.0.0.itp"
 
 BLUE = "#1b6ca8"     # Martini 2.1-E, the old target

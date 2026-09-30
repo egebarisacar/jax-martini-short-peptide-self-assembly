@@ -1,0 +1,84 @@
+{
+  "script_version": "2026-08-20",
+  "mode": "trajectory",
+  "label": "m21E_1200_1.25us",
+  "topology_requested": "/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini/martini_simulations/FF_martini21E/step0_1.25/FF1200/md.tpr",
+  "topology_used": "/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini/martini_simulations/FF_martini21E/step0_1.25/FF1200/md.tpr",
+  "topology_fallback_used": false,
+  "trajectory": "/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini/martini_simulations/FF_martini21E/step0_1.25/FF1200/md.xtc",
+  "itp_used": "/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini/martini_simulations/FF_martini21E/step0_1.25/FF_cg.itp",
+  "bead_types": {
+    "BB": [
+      "Qa",
+      "Qd"
+    ],
+    "SC1": [
+      "SC4"
+    ],
+    "SC2_SC3": [
+      "SC4"
+    ]
+  },
+  "subtitle": "SC1 = SC4, SC2/SC3 = SC4, BB = Qa/Qd -- SC1 and SC2/SC3 are the SAME bead type here, so SC1_SC1/SC1_SC23/SC23_SC23 are physically identical interactions",
+  "n_molecules": 1200,
+  "n_frames_total": 1001,
+  "n_frames_used": 1001,
+  "stride": 1,
+  "cutoff_nm": 0.65,
+  "trajectory_dt_ps": 1250.0,
+  "total_span_ns": 1250.0,
+  "pair_definitions": {
+    "SC1_SC1": [
+      "SC1",
+      "SC1",
+      true
+    ],
+    "SC1_SC23": [
+      "SC1",
+      "SC23",
+      false
+    ],
+    "SC23_SC23": [
+      "SC23",
+      "SC23",
+      true
+    ],
+    "SC1_BB": [
+      "SC1",
+      "BB",
+      false
+    ],
+    "SC23_BB": [
+      "SC23",
+      "BB",
+      false
+    ],
+    "BB_BB": [
+      "BB",
+      "BB",
+      true
+    ]
+  },
+  "rollup_definitions": {
+    "sidechain_sidechain": [
+      "SC1_SC1",
+      "SC1_SC23",
+      "SC23_SC23"
+    ],
+    "sidechain_backbone": [
+      "SC1_BB",
+      "SC23_BB"
+    ]
+  },
+  "last_frame_counts": {
+    "SC1_SC1": 3505,
+    "SC1_SC23": 13033,
+    "SC23_SC23": 22789,
+    "SC1_BB": 5157,
+    "SC23_BB": 5336,
+    "BB_BB": 3856
+  },
+  "last_frame_total": 53676,
+  "elapsed_seconds": 132.89666628837585,
+  "note": "peptide-peptide only, intermolecular only, water excluded from every selection -- peptide-water contact plots are out of scope this round."
+}

@@ -2,7 +2,7 @@
 """build_dimer_target.py -- assemble targets/ff_dimer_303K/ (plan_FF_PMF.md SS9 Phase 2).
 
 Phase 2 is mostly file assembly: the protocol-P* simulations already exist in
-PMF_prework/pstar_beadswap_validation/preflight/. This script does NOT re-run any GROMACS -- it
+PMF_prework/before_the_optimizer/published_bead_swaps/umbrella_windows/. This script does NOT re-run any GROMACS -- it
 only computes the target curve (via the fork's own observables/pmf.py) from
 the already-finished Martini 2.1-E windows and writes the reference .npz +
 the target YAML. The frozen starting-structure bank and build inputs are
@@ -20,7 +20,7 @@ import numpy as onp
 
 FORK = Path(__file__).resolve().parent
 REPO = FORK.parent
-PSTAR = REPO / "PMF_prework" / "pstar_beadswap_validation" / "preflight"
+PSTAR = REPO / "PMF_prework" / "before_the_optimizer" / "published_bead_swaps" / "umbrella_windows"
 TARGET_DIR = FORK / "targets" / "ff_dimer_303K"
 
 import sys

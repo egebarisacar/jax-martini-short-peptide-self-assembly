@@ -27,10 +27,32 @@ frames. The 80-mer's much better conditioning would be an artefact if it did
 not survive that, because uncorrelated noise also lowers column correlations
 and inflates the apparent rank.
 
+⭐ IT NOW STACKS ANY NUMBER OF CURVES, generalised 2026-09-11. The file keeps its name,
+because eighteen documents and three campaign scripts point at it, and because two curves
+is still the default and still byte-identical to what it computed before. Give --systems
+two names for a single-shape training and five for the combined one (the two-molecule
+curve plus all four shapes). Every curve is reported alone, and then all of them stacked,
+which is what the joint loss actually sees.
+
+⚑ WHAT THE STACKED SPECTRUM ANSWERS, and it is the question that decides whether a
+combined training is worth its cost. Adding a fourth detachment curve is only worth
+about 140 to 330 hours of machine time if that curve resolves a parameter DIRECTION the
+others do not. Two shapes whose free-energy curves differ by tens of kJ/mol can still
+have parallel sensitivity columns, in which case stacking them adds rows and no new
+direction. Read "directions above tolerance" for each curve alone and for the stack: if
+the stack resolves no more directions than the best single curve does, the extra shapes
+are averaging noise, not adding information.
+
 Usage:
     python checks/check_two_profile_identifiability.py \
-        --run output/dimer_80mer/dimer_80mer-9p-50iter-adagrad --stride 10
+        --run output/dimer_80mer/carved_droplet/dimer_80mer-9p-50iter-adagrad --stride 10
     python checks/check_two_profile_identifiability.py --split-half
+    python checks/check_two_profile_identifiability.py \
+        --run output/dimer_80mer/vesicle/dimer_vesicle-8p-50iter-lm \
+        --systems FFdimer,FF80vesicle --check-specs-only
+    python checks/check_two_profile_identifiability.py \
+        --run output/dimer_80mer/combined/dimer_4shapes-8p-50iter-lm \
+        --systems FFdimer,FF80sphere,FF80vesicle,FF80bidisc,FF80torus --stride 10
 """
 import argparse
 import json
@@ -72,6 +94,84 @@ SYSTEMS = {
     "FF80mer": dict(itp="FF_split.itp", n1=1, n2=79, k_umb=600.0,
                     grid=(2.70, 5.00, 0.10), fit=(2.80, 4.90), plateau=(4.00, 5.00)),
 }
+
+
+# ---------------------------------------------------------------------------------
+#  SYSTEM GEOMETRY FROM A RUN'S OWN TARGET YAMLs (added 2026-09-02)
+#
+#  The table above is complete for every run that existed when it was written, because
+#  FFdimer and FF80mer were the only two systems. September Campaign 1 adds FF80sphere,
+#  FF80vesicle and FF80bidisc, which share the 80-molecule pull geometry and differ only
+#  in their window centres, fit range and plateau. Rather than extend the table by hand
+#  for each, read those five numbers from the YAML the run was actually trained against.
+#
+#  ⚑ THE GATE. This duplicates a calculation the table already performs, so it carries the
+#  runtime check this project's own rules demand of a duplicate: whenever a YAML is
+#  available for FFdimer or FF80mer, its spec is rebuilt from that YAML and compared
+#  against the hardcoded entry, and any disagreement aborts. See lm_check_consistency()
+#  in opt_wet_m3.py for the pattern.
+# ---------------------------------------------------------------------------------
+def targets_dir_of(run_dir):
+    """The targets directory this run was trained against, from its own params.txt."""
+    params = Path(run_dir) / "log" / "params.txt"
+    if not params.exists():
+        return None
+    for line in params.read_text().splitlines():
+        if line.startswith("targets_dir:"):
+            return (FORK / line.split(":", 1)[1].strip()).resolve()
+    return None
+
+
+def spec_from_yaml(targets_dir, system_name):
+    """Build one SYSTEMS entry from the target YAML that defines that system."""
+    if targets_dir is None or not Path(targets_dir).is_dir():
+        return None
+    for path in sorted(Path(targets_dir).glob("**/*.yaml")):
+        data = json.loads(Path(path).read_text())
+        if data.get("system") != system_name:
+            continue
+        sim = data.get("Simulation", {})
+        blk = data["Temperature"]["303"]["Dimer"]
+        centres = [float(c) for c in blk["window_centres"]]
+        step = float(blk.get("grid_spacing_nm", 0.05))
+        return dict(itp=sim["peptide_itp"],
+                    n1=int(blk.get("pull_group1_n_molecules", 1)),
+                    n2=int(blk.get("pull_group2_n_molecules", 1)),
+                    k_umb=float(blk.get("umbrella_k", 1000.0)),
+                    grid=(round(min(centres), 4), round(max(centres), 4), step),
+                    fit=tuple(float(v) for v in blk["fit_range_nm"]),
+                    plateau=tuple(float(v) for v in blk["plateau_range_nm"]))
+    return None
+
+
+def resolve_systems(run_dir, system_names, targets_dir=None):
+    """Fill SYSTEMS for every requested system, and gate the two hardcoded ones."""
+    tdir = Path(targets_dir).resolve() if targets_dir else targets_dir_of(run_dir)
+    for name in system_names:
+        derived = spec_from_yaml(tdir, name)
+        if name in SYSTEMS:
+            if derived is None:
+                print(f"   {name}: hardcoded spec used; no YAML found in {tdir} to check it against")
+                continue
+            for key, hard in SYSTEMS[name].items():
+                new_value = derived[key]
+                same = (tuple(hard) == tuple(new_value)
+                        if isinstance(hard, tuple) else hard == new_value)
+                if not same:
+                    raise SystemExit(
+                        f"GATE FAILED for {name}.{key}: the hardcoded table says {hard!r} and "
+                        f"{tdir} says {new_value!r}. One of them is wrong; do not trust either "
+                        "spectrum until that is resolved.")
+            print(f"   {name}: gate passed, YAML in {tdir.name} reproduces the hardcoded spec exactly")
+        else:
+            if derived is None:
+                raise SystemExit(
+                    f"{name} is not in the hardcoded table and no YAML defining it was found in "
+                    f"{tdir}. Pass --targets-dir explicitly.")
+            SYSTEMS[name] = derived
+            print(f"   {name}: spec read from {tdir.name} -- "
+                  f"n1={derived['n1']} n2={derived['n2']} k={derived['k_umb']} "
+                  f"grid={derived['grid']} fit={derived['fit']} plateau={derived['plateau']}")
 
 
 def make_grid(lo, hi, step):
@@ -172,7 +272,7 @@ def report(label, jacobian, tolerance_kJ):
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--run", default="output/dimer_80mer/dimer_80mer-9p-50iter-adagrad")
+    parser.add_argument("--run", default="output/dimer_80mer/carved_droplet/dimer_80mer-9p-50iter-adagrad")
     parser.add_argument("--iteration", type=int, default=0,
                         help="which ref_traj/iter<N> to read; 0 is stock Martini 3")
     parser.add_argument("--group-scheme", choices=["lumped", "split"], default="split")
@@ -183,6 +283,17 @@ def main():
     parser.add_argument("--cache", default=str(Path(__file__).with_name(
         ".two_profile_frames_cache.npz")))
     parser.add_argument("--json", default=None)
+    parser.add_argument("--systems", default="FFdimer,FF80mer",
+                        help="comma-separated, in the order they are stacked. The first is "
+                             "the two-molecule curve; every later one is an 80-molecule "
+                             "detachment curve. Two or more; five covers the combined "
+                             "training (dimer plus all four shapes).")
+    parser.add_argument("--targets-dir", default=None,
+                        help="where the target YAMLs live. Default: whatever the run's own "
+                             "log/params.txt recorded.")
+    parser.add_argument("--check-specs-only", action="store_true",
+                        help="resolve every system's geometry, run the consistency gate, "
+                             "print the specs and exit. Reads no trajectory.")
     cli = parser.parse_args()
 
     m.configure_group_scheme(cli.group_scheme)
@@ -192,41 +303,81 @@ def main():
     if not iter_dir.exists():
         raise SystemExit(f"No reference iteration at {iter_dir}")
 
+    system_names = [n.strip() for n in cli.systems.split(",") if n.strip()]
+    if len(system_names) < 2:
+        raise SystemExit(
+            f"--systems needs at least two names and got {len(system_names)}. The first is "
+            "the two-molecule curve and every later one is a detachment curve; stacking one "
+            "curve on its own is what check_identifiability.py already does.")
+    if len(set(system_names)) != len(system_names):
+        raise SystemExit(f"--systems repeats a name: {system_names}. Each curve is read once.")
+    print("resolving system geometry:")
+    resolve_systems(cli.run, system_names, cli.targets_dir)
+    if cli.check_specs_only:
+        for name in system_names:
+            print(f"  {name}: {SYSTEMS[name]}")
+        print("\n--check-specs-only: no trajectory was read.")
+        return
+
+    # ⚑ THE CACHE IS KEYED ON WHAT IT HOLDS, not only on the stride. It used to be
+    # keyed on the stride and the group count alone, which was safe while FFdimer and
+    # FF80mer were the only systems that existed. With FF80sphere, FF80vesicle and
+    # FF80bidisc it would silently hand a shape run the previous run's frames and report
+    # a spectrum for the wrong system. The run directory, the iteration and the system
+    # names are part of the key now, and a cache written before this change has none of
+    # them and is discarded.
+    cache_key = f"{Path(cli.run).resolve()}|{iter_dir.name}|{','.join(system_names)}|{cli.stride}"
     cache = Path(cli.cache)
+    # One (centres, r_values, energies) triple per system, in --systems order. The
+    # two-system case stores exactly the same arrays the old cd/Rd/Ed and c8/R8/E8 names
+    # held; only the container changed, so a two-curve report is unchanged.
+    loaded = None
     if cache.exists():
         stored = onp.load(cache)
-        if int(stored["stride"]) == cli.stride and stored["Ed"].shape[-1] == len(m.GROUP_ORDER):
-            cd, Rd, Ed = stored["cd"], stored["Rd"], stored["Ed"]
-            c8, R8, E8 = stored["c8"], stored["R8"], stored["E8"]
+        if (str(stored.get("key", "")) == cache_key
+                and stored["E0"].shape[-1] == len(m.GROUP_ORDER)):
+            loaded = [(stored[f"c{i}"], stored[f"R{i}"], stored[f"E{i}"])
+                      for i in range(len(system_names))]
             print(f"reusing cached frames at {cache}")
         else:
+            print(f"cache at {cache} was written for something else; re-reading")
             cache.unlink()
-    if not cache.exists():
+    if loaded is None:
         start = time.time()
         print(f"reading {iter_dir} (stride {cli.stride}) ...")
-        cd, Rd, Ed = load_system(iter_dir, "FFdimer", cli.stride)
-        c8, R8, E8 = load_system(iter_dir, "FF80mer", cli.stride)
-        onp.savez_compressed(cache, cd=cd, Rd=Rd, Ed=Ed, c8=c8, R8=R8, E8=E8,
-                             stride=cli.stride)
+        loaded = [load_system(iter_dir, name, cli.stride) for name in system_names]
+        payload = {"stride": cli.stride, "key": cache_key}
+        for i, (c, r, e) in enumerate(loaded):
+            payload[f"c{i}"], payload[f"R{i}"], payload[f"E{i}"] = c, r, e
+        onp.savez_compressed(cache, **payload)
         print(f"read in {time.time() - start:.0f} s")
 
     results = {}
-    slices = {"all frames": (slice(None), slice(None))}
+    # A frame slice per system, because the systems do not all have the same frame count.
+    n_frames = [r.shape[1] for _, r, _ in loaded]
+    slices = {"all frames": [slice(None)] * len(loaded)}
     if cli.split_half:
-        nd, n8 = Rd.shape[1], R8.shape[1]
-        slices["first half of the frames"] = (slice(0, nd // 2), slice(0, n8 // 2))
-        slices["second half of the frames"] = (slice(nd // 2, nd), slice(n8 // 2, n8))
+        slices["first half of the frames"] = [slice(0, n // 2) for n in n_frames]
+        slices["second half of the frames"] = [slice(n // 2, n) for n in n_frames]
 
-    for label, (sd, s8) in slices.items():
+    for label, per_system in slices.items():
         print(f"\n########## {label} ##########")
-        Jd = sensitivity(Rd, Ed, cd, "FFdimer", sd)
-        J8 = sensitivity(R8, E8, c8, "FF80mer", s8)
-        results[label] = {
-            "dimer": report("dimer curve alone", Jd, cli.tolerance_kJ),
-            "mer80": report("80-mer detachment curve alone", J8, cli.tolerance_kJ),
-            "both": report("both curves together (stacked)",
-                           onp.vstack([Jd, J8]), cli.tolerance_kJ),
-        }
+        jacobians = [sensitivity(r, e, c, name, sl)
+                     for (c, r, e), name, sl in zip(loaded, system_names, per_system)]
+        block = {}
+        for name, jac in zip(system_names, jacobians):
+            kind = "curve" if name == system_names[0] else "detachment curve"
+            block[name] = report(f"{name} {kind} alone", jac, cli.tolerance_kJ)
+        n = len(jacobians)
+        block["stacked"] = report(
+            f"all {n} curves together (stacked)" if n > 2 else "both curves together (stacked)",
+            onp.vstack(jacobians), cli.tolerance_kJ)
+        # Kept for readers of older JSON files: the first curve and the second one under
+        # the names the two-system version wrote.
+        block["dimer"] = block[system_names[0]]
+        block["mer80"] = block[system_names[1]]
+        block["both"] = block["stacked"]
+        results[label] = block
 
     if cli.json:
         Path(cli.json).write_text(json.dumps(results, indent=1))

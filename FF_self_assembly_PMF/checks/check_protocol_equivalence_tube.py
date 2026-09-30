@@ -4,10 +4,10 @@
 running anything").
 
 Sibling of check_protocol_equivalence.py / check_protocol_equivalence_80mer.py,
-same method. Reference: PMF_prework/pstar_beadswap_validation/preflight/stock/windows/w0p65/umb.mdp,
+same method. Reference: PMF_prework/before_the_optimizer/published_bead_swaps/umbrella_windows/stock/windows/w0p65/umb.mdp,
 an ACTUAL, already-existing, already-validated production window mdp built by
 this same directory's run_dimer_pmf_sbeads.py -- the steer-then-extract-frames
-methodology phase0_preflight/run_tube_pmf.py explicitly reuses for the tube
+methodology before_the_optimizer/fork_design_checks/run_tube_pmf.py explicitly reuses for the tube
 (gen_vel=True per window, no per-window eq/cpt to inherit velocities from --
 different from opt_wet_m3.py's own per-resample frozen-bank pipeline, which is
 why templates/ff_md.mdp is NOT the right reference here).
@@ -16,7 +16,7 @@ Generated: run_tube_pmf.py's own write_mdp(), called exactly as stage_windows()
 calls it for a representative window, so this check has no dependency on
 actually running anything.
 
-If this fails: fix phase0_preflight/run_tube_pmf.py, never adjust the check.
+If this fails: fix before_the_optimizer/fork_design_checks/run_tube_pmf.py, never adjust the check.
 """
 import sys
 import tempfile
@@ -24,9 +24,9 @@ from pathlib import Path
 
 FORK = Path(__file__).resolve().parent.parent
 REPO = FORK.parent
-sys.path.insert(0, str(REPO / "phase0_preflight"))
+sys.path.insert(0, str(REPO / "before_the_optimizer/fork_design_checks"))
 
-REFERENCE_MDP = REPO / "PMF_prework" / "pstar_beadswap_validation" / "preflight" / "stock" / "windows" / "w0p65" / "umb.mdp"
+REFERENCE_MDP = REPO / "PMF_prework" / "before_the_optimizer" / "published_bead_swaps" / "umbrella_windows" / "stock" / "windows" / "w0p65" / "umb.mdp"
 
 MUST_MATCH_KEYS = [
     "dt", "Pcoupl", "Pcoupltype", "tau_p", "compressibility", "ref_p",

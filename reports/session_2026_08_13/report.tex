@@ -48,11 +48,18 @@ optimisation run actually measured, a factual error in three earlier documents a
 correction, a new simulation run to settle what that error left open, an explanation of how
 the reaction coordinate in the many-body run is defined, a plan for implementing the
 crystal-growth free energy of Anderson, Lake \& McCullagh (2018) in the coarse-grained model,
-what 800 molecules actually built, and then, in Parts VIII--XII, why the Martini 2.1-E target
-is the wrong thing to aim at and what replaces it. Later parts, added as the session continued,
+what 800 molecules actually built, and then, in Part VIII, why the Martini 2.1-E target
+is the wrong thing to aim at. Later parts, added as the session continued,
 cover a series of follow-up questions and corrections.
 Every number is either measured on this machine or read from a named file. Written in plain
 language on purpose.
+\vspace{6pt}
+
+\textbf{Trimmed in this source on 13 September 2026, at the author's request.} Proposals for later
+work were removed from \texttt{report.tex}: Parts IX--XII (a replacement target, a starting parameter
+set, a scorecard and a plan), the staged-route procedure and its Stage~2 scan, the unrun experiments
+proposed in Part XXII, and the ``what to do next'' lists. \texttt{report.pdf} cannot be rebuilt (see
+\texttt{SOURCE\_STATE.md}) and still carries them.
 \vspace{6pt}
 
 \textbf{Added 22 August 2026, Parts XXXII--XXXVI.} Three new sampling checks close the audit
@@ -174,7 +181,6 @@ figure & what it actually showed \\
 \texttt{pmf\_evolution} & the 80-mer curve drawn on the \emph{dimer's} distance axis, with no target curve at all \\
 \texttt{pmf\_depth\_band} & 80-mer depths (13--23 kJ/mol) against the \emph{dimer's} success band \\
 \texttt{window\_quality} & 80-mer window widths against the \emph{dimer's} spring reference line \\
-\texttt{contact\_and\_b22} & contact panel \textbf{empty}; $B_{22}$ panel showing $-5000$ to $-33\,000$ nm$^3$ \\
 \texttt{iteration\_summary.csv} & every per-system column was 80-mer only \\
 \bottomrule
 \end{tabular}
@@ -327,7 +333,7 @@ with no error message. The weights were recomputed.
 
 \subsection{Results, and a new band}
 
-\resultfig{../../phase0\_preflight/figures/F13_pstar.png}{1.0}
+\resultfig{../../PMF\_prework/before\_the\_optimizer/fork\_design\_checks/figures/F13_pstar.png}{1.0}
 {Four force fields, one protocol, one estimator. Left: the whole curve. \texttt{SC4/SC4-Q4}
 (purple) reaches its minimum \emph{further out} than Martini 2.1-E and with a much stiffer
 inner wall -- the $+21\,\%$ in bead size showing up directly -- while tracking 2.1-E to within
@@ -689,7 +695,7 @@ pore and reorganise around a charged wall. Budget for it.
 second-order, but state it.
 \end{enumerate}
 
-\subsection{The plan}
+\subsection{The measurement as designed}
 
 \textbf{Phase A --- build and measure the reference.} Synthetic tube, 6 per ring $\times$ 12
 rings; remove one molecule from the top ring as the puller; restrain the rest; 44 windows from
@@ -699,15 +705,6 @@ per-group energy decomposition and the contact composition.
 
 \textbf{Phase B --- identifiability check} before touching the loss.
 
-\textbf{Phase C --- into the loss}, as a third system, five groups free.
-
-\keybox{\textbf{On sequencing.} Phase A is worth doing now: it is independent of everything
-running and produces a result either way -- \emph{does the crystal-growth free energy separate
-the force fields the way the dimer does, and does the solvent term really flip sign in Martini
-as it does all-atom?} \textbf{But do not add it to the loss until the two-profile run has said
-whether the existing dimer/80-mer tension is real or a sampling artefact.} Building a third
-profile on top of an unresolved two-profile conflict is how one ends up unable to attribute
-anything.}
 
 
 %======================================================================
@@ -882,23 +879,7 @@ water than against its neighbours, or the channel collapses. \textbf{This group 
 the optimiser and has been frozen at 1.000 in every run ever performed.} It is the only
 $\varepsilon$ knob that touches the backbone--backbone channel at all.}
 
-\subsection{What to add, in order of expected value}
-
-\textbf{1. Add the backbone--backbone group ($Q\times Q$): a five-parameter space.}
-Justified above by the shipped matrix, independently of any argument about the loss. Note the
-direction: the published fixes \emph{weaken} it, so this is about keeping the pore open, not
-about gluing backbones together.
-
-\textbf{2. Split ring--water into its S and T halves.} The reachable route needs $1.000$ on the
-S bead (\texttt{SC1}, attached to the backbone) and $0.824$ on the two T beads (\texttt{SC2},
-\texttt{SC3}, the outer ring). That is a \emph{gradient along the side chain}, hydrophilic at
-the base and hydrophobic at the tip, which is a wedge. A wedge is what produces spontaneous
-curvature in any amphiphile. The project has listed this as a ``later-stage option'' for months
-and never done it. \textbf{It is probably the single most curvature-relevant move available
-inside $\varepsilon$-only space.}
-
-\textbf{3. Put a curvature-sensitive observable in the loss.} This is the structural point, and
-it is the one the test made unavoidable:
+\subsection{What the test says about the loss}
 
 \warnbox{\textbf{Three parameter sets with the same dimer well depth produced a sheet, a sphere
 and a sphere.} The dimer PMF (potential of mean force, the free-energy curve along one chosen
@@ -906,28 +887,6 @@ distance) and the monomer-detachment PMF both measure \emph{how strongly}
 things stick. Neither measures \emph{what shape} the result has. \textbf{They are morphology-blind
 by construction, so no amount of further dimer fitting will ever select a tube.}}
 
-Candidates, best first:
-\begin{enumerate}[leftmargin=1.6em]
-\item \textbf{The crystal-growth free energy of Part V.} Its coordinate is registered to a site
-on a \emph{curved} wall, so it senses directly whether the force field likes that curvature,
-which is precisely what is missing.
-\item \textbf{A lamella-versus-tube contrast.} Build both from the same 800 molecules, restrain
-both, measure the free-energy difference under one protocol, and require the tube to be lower.
-This is the most direct possible statement of ``prefer curvature'', and it reuses machinery that
-already exists.
-\item \textbf{Revive the morphology contrast loss on a seeded structure.} The \texttt{AP\_TFI}
-fork already implements exactly the right objective (tube asphericity up, vesicle sphericity
-down). It was abandoned because morphology observables measured on drifting self-assembly
-trajectories were nearly uncoupled from the parameters. \textbf{On a seeded or restrained
-structure they are not drifting}, which removes the original objection.
-\end{enumerate}
-
-\textbf{4. Keep the water groups honest.} The test shows what happens when the optimiser is
-allowed to buy binding by dehydration: it destroys the head/tail contrast and produces a
-droplet. If the water groups are released again (and Part V argues the crystal-growth profile is
-the observable that can finally determine them), the drift regulariser on them should stay
-strong, and \textbf{the backbone--water group in particular should be watched}, because it is
-the anchor that keeps the molecule amphiphilic.
 
 \subsection{One limitation worth stating}
 
@@ -1369,8 +1328,7 @@ way.}
 
 Everything up to here has taken one thing for granted: that the right thing to aim at is
 Martini 2.1-E's dimer free-energy curve. Two objections were raised against that, and both
-turn out to be correct. This part states them precisely and puts numbers on them; Parts IX
-to XII say what to do instead.
+turn out to be correct. This part states them precisely and puts numbers on them.
 
 \subsection{The two objections, stated precisely}
 
@@ -1531,450 +1489,14 @@ requires \textbf{exactly 1.000}.
 
 %======================================================================
 \newpage
-\section{Part IX --- Where the target should come from instead}
+\section{Parts IX--XII --- Removed}
 
-\subsection{There are only four places a target can come from}
+Parts IX to XII proposed a replacement for the Martini 2.1-E target: a consensus curve of two
+tube-forming force fields, hard ceilings and an admissible box of multipliers, a concrete starting
+parameter set, a scorecard against Martini 2.1-E, and a seven-step plan. They were removed on
+13 September 2026 at the author's request, because they were proposals for later work that the
+project did not take up. The target stayed Martini 2.1-E (\texttt{important.md} Q36, Q37.1).
 
-\begin{table}[htbp]\centering\small
-\begin{tabular}{p{2.9cm} p{4.6cm} p{3.6cm} p{3.7cm}}
-\toprule
-source & example & strength & weakness \\
-\midrule
-another force field & Martini 2.1-E's curve & cheap, already measured & inherits its errors; circular \\
-\textbf{a consensus of force fields} & \textbf{everything that builds FF tubes} & \textbf{no single model's errors} & \textbf{needs $\geq2$ measured} \\
-first principles & CCSD(T) stacking energy & absolute, model-free & only bounds one interaction \\
-experiment & does it assemble, and above what concentration & the real answer & indirect, slow, noisy \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-The recommendation is to use all four, in different roles: a \textbf{consensus curve} as the
-fitted target, \textbf{first principles} as a hard ceiling the fit may not cross, Martini 3's
-own bead ladder as a \textbf{feasible region}, and \textbf{experiment} as held-out validation
-that is never fitted. Four layers, and only the first one is a curve to be matched.
-
-\subsection{Layer 1 --- the consensus target}
-
-Two force fields are now measured, under one protocol, on one estimator, that have the
-\emph{same} experimentally-scored tube fraction of \textbf{0.58}: Martini 2.1-E and Martini 3
-\texttt{SC4/SC4-Q4}. They are from different generations and share almost no parameters. So:
-
-\keybox{\textbf{Where two independent tube-formers agree, that feature is necessary for tube
-formation. Where they disagree, tube formation is indifferent to it.}\\[3pt]
-Target: $w^{*}(r) = \tfrac12\!\left[w_{2.1E}(r) + w_{\text{SC4/SC4-Q4}}(r)\right]$.\\
-Tolerance: $s(r) = \max\!\left(\,\left|w_{2.1E}(r) - w_{\text{SC4/SC4-Q4}}(r)\right|,\ \sigma_{\text{boot}}(r),\ 1.0\ \text{kJ/mol}\right)$.}
-
-Both are computed from files already on disk. The result:
-
-\resultfig{figures/T1_consensus_target.png}{1.0}
-{\textbf{(a)} The consensus target sits at \textbf{6.17 kJ/mol at 0.65 nm}, between Martini
-2.1-E's 7.24 and \texttt{SC4/SC4-Q4}'s 5.50, by construction. \textbf{(b)} The disagreement
-between the two tube-formers, which becomes the tolerance. It is \textbf{2.48 kJ/mol on average
-inside 0.65 nm} (the inner wall, where the $+21\,\%$ bead-size difference lives and where
-$\varepsilon$-scaling cannot follow) and \textbf{0.14 kJ/mol between 0.75 and 1.05 nm}, where
-the two models agree almost exactly.}
-
-Three things follow, and the second is the important one.
-
-\textbf{(i) The target is automatically less sticky.} 6.17 instead of 7.24, without anyone
-choosing a number by hand. And it is not any single force field's curve.
-
-\textbf{(ii) The current loss is spending most of its gradient on the wrong region.} The flat
-1.0 kJ/mol tolerance treats all 21 points as equally informative. Measured, they are not: five
-points (all of them at $r \le 0.65$ nm) carry disagreements of 1.5 to 3.1 kJ/mol between
-two force fields that both build tubes. \textbf{Those points cannot be telling us anything about
-tube formation, and they are exactly where the residual is largest.} The consensus tolerance
-down-weights them automatically, with no hand-tuning.
-
-\textbf{(iii) It scores the known-good answers correctly.}
-
-\begin{table}[htbp]\centering\small
-\begin{tabular}{lcccccc}
-\toprule
- & \multicolumn{3}{c}{\textbf{against Martini 2.1-E} (current)} & \multicolumn{3}{c}{\textbf{against the consensus}} \\
-force field & loss & rms & over tol & loss & rms & over tol \\
-\midrule
-stock Martini 3 & 8.695 & 5.26 & 14/21 & 4.546 & 4.72 & 15/21 \\
-M3 \texttt{SC3/TC3-Q3} (marginal former) & 1.880 & 1.95 & 12/21 & 0.661 & 1.46 & 9/21 \\
-\textbf{M3 \texttt{SC4/SC4-Q4}} (tube 0.58) & 0.834 & 1.29 & \textbf{5/21} & \textbf{0.045} & \textbf{0.65} & \textbf{0/21} \\
-\textbf{Martini 2.1-E} (tube 0.58) & 0.000 & 0.00 & 0/21 & \textbf{0.045} & \textbf{0.65} & \textbf{0/21} \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\keybox{Under the consensus target the \textbf{two force fields with tube fraction 0.58 score
-identically} (0.045, 0.65 kJ/mol rms, zero points outside tolerance), the marginal former scores
-worse, and stock Martini 3 scores far worse. That is exactly the behaviour a target should have:
-it should not prefer one correct answer over another, and it must still reject the wrong ones.}
-
-Cost to implement: one \texttt{.npz} file. The loss code, the grid, the estimator and the
-tolerance machinery are unchanged: only the two arrays they read.
-
-\subsection{Layer 2 --- hard ceilings that no fit may cross}
-
-A consensus curve fixes ``how sticky in total''. It does not stop the optimiser from buying that
-stickiness in a currency that is independently known to be wrong. Two ceilings do.
-
-\begin{table}[htbp]\centering\small
-\begin{tabular}{p{4.0cm} p{4.4cm} p{6.6cm}}
-\toprule
-constraint & value & why \\
-\midrule
-$s_{\text{ring--ring}} \le 1.000$ & stacking stays at $-12.7$ kJ/mol or weaker &
-stock Martini 3 already sits 9\,\% beyond the strongest CCSD(T) value; the reachable published
-tube-former needs exactly 1.000 \\
-peptide--water within the bead ladder & see Layer 3 &
-Martini 3's water interactions reproduce experimental transfer free energies to 1.8--2.2 kJ/mol;
-that is the calibration being spent \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-These are \emph{constraints}, not loss terms: project the parameters back into the allowed
-region after every gradient step, exactly as the hard bounds $[0.70,1.60]$ are already applied.
-
-\subsection{Layer 3 --- the chemically admissible box}
-
-This is the replacement for ``drift towards stock Martini 3'', and it is derived from Martini 3
-itself rather than from any reference force field.
-
-Ask a different question: \emph{if the optimiser's answer is to mean something chemically, each
-scaled $\varepsilon$ should still correspond to a bead type that actually exists.} The backbone
-is a charged terminus, so it must stay a Q bead; the ring beads are apolar aromatic carbons, so
-they must stay C beads. Reading the ladder of real Martini 3 values gives a multiplier range per
-group: no free parameters, no reference force field, just the shipped matrix.
-
-\resultfig{figures/T3_admissible_box.png}{1.0}
-{The multiplier range each group may take and still land on a real Martini 3 bead type of the
-right chemistry, computed from \texttt{martini\_v3.0.0.itp} over the same bead grid the
-assessment paper screened (C2--C5 for the rings, Q1--Q5 for the backbone). Markers show where
-each completed run landed; the star is the anchor recommended in Part X.}
-
-\begin{table}[htbp]\centering\small
-\begin{tabular}{p{4.9cm} c c p{3.4cm}}
-\toprule
-group & \shortstack{admissible\\multiplier} & \shortstack{where the\\runs landed} & verdict \\
-\midrule
-ring$\leftrightarrow$ring & \textbf{[0.868, 1.000]} & 1.204--1.426 & \textcolor{bad}{\textbf{all outside, above}} \\
-ring$\leftrightarrow$backbone & [0.647, 1.910] & 1.167--1.380 & inside \\
-ring$\leftrightarrow$water, \textbf{S bead} & \textbf{[0.939, 1.122]} & 0.841--0.860 & \textcolor{bad}{\textbf{all outside, below}} \\
-ring$\leftrightarrow$water, \textbf{T beads} & [0.676, 1.000] & 0.841--0.860 & inside \\
-\emph{as one shared scalar} & \emph{[0.939, 1.000]} & --- & \emph{almost empty} \\
-backbone$\leftrightarrow$water & [0.823, 1.000] & 0.844--0.924 & inside \\
-backbone$\leftrightarrow$backbone & [0.588, 1.000] & frozen at 1.000 & untrained \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\keybox{\textbf{Every run violates the box in exactly two places, and those two places are
-exactly the two failures the 800-molecule test found.}\\[3pt]
-Ring--ring above 1.000 $\rightarrow$ over-strong stacking $\rightarrow$ AP 4.5--4.7, the paper's
-``solid'' class.\\
-Ring--water below its floor $\rightarrow$ the base of the side chain is de-anchored from water
-$\rightarrow$ the molecule stops being an amphiphile $\rightarrow$ a featureless sphere.}
-
-And the box gives a formal reason for something the previous part could only recommend:
-
-\warnbox{\textbf{As a single shared scalar, ring$\leftrightarrow$water has an admissible range of
-[0.939, 1.000], almost nothing.} The S bead wants to stay at or above 0.939 and the two T
-beads want to move down to 0.676--1.000. One number cannot do both, so it splits the difference
-at $\approx0.85$ and takes \emph{both} beads out of range. \textbf{Splitting this group into its
-S and T halves is not a refinement, it is what makes the group usable at all.} With the split,
-the S bead sits at 1.000 and the T beads at 0.824, which is exactly \texttt{TC5}$\rightarrow$\texttt{TC3},
-the published route, to three decimals.}
-
-\subsection{Layer 4 --- experiment, as validation that is never fitted}
-
-None of these should enter the loss. All of them are things Martini 2.1-E can be beaten on.
-
-\begin{table}[htbp]\centering\small
-\begin{tabular}{p{3.7cm} p{6.0cm} p{5.3cm}}
-\toprule
-observable & experimental value & how to measure it here \\
-\midrule
-FF assembles above a threshold concentration &
-nanotubes at $\lesssim$2 mg/mL $=$ \textbf{6.4 mM} (Reches \& Gazit) &
-$c_{\text{sat}}$ from a seeded aggregate; machinery already written \\
-tube channel & \textbf{$\leq$10 \AA} van der Waals, hexagonal $P6_1$, $a = 24.1$ \AA, six molecules per turn, rise 5.46 \AA\ (G\"orbitz) & radial density of a seeded tube \\
-molecular spacings & WAXS backbone $\approx$0.47 nm, aromatic $\approx$0.35 nm & intermolecular RDF peaks \\
-which peptides assemble & 12 of 40 by TEM (He \emph{et al.}); FE, FK, VF ``none'' (Frederix \emph{et al.}) & the anti-target panel, 31 cheap windows each \\
-aromatic stacking & $-7.5$ to $-11.7$ kJ/mol, CCSD(T) & arithmetic; no simulation \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\warnbox{\textbf{One caution that has to be stated, because it limits every geometric claim.}
-The coarse-grained ``FF nanotube'' of Frederix \emph{et al.} is 60 $\pm$ 7 \AA\ across the
-outside with a 29 $\pm$ 5 \AA\ water channel. The crystallographic FF nanotube has a channel of
-$\leq$10 \AA, and the objects seen by microscopy are 100 nm to micrometres across. \textbf{The
-simulated tube and the experimental tube share a name, not a size.} Molecular spacings and
-thermodynamics transfer; tube radius and wall thickness do not, and should never be targeted at
-this scale.}
-
-\subsection{The loss, written out}
-
-\begin{align*}
-L(\theta) \;=\; \sqrt{\;
-\underbrace{\textstyle\sum_m \gamma_m\,\mathrm{huber}\!\Big(\tfrac{w_\theta(r_m) - w^{*}(r_m)}{s(r_m)}\Big)}_{\text{dimer, consensus target}}
-\;+\;
-\underbrace{\textstyle\sum_m \gamma_m\,\mathrm{huber}(\cdots)}_{\text{80-mer, same construction}}
-\;+\;
-\underbrace{\textstyle\sum_g \lambda_g (\log s_g)^2}_{\text{drift}}\;}
-\end{align*}
-subject to, after every step,
-\[
-s_{\text{ring-ring}} \le 1.000,
-\qquad
-s_g \in \text{[admissible box]}_g \quad \text{for every } g .
-\]
-
-Only two things change from what is running today: the two arrays $w^{*}$ and $s$, and a
-projection step. No new simulation, no new estimator, no new observable.
-
-%======================================================================
-\newpage
-\section{Part X --- A concrete parameter set to aim at}
-
-\subsection{First: is the target even reachable without breaking the stacking ceiling?}
-
-Worth checking before recommending anything, because if the answer were no, the whole scheme
-would be self-defeating.
-
-Define a cheap index that needs no simulation: $\mathcal{R} = |C_{pp}|/|C_{pw}|$, where $C$ sums
-the pairwise second-virial integrals over the bead pairs between two FF molecules ($pp$) and
-between one FF molecule and water ($pw$). It is bookkeeping, not thermodynamics: it ignores
-geometry and many-body packing entirely. But it ranks every known parameter set correctly:
-
-\begin{table}[htbp]\centering\small
-\begin{tabular}{lcc}
-\toprule
-parameter set & tube fraction & $\mathcal{R}$ \\
-\midrule
-stock Martini 3 & $\approx0$ & 3.06 \\
-M3 \texttt{SC3/TC3-Q3} & $<0.4$ & 3.68 \\
-M3 \texttt{SC4/SC4-Q4} & 0.58 & 4.65 \\
-Martini 2.1-E & 0.58 & 4.70 \\
-M3 \texttt{SC4/SC5-Q4} & 0.42 & 4.69 \\
-M3 \texttt{SC3/SC3-Q3} & 0.54 & 4.98 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-Everything that builds tubes reliably sits in $[4.65, 4.98]$. Searching the six-scalar
-admissible box:
-
-\keybox{\textbf{The band is comfortably reachable with ring--ring pinned at exactly 1.000.}
-The maximum $\mathcal{R}$ inside the box is \textbf{6.62}, against a band ceiling of 4.98.
-\textbf{128 grid points inside the box hit the band}, none of them touching the stacking
-ceiling.\\[3pt]
-The two levers that do the work are, from stock: \textbf{ring$\leftrightarrow$backbone up}
-($\Delta\mathcal{R} = +1.19$ at the box edge) and \textbf{backbone$\leftrightarrow$water down}
-($+1.36$). Ring--ring at its ceiling contributes \textbf{exactly zero}. It \emph{cannot}
-help, and it is not needed. This is the same direction all four published tube-forming routes
-take.}
-
-\subsection{The recommended anchor, every number justified}
-
-\begin{table}[htbp]\centering\small
-\begin{tabular}{p{3.9cm} c p{2.6cm} p{6.6cm}}
-\toprule
-group & value & inside its box? & where the number comes from \\
-\midrule
-ring$\leftrightarrow$ring & \textbf{1.000} & yes (ceiling) & the quantum stacking ceiling; and the reachable published set requires exactly this \\
-ring$\leftrightarrow$backbone & \textbf{1.500} & yes [0.647, 1.910] & between the published routes' 1.393 and 2.044 \\
-ring$\leftrightarrow$water, S bead & \textbf{1.000} & yes [0.939, 1.122] & no published tube-forming set changes it \\
-ring$\leftrightarrow$water, T beads & \textbf{0.824} & yes [0.676, 1.000] & exactly \texttt{TC5}$\rightarrow$\texttt{TC3} \\
-backbone$\leftrightarrow$water & \textbf{0.850} & yes [0.823, 1.000] & between \texttt{Q5}$\rightarrow$\texttt{Q3} (0.897) and \texttt{Q5}$\rightarrow$\texttt{Q1} (0.823) \\
-backbone$\leftrightarrow$backbone & \textbf{0.922} & yes [0.588, 1.000] & exactly \texttt{Q5Q5}$\rightarrow$\texttt{Q4Q4}, the best published set \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-$\mathcal{R} = \mathbf{4.71}$: inside the band, and within 1\,\% of both Martini 2.1-E (4.70)
-and \texttt{SC4/SC4-Q4} (4.65).
-
-\keybox{\textbf{Every one of these six numbers is either an exact published bead-swap value or
-sits inside the range spanned by real Martini 3 bead types. None of them is Martini 2.1-E.}
-This is a starting point and a prior centre, not an answer. The answer comes from running the
-optimiser with the Part IX loss. But it is a starting point that can be defended line by line.}
-
-\subsection{Report the answer as a bead assignment, not only as multipliers}
-
-This is what closes the ``someone could just use Martini 2.1-E'' objection completely.
-
-Because the admissible box is defined by real bead types, any answer inside it can be reported
-twice: as continuous multipliers \emph{and} as the nearest genuine Martini 3 bead set. Reading
-the runs back through the $\varepsilon(X,\text{W})$ ladder already shows how informative this is:
-
-\begin{table}[htbp]\centering\small
-\begin{tabular}{p{4.3cm} p{3.4cm} p{3.7cm} p{3.2cm}}
-\toprule
-run & backbone reads as & \texttt{SC1} reads as & \texttt{SC2}/\texttt{SC3} read as \\
-\midrule
-3-parameter & \textbf{between Q1 and Q2} & between \texttt{SC1} and \texttt{SC2} & $\approx$\texttt{TC3} \\
-4-parameter & between Q2 and Q3 & between \texttt{SC1} and \texttt{SC2} & $\approx$\texttt{TC3} \\
-two-profile & between Q3 and Q4 & between \texttt{SC1} and \texttt{SC2} & $\approx$\texttt{TC3} \\
-\midrule
-published best \texttt{SC4/SC4-Q4} & Q4 & \texttt{SC4} & \texttt{SC4} \\
-published reachable \texttt{SC3/TC3-Q3} & Q3 & \texttt{SC3} & \texttt{TC3} \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-The 3-parameter run is saying \emph{``make the charged terminus as un-hydrophilic as the least
-hydrophilic charged bead in the whole force field''}. That is a chemical statement, and once it
-is written that way it is obviously too far. The two-profile run's backbone, at Q3--Q4, is
-exactly where both published tube-formers put it, a good sign, and one that was invisible in
-multiplier form.
-
-\keybox{\textbf{Two deliverables instead of one.} A set of continuous $\varepsilon$ multipliers
-(the thesis result: continuous optimisation beats an eleven-point discrete screen), \emph{and}
-the nearest stock-Martini-3 bead assignment (the usable result: a one-line topology change that
-anyone can apply, with no custom interaction file). The second one is what makes the work
-adoptable, and it is free.}
-
-%======================================================================
-\newpage
-\section{Part XI --- How to be measurably better than Martini 2.1-E}
-
-``Better'' is only meaningful if there is a scorecard on which the other model can lose. Here it
-is. Every row is measurable, and every row is a place where Martini 2.1-E is already documented
-to be wrong.
-
-\begin{table}[htbp]\centering\small
-\begin{tabular}{p{4.1cm} p{3.4cm} p{4.1cm} p{3.2cm}}
-\toprule
-\textbf{test} & \textbf{Martini 2.1-E} & \textbf{target for the new set} & \textbf{cost} \\
-\midrule
-FF forms tubes & \checkmark\ fraction 0.58 & \checkmark\ must match & 800-mol run, already routine \\
-AP at 800 molecules & 3.3--3.8 (the window) & \textbf{3.3--3.8}, not 4.5 & same run \\
-aromatic stacking vs CCSD(T) & $-21.0$, \textbf{1.79$\times$} & $\leq -12.7$, \textbf{1.09$\times$} & arithmetic \\
-peptide--water transfer free energies & not benchmarked & stay inside Martini 3's 1.8--2.2 kJ/mol & constraint, free \\
-VF, FE, FK stay soluble & \textcolor{bad}{at risk (VF AP 1.8)} & \checkmark\ AP $\leq$ 1.5 & 3 $\times$ 31 windows \\
-Trp dipeptides stay soluble & \textcolor{bad}{\ding{55}\ over-predicts (He \emph{et al.})} & \checkmark & panel run \\
-GGG, GHK stay soluble & \checkmark & \checkmark & already designed \\
-$c_{\text{sat}}$ below 6.4 mM & untested & \checkmark & seeded run, machinery exists \\
-runs with M3 lipids/sugars/drugs & \textcolor{bad}{\ding{55}\ impossible} & \checkmark\ by construction & free \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\keybox{\textbf{The claim the thesis can then make, and it is a real one:}\\[3pt]
-\emph{A Martini 3 parameter set, found by gradient descent on equilibrium free energies, that
-builds FF nanotubes as well as Martini 2.1-E while keeping aromatic stacking within the
-quantum-chemical reference window, keeping hydration inside Martini 3's experimentally
-calibrated range, and keeping the non-assembling peptides in solution: three things Martini
-2.1-E does not do.}\\[3pt]
-Martini 2.1-E can win exactly one row of that table, and it wins it by being wrong on four
-others.}
-
-\subsection{The one thing neither force field can do}
-
-Honesty requires stating the ceiling as well.
-
-The interaction that actually builds the FF nanotube is a \textbf{directional hydrogen bond}:
-the ammonium of one molecule to the carboxylate of the next, N$\cdots$O $= 2.75$ \AA, repeating
-into a left-handed helix with six molecules per turn and a pitch of 3.28 nm, wrapped around the
-water channel. In Martini this is a \emph{non-directional} Lennard-Jones well plus a Coulomb
-term screened by a uniform relative permittivity of 15. \textbf{Neither Martini 2.1 nor Martini
-3 can express the directionality}, so both can only approximate the pore by making the backbone
-generically sticky.
-
-There is, however, a published route, and it is a Martini 3 route:
-
-\keybox{\textbf{MA(R/S)TINI 3} (2025) fixes exactly this class of problem for cyclic peptides by
-adding two \emph{virtual sites} to the backbone bead, one acting as a hydrogen-bond donor and one
-as an acceptor, with $\sigma$ reduced from 3.4 to 2.8 \AA\ and $\varepsilon$ raised from 2.99 to
-4.5 kJ/mol on the donor--acceptor cross-interaction. Validated on metadynamics dimer PMFs, the
-same class of observable this project already computes.\\[3pt]
-Their framing is worth borrowing verbatim: \textbf{Martini 2 over-estimates aggregation, Martini
-3 under-estimates it, and the right answer sits between}. Their model does, and so does the
-consensus target of Part IX.}
-
-That is the natural extension if $\varepsilon$-only work plateaus: not more $\varepsilon$
-groups, but \textbf{one directional term on the backbone}, which is the only interaction in the
-system whose real physics is orientational. It would also be a genuinely new contribution rather
-than a re-derivation, and it is out of reach for Martini 2.1 entirely, since Martini 2 has no
-such machinery.
-
-\subsection{What stays out of reach, stated plainly}
-
-\begin{enumerate}[leftmargin=1.4em]
-\item \textbf{The best published sets need bigger beads.} \texttt{SC4/SC4-Q4},
-\texttt{SC3/SC3-Q3} and \texttt{SC4/SC5-Q4} all enlarge the two ring beads by $+20.6\,\%$ in
-$\sigma$. Any $\varepsilon$-only claim must be phrased as ``best inside an $\varepsilon$-only
-space''.
-\item \textbf{The side-chain / backbone shell separation cannot be repaired.} 110 pm in Martini
-2.1, 20 pm in Martini 3, and $\varepsilon$ does not move a shell position.
-\item \textbf{Neither model has a proper dihedral}, so the \emph{trans}$\rightarrow$\emph{cis}
-side-chain rearrangement the all-atom literature says is required has no torsional term.
-\item \textbf{Curvature is still not in any loss.} The dimer and 80-mer profiles measure how
-strongly things stick, not what shape results: three sets with the same dimer depth built a
-sheet and two spheres. Lowering the target from 7.24 to 6.17 fixes ``too sticky''. \textbf{It
-does not fix ``wrong shape''.} Both are needed, and Part V's crystal-growth profile remains the
-proposed route to the second, and Part VII reports it being built.
-\end{enumerate}
-
-%======================================================================
-\newpage
-\section{Part XII --- The plan}
-
-Ordered by evidence bought per hour. Nothing here needs a new simulation before step 3.
-
-\begin{table}[htbp]\centering\small
-\begin{tabular}{c p{6.4cm} p{5.7cm} p{2.1cm}}
-\toprule
- & \textbf{step} & \textbf{what it settles} & \textbf{cost} \\
-\midrule
-1 & Build the consensus target \texttt{.npz} and re-score every finished run against it &
-whether the runs were actually near a defensible answer all along & minutes \\
-2 & Add the two hard constraints (stacking ceiling, admissible box) as a projection &
-stops the optimiser buying stickiness in the wrong currency & an hour \\
-3 & Split ring$\leftrightarrow$water into S and T; add backbone$\leftrightarrow$backbone; six groups &
-makes the group usable at all (its single-scalar box is almost empty) & half a day \\
-4 & Re-run the two-profile campaign from the Part X anchor, new loss, six groups &
-the new candidate set & one campaign \\
-5 & Hold out: 800 molecules, AP, morphology, and the anti-target panel &
-whether it is actually better, on the Part XI scorecard & routine \\
-6 & Only if 5 still gives a sheet or a sphere: add the curvature observable of Parts V and VII &
-the shape term & a new campaign \\
-7 & Only if 6 plateaus: the directional backbone term, MA(R/S)TINI-style &
-the mechanism neither force field currently has & a project of its own \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{What would falsify this}
-
-Worth writing down in advance, so the answer is not chosen after the fact.
-
-\begin{itemize}
-\item \textbf{If the consensus target is unreachable inside the admissible box.} It is reachable
-by the $\mathcal{R}$ index (128 grid points), but $\mathcal{R}$ is a heuristic. If the actual
-optimisation cannot fit $w^{*}(r)$ to within tolerance without hitting the ring--ring ceiling,
-then the ceiling and the target are in genuine conflict. \emph{That} is a result: it
-would say Martini 3's bead vocabulary cannot make FF tubes without breaking its own stacking
-calibration, which is a far more interesting sentence than anything in this document.
-\item \textbf{If the anchor of Part X produces a sphere at 800 molecules.} Then stickiness was
-never the problem, curvature is the whole problem, and steps 1--4 were housekeeping.
-\item \textbf{If the anti-target panel fails.} If VF, FE or FK aggregate under the new set, it is
-over-sticky regardless of what the dimer curve says, and the target needs to come down further.
-\end{itemize}
-
-\subsection{The one-paragraph answer to the question that started this}
-
-\keybox{\textbf{Stop treating Martini 2.1-E as the answer and start treating it as one data
-point.} It is a force field that builds FF tubes \emph{and} is 1.8$\times$ too strong on
-aromatic stacking, 2--4$\times$ too strong on peptide binding, and unusable alongside modern
-Martini 3 chemistry. Replace the single-reference target with (i) the consensus of every force
-field measured to build FF tubes, which is automatically less sticky and carries a tolerance
-that is wide exactly where tube formation is indifferent, (ii) hard ceilings from quantum
-chemistry and from Martini 3's own experimentally calibrated bead ladder, and (iii) an
-experimental scorecard (solubility threshold, tube geometry, and the peptides that must
-\emph{not} assemble) that is never fitted. Then the result is not ``Martini 3 pretending to be
-Martini 2.1''. It is a Martini 3 parameter set that does what Martini 2.1 does without the four
-errors Martini 2.1 is documented to contain, expressible as a bead assignment anyone can use, in
-the force field that is still being developed.}
 
 %======================================================================
 % Part XIII lives in its own file so a concurrent session editing this one cannot
@@ -2074,13 +1596,11 @@ its 44 windows with zero failures. \texttt{phase8b} (the running dimer+80-mer, 4
 optimisation) was confirmed live at iteration $\sim$120/200, not stalled. Both documents were
 corrected in place rather than left to mislead the next reading.
 
-\subsection{A user decision, recorded: Martini 2.1-E stays the target for now}
+\subsection{A user decision, recorded: Martini 2.1-E stays the target}
 
-Part IX's own consensus-target argument stands, but the user's explicit instruction for the two new
-runs below (Section~\ref{sec:xiii-newruns}) was to keep Martini 2.1-E as the reference curve. This
-is a same-target, five-parameter comparison against the existing four-parameter runs, not yet a
-target-swap experiment; the consensus target and admissible box remain the recommended next step
-and a useful diagnostic to score these runs against afterward.
+The user's explicit instruction for the two new runs below (Section~\ref{sec:xiii-newruns}) was to
+keep Martini 2.1-E as the reference curve, rather than the consensus target Part IX had proposed.
+This is a same-target, five-parameter comparison against the existing four-parameter runs.
 
 \subsection{The fifth interaction group, finally wired up}
 
@@ -2273,14 +1793,12 @@ hardest. Part XIII's own recommendation, splitting ring$\leftrightarrow$water in
 halves, would very plausibly relieve exactly the strain measured here, though that is a
 prediction, not something re-verified from this angle.
 
-\subsection{What would make this more than a well-supported inference}
+\subsection{What this does not include}
 
 Everything above is read from files already on disk: no new simulation was needed for it, and
 none was run. What it does \emph{not} include is a direct measurement, analogous to the dimer's own
 \texttt{preflight\_identifiability.json}, of $\partial w(Z)/\partial \log s_g$ for the 80-mer's own
-detachment coordinate. That would turn "the restraint scheme makes this plausible" into a measured
-sensitivity ratio, the same way Phase 0 did for the dimer. Flagged as a well-motivated follow-up,
-not attempted here.
+detachment coordinate.
 
 %======================================================================
 \newpage
@@ -2362,7 +1880,7 @@ tie from a fully-restrained 80-mer would mean the expensive many-body measuremen
 starved of its ability to inform \emph{any} parameter, including the ones (ring$\leftrightarrow$ring,
 ring$\leftrightarrow$backbone, ring$\leftrightarrow$water) it is currently doing real work on.
 
-\subsection{Recommendation}
+\subsection{Conclusion}
 
 \textbf{Do not rerun the 80-mer campaign with every bead restrained.} The reasoning above says
 that would likely make the measurement worse across the board, not fix the one group it currently
@@ -2371,16 +1889,6 @@ independently established, not this fork's assumption to revisit lightly. The cu
 scheme is doing its job: it keeps the aggregate alive long enough to measure at all, keeps the
 comparison between force fields fair, and leaves the chemistry actually under test free to respond.
 
-If genuinely getting backbone$\leftrightarrow$water some real signal from a many-body system matters
-enough to spend more compute on, the more promising direction is not "restrain more" but
-\textbf{"restrain differently"}: for example a softer backbone spring constant (below the current
-$k=1000$), or restraining a smaller structural core rather than every backbone bead, either of which
-might let backbone atoms respond somewhat without reintroducing the dissolution problem that made
-restraints necessary in the first place. That is a real design question, but it needs its own
-dissolution check (does the softer-restrained aggregate still hold together for Martini 3, the same
-check Task C1 already did once for the current scheme) before any training run is built on it: new
-simulation, not something this session's file-reading can settle. Not recommended as urgent; flagged
-as the one avenue worth exploring if this limitation turns out to matter for the thesis's conclusions.
 
 %======================================================================
 \newpage
@@ -2739,30 +2247,16 @@ LJ reward that only the charge-resolved beads would add. Whatever the charge-res
 change, it is a small correction on top of an already-dominant electrostatic term, not a
 comparable-sized effect.}
 
-\subsection{Recommendation: an eleven-minute test, not a new trainable parameter}
+\subsection{Can the dimer curve resolve a charge split?}
 
 The asymmetry is physically real, in the sense that Martini 3's own charge-resolved beads encode
-it. But adding a trainable backbone-charge split to this project's optimiser is not the right next
-step, for a measurement reason already established in Part XIII: the two-molecule free-energy
-curve used throughout this project cannot resolve it. A dimer gives only four backbone--backbone
+it. The two-molecule free-energy curve used throughout this project cannot resolve it, for a
+measurement reason already established in Part XIII. A dimer gives only four backbone--backbone
 pairs, and backbone--backbone is already anti-correlated with backbone--water at $-0.996$ in the
 dimer's own identifiability spectrum (Part XIII, ``Can the dimer PMF tell the halves apart?'').
 There are not enough independent pairs of contacts in a two-molecule measurement to pin down a
 charge-resolved split from that curve alone.
 
-\keybox{\textbf{The cheap first move is not a new parameter split. It is an eleven-minute check.}
-Change the two backbone bead types from \texttt{Q5}/\texttt{Q5} to \texttt{Q5p}/\texttt{Q5n} in
-the topology and re-run protocol P* once ($\approx$11 minutes, the same cost already used for the
-S1 test of Part XIII). If the dimer curve moves outside its own noise floor, the asymmetry matters
-for this project's observables and a trainable split is worth planning, most plausibly on the
-80-mer rather than the dimer, for the same identifiability reason. If it does not move, the answer
-cost eleven minutes and nothing further is owed.}
-
-\warnbox{\textbf{One point to flag rather than decide here.} Switching \texttt{Q5} to
-\texttt{Q5p}/\texttt{Q5n} is a bead-type change, and the user's decision on 2026-08-16 was to keep
-bead types out of scope for the current campaign. This test should be presented as checking for a
-possible defect in the topology that predates that decision, not as a new round of bead-type
-screening, and the choice of whether to run it is the user's to make.}
 
 %======================================================================
 \newpage
@@ -3018,43 +2512,6 @@ entries. Continuous scaling can land between them. \emph{The condition} is that 
 must still be reportable as something a reader can use, which is why every result should be quoted
 both as multipliers and as the nearest real bead assignment.
 
-\subsection{A cheap experiment that would sharpen all of this}
-
-\keybox{\textbf{Run \texttt{SC4/SC4-Q4} at 800 molecules and score it with this project's own
-descriptor suite.} It is one simulation, roughly six hours on one GPU, using machinery that already
-exists. It answers three questions at once.\\[3pt]
-\textbf{(a) Are the two tubes the same object?} The Martini 2.1-E tube fingerprint is already
-measured (\texttt{ff21E\_1200}: asphericity 0.747, radial standard deviation 6.80\,\AA). The Martini
-3 bead-swap tube has never been scored on anything but a human's judgement.\\[3pt]
-\textbf{(b) It supplies a reachable target.} This project currently aims at Martini 2.1-E's dimer
-curve, and \S8.4 already measured that this target \emph{rejects} \texttt{SC4/SC4-Q4} --- the best
-known answer scores worse on it than six runs that built spheres. A target taken from a force field
-that is both reachable and known to work is self-consistent in a way the present one is not.\\[3pt]
-\textbf{(c) It sets a ceiling.} Whatever \texttt{SC4/SC4-Q4} scores is what success looks like inside
-Martini 3. An optimiser that reaches it has matched the best hand-found answer; one that beats it has
-a result worth reporting.}
-
-\subsection{What is left to optimise without touching bead types}
-
-The parameter census of Part IX counts 39 independent numbers, of which the optimiser's grouped
-$\varepsilon$ scales touch 8. The largest untouched axis is \textbf{bead size, $\sigma$}, and the
-evidence that it is now the binding constraint is already measured rather than suspected:
-$\varepsilon$-only scaling slides the dimer free-energy curve along one fixed profile, locking the
-repulsive wall to the well depth at 1.415:1 where the target needs 0.540:1; and the side-chain first
-radial-distribution peak sits 80\,pm short, the same distance the published sets recover by moving
-$\sigma$.
-
-\keybox{\textbf{Scaling $\sigma$ continuously is not the same move as swapping a bead type.} The bead
-label stays; the size changes by a fitted amount. It is the one remaining axis that is both measured
-to matter and consistent with the thesis's own continuous-optimisation claim. Guardrail R3.1 froze
-$\sigma$ ``until residuals demand more''. The 1.415:1 lock is that demand, in writing, with a number.}
-
-Two smaller axes are worth naming and one is worth closing. The ring geometry --- isosceles in
-Martini 3 at 0.340/0.340/0.290\,nm against Martini 2.1's equilateral 0.270\,nm --- speaks directly to
-the paper's own second diagnosis, insufficient planarity of the aromatic group, and is untested here.
-Terminal charge is discussed in Part XX. \textbf{Backbone bond stiffness is closed}: an independent
-2026 study varied it from 200 to 6400\,kJ\,mol$^{-1}$nm$^{-2}$ and found no significant change in
-aggregation propensity, confirming this project's own earlier decision to drop it as an axis.
 
 \subsection{A measured negative result: pair-level structure does not distinguish a tube from a blob}
 
@@ -3091,53 +2548,11 @@ frame-handling error that returned 140 contacts instead of 16\,254. The table is
 version, verified by checking that the parser finds 1200 molecules and an intramolecular backbone
 bond of 0.344\,nm.}
 
-\subsection{The peptide panel, and why it is the best answer to the identifiability problem}
-
-The recurring difficulty in this project is not that the optimiser cannot fit, but that the dimer
-free-energy curve determines about one combination of the parameter groups out of four, so most
-trained numbers are set by the prior. More molecules of the same peptide does not help: it is the
-same information, bought again. \textbf{Different chemistry does help}, and the topology library
-shipped with the assessment paper makes it nearly free.
-
-\begin{table}[htbp]\centering\small
-\begin{tabular}{llp{6.6cm}}
-\toprule
-peptide & bead types & what it adds \\
-\midrule
-FF & \texttt{Q5}, \texttt{SC4}, \texttt{TC5}$\times$2, $\times$2 residues & the current system \\
-FFF & the same, plus \texttt{P2} for the internal backbone & every ring group and both terminal backbone groups transfer \textbf{unchanged}; one new bead type \\
-GGG & \texttt{Q5}, \texttt{SP1}, \texttt{Q5} --- \textbf{no side chain at all} & constrains the backbone groups \emph{alone}; also an anti-target that must stay soluble \\
-IF & adds \texttt{SC2} (aliphatic) & the peptide the published fix demonstrably fails on \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\keybox{\textbf{GGG is the single most valuable addition, and the reason is structural rather than
-biological.} The dimer curve cannot separate backbone--backbone from backbone--water: their
-sensitivities are anti-correlated at $-0.996$. GGG has no side chain, so its free-energy curve is a
-\emph{pure backbone probe}. It breaks that degeneracy by construction rather than by prior, and it
-simultaneously discharges the standing requirement that non-assembling sequences stay soluble.
-\textbf{FFF is the cheapest second system}, because it shares every ring parameter with FF and adds
-exactly one bead type.}
-
-\subsection{What would falsify the position taken here}
-
-\begin{itemize}[leftmargin=1.5em]
-\item If \texttt{SC4/SC4-Q4} at 800 molecules scores on the descriptor suite \emph{as well as}
-  \texttt{ff21E\_1200} does, then the discrete answer is complete for FF on morphology as well as on
-  a visual call, and the remaining case for this thesis rests entirely on method and generalisation
-  rather than on quality of result.
-\item If a $\sigma$-inclusive optimisation still cannot break the 1.415:1 wall-to-depth lock, then
-  the lock is not a $\varepsilon$ artefact and the diagnosis in Part IX is wrong.
-\item If adding GGG's dimer curve does not raise the number of resolvable parameter directions, then
-  the identifiability problem is not about the information content of a single peptide, and adding
-  more peptides will not fix it either.
-\end{itemize}
 
 
 %======================================================================
 \newpage
-\section{Part XXIII --- Five questions: biased sampling, staged optimisation, all-atom tubes, GPU memory, and what may be compared with what}
+\section{Part XXIII --- Biased sampling, all-atom tubes, GPU memory, and what may be compared with what}
 
 \emph{Added 19 August 2026. Sources are the papers in \texttt{papers/}, a literature search recorded
 in the text, GROMACS log files from this project's own runs, and one new figure. No new simulation
@@ -3188,52 +2603,6 @@ equilibrated ensemble of the biased Hamiltonian, and every one of them was equil
 wrong state. \textbf{Biased sampling buys equilibrium in one coordinate; it does not buy correctness
 about which state you are in.}}
 
-\subsection{The staged route, in detail}
-
-The proposal is not simply ``do the free energies, then do the descriptors''. Done that way the
-second stage would quietly undo the first. What makes staging work is that the two stages are given
-\emph{different parts of the parameter space} to move in.
-
-\resultfig{figures/S1_staged_route.png}{1.0}
-{The staged route. \textbf{Left:} Stage 1 trains the interaction scales against free-energy curves
-and lands at $\theta_1$. Because the free-energy sensitivity matrix has one large singular value and
-several small ones, its loss surface is a long narrow valley: moving across the valley changes the
-free energy quickly, moving along it barely changes anything. \textbf{Right:} Stage 2 optimises a
-morphology score, but is restricted to move only along the soft direction. It therefore cannot
-break Stage 1's result, and it needs far fewer parameters than a free search would. Grey shading is
-the Stage-1 residual; the dashed outline is where that residual equals the fitting tolerance. The
-valley's proportions come from this project's own measured spectrum, singular values
-84.3 / 4.6 / 2.7 / 0.61.}
-
-The procedure is concrete and each step is checkable.
-
-\begin{enumerate}[leftmargin=1.8em]
-\item \textbf{Run Stage 1 as now}, training the interaction scales against the dimer and many-body
-  free-energy curves. Output: a parameter set $\theta_1$ and a residual inside tolerance.
-\item \textbf{Measure the shape of the valley at $\theta_1$}, by computing the sensitivity matrix of
-  the free-energy observables and taking its singular value decomposition. This machinery already
-  exists and has been run several times.
-\item \textbf{Split the directions.} Those with a singular value above the tolerance are \emph{stiff}
-  and are closed to Stage 2. Those below are \emph{soft} and are open to it. On the dimer curve alone
-  that split is roughly one stiff direction against three soft ones.
-\item \textbf{Run Stage 2 inside the soft subspace only.} Parameterise the search as
-  $\theta = \theta_1 + \sum_i c_i \mathbf{v}_i$ over the soft directions $\mathbf{v}_i$, and optimise
-  the morphology score over the coefficients $c_i$. Three coefficients instead of nine parameters.
-\item \textbf{Verify rather than assume.} Re-evaluate the free-energy residual at the Stage-2 answer.
-  It should still be inside tolerance by construction; check it anyway.
-\end{enumerate}
-
-\keybox{\textbf{Three things this buys.} Stage 1's result is preserved \emph{by construction}, not by
-a penalty term that a strong morphology signal could overwhelm. Stage 2 searches three coefficients
-rather than nine parameters, which matters because morphology data is expensive and scarce. And each
-stage is separately interpretable: the free energies fixed this much, and morphology chose within
-what was left.}
-
-\warnbox{\textbf{The honest failure mode, and it is informative.} If the morphology answer lies
-\emph{outside} the soft subspace, this procedure cannot reach it and will say so. That is not a bug.
-It would be a measured statement that free energy and morphology cannot both be satisfied inside the
-$\varepsilon$-only space --- which is the same conclusion the 1.415:1 wall-to-depth lock of Part IX
-already points at from a different direction.}
 
 \subsection{Has any all-atom simulation ever built an FF nanotube?}
 
@@ -3511,61 +2880,6 @@ The workable procedure is an audit, not blanket restraint. For any new biased me
 \item \textbf{Never conclude a direction is fast because nobody looked at it.}
 \end{enumerate}
 
-\subsection{What follows for the current campaigns}
-
-\begin{itemize}[leftmargin=1.5em]
-\item \textbf{The dimer results stand.} The evidence is in place and the one imperfection --- the
-  hysteresis test's short-range disagreement --- is already on the record at its measured size.
-\item \textbf{The 80-mer needs its audit run.} Minutes of analysis on trajectories that already
-  exist, and until it is done the joint dimer-plus-80-mer results carry an unquantified assumption
-  rather than a measured one. This does not invalidate them; it means one of their error sources has
-  never been sized.
-\item \textbf{Phase 14's lateral cage is treatment (b), and the write-up must say so}: the quantity
-  becomes ``free energy of addition to a site with lateral freedom capped at 0.5\,nm'', not ``free
-  energy of crystal growth''.
-\end{itemize}
-
-\subsection{The same question applied to Stage 2, where the honest answer is different}
-
-The staged route of Part XXIII ends with a morphology objective, and morphology is measured on
-assembled aggregates --- which is where the original problem lives. Asking how Stage 2 avoids it
-deserves a straight answer rather than a reassurance.
-
-\warnbox{\textbf{It cannot avoid it, if Stage 2 is built like Stage 1.} A spontaneous assembly run
-producing a shape has the same defect as before: the slow coordinate is the observable and nothing
-constrains it. No amount of arranging the loss changes that. \textbf{So Stage 2 must not be built like
-Stage 1.}}
-
-The way out is a consequence of the staging itself. Stage 2 searches only the soft subspace, which on
-the dimer curve is about three directions and may be as few as one. \textbf{A one- to
-three-dimensional search does not need a gradient.} It needs a scan.
-
-\keybox{\textbf{Stage 2 becomes a scan with held-out scoring, not an optimisation with a morphology
-loss.}\\[3pt]
-Pick five to eight candidate points spread along the soft direction. Every one of them already
-satisfies the free-energy constraint by construction. Run the standard 800-molecule held-out test at
-each, score it with the descriptor suite, and take the best. \textbf{Morphology never enters a
-gradient loop, so it never has to be an equilibrium observable in the strict sense.} It is used to
-\emph{rank} a small number of candidates, not to measure any of them.}
-
-Two properties of that design carry the argument, and one of them is testable.
-
-\textbf{A shared bias cancels in a ranking even though it does not cancel in a value.} Every candidate
-is run at the same box, the same concentration, the same length, from the same dispersed start. Each
-one is therefore biased by the same unfinished assembly in the same direction. That forbids the
-statement ``this set has aggregation propensity 3.5'' and permits the statement ``this set is more
-tube-like than that one under identical conditions'' --- which is all a ranking needs.
-
-\textbf{And the ranking's stability is checkable.} Run two replicas at two of the candidate points. If
-the ordering survives, the ranking is carrying signal rather than noise; if it does not, the scan is
-not usable and that is worth learning for the price of two simulations.
-
-\keybox{\textbf{If a genuinely equilibrium morphology observable is wanted later, it exists, and it is
-not a spontaneous run.} Build both shapes --- a tube seed and a blob seed at matched molecule count ---
-and measure a free energy on each. Their difference is an equilibrium quantity provided both survive
-the measurement. This project has already built exactly those two seeds and measured monomer
-detachment from both, in the blob comparison of Part XVIII. The route is open; it was simply never
-turned into a loss term.}
 
 
 %======================================================================
@@ -3685,7 +2999,7 @@ the 800-molecule tests' 17.0\,nm and 271\,mM.
 2.1-C agree on the dimer free-energy curve to within their error bars, and they build a tube and an
 amorphous blob respectively. \textbf{If they separate on the descriptors while agreeing on the free
 energy, that is a direct demonstration that morphology carries information the free-energy target
-cannot see} --- which is the entire premise of the staged route, tested rather than argued.}
+cannot see} --- which is the premise of any morphology stage, tested rather than argued.}
 
 Runs 1 to 4 are a six-string edit of the existing test topology, verified against the shipped
 optimised file: backbone bonds and every ring constraint are identical, only bead-type labels change,
@@ -4677,35 +3991,6 @@ diphenylalanine, the three curves all failed this project's own drift gate so th
 probably optimistic, and a lattice-site detachment free energy and a bulk transfer free energy are
 related quantities rather than the same one.
 
-\subsection{What to do, in order}
-
-\begin{enumerate}[leftmargin=1.6em]
-\item \textbf{Do not put assembly rate in the loss.} Martini time is uncalibrated for this system and
-  the runs sit at roughly 100 times saturation. Absolute rates are not a target, and the equilibrium
-  premise of the free-energy route depends on not making them one.
-\item \textbf{Freeze \texttt{backbone\_backbone} and retrain}, everything else identical to
-  \texttt{phase13f}. This is \texttt{plan\_FF\_PMF.md} Section 27, and it is now supported by a fourth
-  line of evidence. The question it answers is whether both free-energy curves can still be matched
-  without the parameter that three observables say is overshooting. If they cannot, that is evidence
-  about the target rather than the parameter space.
-\item \textbf{Report the peak tube fraction against the three references, never the last frame.} The
-  reference control makes the existing data interpretable at no cost.
-\item \textbf{Run one lower-concentration held-out test} if the pathway rather than the endpoint is
-  the question. At 271 mM the nucleation barrier is gone by construction; the concentration-scan
-  machinery already exists.
-\item \textbf{Measure the trained set's own saturation concentration.} It is the one quantity in
-  this Part that can be compared with an experimental number directly, the concentration scan already
-  does it for the other three force fields, and it would say whether \texttt{phase13f}'s excess is
-  visible in a bulk thermodynamic observable or only in the structural ones. Experiment gives
-  $-15.2$ kJ/mol and Martini 2.1-E $-17.1$; a trained set well below that would confirm the
-  over-stickiness independently of every contact-based measure.
-\item \textbf{Note the direction of travel against the protein literature.} The recommended cure for
-  Martini 3 over-aggregation is to weaken peptide--peptide interactions by about 12\,\% or strengthen
-  peptide--water by about 10\,\%, with the former preferred because it transfers better.
-  \texttt{phase13f} sits at roughly the mirror image of both. Stock Martini 3 genuinely fails to
-  aggregate diphenylalanine at all, so moving toward stickier was necessary; the evidence here is
-  about how far, not about the sign.
-\end{enumerate}
 
 \warnbox{\textbf{A data-integrity problem found while doing this, which affects any tube fraction
 quoted from the descriptor CSVs.} The per-frame descriptor files mix units between descriptors:
@@ -5540,25 +4825,5 @@ One further correction belongs to a different document and is recorded here beca
 it. The pre-flight report attributes the undetermined parameter directions to the starting point and
 the drift prior. Measured, it is neither of those. It is the update rule (Part~XXXV).
 
-\subsection{What to do next, in order}
-
-\begin{enumerate}[leftmargin=1.6em]
-\item \textbf{Score \texttt{phase21}'s held-out test when it finishes}, with periodic images handled,
-  and read its shape beside \texttt{phase13e}'s rather than alone. It is the only thing that can say
-  whether a trained water--water multiplier changes the morphology at all.
-\item \textbf{Launch \texttt{phase22} or drop it, deliberately.} The two-molecule curve is the wrong
-  place to judge a tenth parameter, because it cannot resolve nine. The joint objective can. That makes
-  \texttt{phase22} the informative half of this experiment and \texttt{phase21} the cheap half, which is
-  the reverse of the order they were run in.
-\item \textbf{Report every finished run's answer as a direction plus an interval}, not as nine numbers.
-  The measurement now exists per run. For a run trained on the two-molecule curve alone the honest
-  statement is one determined direction and eight multipliers that could sit anywhere in the box.
-\item \textbf{Give \texttt{phase23} its held-out 800-molecule test.} Two force fields that fit the same
-  curve and differ by up to 11.2 percentage points on one multiplier are exactly the pair whose
-  morphologies should be compared.
-\item \textbf{Repeat the restraint-strength check on Martini 2.1-E and the optimised set} if their
-  crystal-growth error bars are ever load-bearing. Their eleven and thirteen drift-failing windows were
-  outside the scope of the check reported in Part~XXXII, which gated on one force field first.
-\end{enumerate}
 
 \end{document}

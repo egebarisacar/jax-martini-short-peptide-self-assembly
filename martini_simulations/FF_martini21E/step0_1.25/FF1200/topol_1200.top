@@ -1,0 +1,9 @@
+#include "martini_v2.1.itp"
+#include "FF_cg.itp"
+
+[ system ]
+FF Martini 2.1 E Step0, 1200 molecules in water
+
+[ molecules ]
+Protein_A       1200
+W               111370

@@ -5,7 +5,7 @@ Sibling of check_protocol_equivalence.py, same method, different system:
 generate window w2p70's md.mdp with the fork's own template machinery
 (utils.fill_template + the fork's own build_pull_block, reproduced here
 exactly since it is a closure inside run()) and diff it against
-PMF_prework/05_assembly_free_energy/windows_martini3_restrained/windows/w2p70/umb.mdp.
+PMF_prework/binding_free_energy/monomer_detachment_umbrella/carved_droplet_restrained/martini3/windows/w2p70/umb.mdp.
 Every physics-relevant line must match exactly. Only nsteps,
 nstxout-compressed, pull-coord1-init, gen_vel/gen_seed may differ (same list
 the dimer check uses), plus this system's own POSRES/refcoord-scaling lines
@@ -26,7 +26,8 @@ import utils
 import opt_wet_m3 as m
 
 REFERENCE_MDP = (
-    REPO / "PMF_prework" / "05_assembly_free_energy" / "windows_martini3_restrained"
+    REPO / "PMF_prework" / "binding_free_energy/monomer_detachment_umbrella"
+    / "carved_droplet_restrained" / "martini3"
     / "windows" / "w2p70" / "umb.mdp"
 )
 
@@ -43,7 +44,11 @@ MUST_MATCH_KEYS = [
     "pull-coord1-start", "pull-coord1-rate", "pull-coord1-k", "pull-pbc-ref-prev-step-com",
     "define", "refcoord-scaling",
 ]
-MAY_DIFFER_KEYS = {"nsteps", "nstxout-compressed", "pull-coord1-init", "gen_vel", "gen_seed",
+# ⚑ ld_seed/ld-seed added 2026-09-12. opt_wet_m3.py now writes BOTH random-number
+# seeds into every window mdp (derive_mdp_seed), so a generated file carries an
+# ld_seed line the reference protocol does not have. A seed indexes a stream and
+# changes no physics, so it belongs here beside gen_seed rather than in MUST_MATCH.
+MAY_DIFFER_KEYS = {"nsteps", "nstxout-compressed", "pull-coord1-init", "gen_vel", "gen_seed", "ld_seed", "ld-seed",
                     "nstxout", "nstvout", "nstfout", "nstlog", "nstenergy", "pull-nstxout", "pull-nstfout"}
 
 

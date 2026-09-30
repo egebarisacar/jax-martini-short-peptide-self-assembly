@@ -60,8 +60,10 @@ and Martini 2.1's backbone_backbone group holds three different eps values
 per pair gives the correct C_pp=31.19/R=4.697 for M2.1-E; averaging first
 gives the wrong 31.16). b2_magnitude/u_lj below are a direct port of
 reports/report_generation_codes/martini_ff_water_tables.py's own functions
-of the same name (same KT, same RC, same potential-shift LJ) -- read that
-file before touching this one; it is the reference implementation this
+of the same name (same KT, same RC, same potential-shift LJ). ⚑ THAT FILE NO
+LONGER EXISTS -- report_generation_codes/ held zero files by 2026-09-12 and the
+empty folder was removed, so the port below is now the ONLY copy. It used to be
+the reference implementation this
 script's own numbers are cross-checked against (G4/G5).
 """
 from __future__ import annotations
@@ -98,9 +100,10 @@ SCRIPT_VERSION = "2026-08-20"
 
 # --------------------------------------------------------------------------
 # Physics -- ported from martini_ff_water_tables.py (module docstring), not
-# imported, since that script lives under reports/report_generation_codes/
-# and is structured as a standalone generator, not a library. Same KT, same
-# RC, same potential-shift LJ, so numbers agree exactly (G4/G5).
+# imported, because that script was a standalone generator rather than a
+# library. ⚑ It is GONE (2026-09-12), so this is the only copy. Same KT, same
+# RC, same potential-shift LJ, so the numbers agreed exactly (G4/G5) when the
+# original still existed; that agreement can no longer be re-checked.
 # --------------------------------------------------------------------------
 KT_303 = 303.0 * 0.0083144621   # kJ/mol -- 303 K, matches this fork's gen_temp default
 RC_NM_DEFAULT = 1.1             # nm -- matches --lj-cutoff-nm's own default
@@ -513,11 +516,19 @@ def build_run_table_data(run_dir):
                 m21_eps = sum(v[0] * v[2] for v in sub_vals) / total_n
                 m21_type_pair = "Qd-Qd/Qd-Qa/Qa-Qa (mean)"
                 m21_note = "*"
+                # Display-only, for the PNG table cell (2026-09-30, at the user's
+                # request): all three Qd/Qa sub-pair values, not the count-weighted
+                # mean above. m21_eps/m21_type_pair/m21_note are UNCHANGED and keep
+                # feeding the CSV and the eps_opt_over_m21/sigma_opt_over_m21 ratios.
+                m21_type_pair_display = "Qd-Qd / Qd-Qa / Qa-Qa"
+                m21_eps_display = " / ".join(f"{v[2]:.3f}" for v in sub_vals)
             else:
                 t1m, t2m = M21E_TYPES_COARSE[left_pool], M21E_TYPES_COARSE[right_pool]
                 m21_sigma, m21_eps = lookup(m21_pairs, t1m, t2m)
                 m21_type_pair = f"{t1m}-{t2m}"
                 m21_note = ""
+                m21_type_pair_display = None
+                m21_eps_display = None
 
             n = N_FINE[fine_group]
             rows.append({
@@ -527,6 +538,7 @@ def build_run_table_data(run_dir):
                 "stock_sigma": stock_sigma, "stock_eps": stock_eps,
                 "opt_sigma": opt_sigma, "opt_eps": opt_eps,
                 "m21_type_pair": m21_type_pair, "m21_sigma": m21_sigma, "m21_eps": m21_eps, "m21_note": m21_note,
+                "m21_type_pair_display": m21_type_pair_display, "m21_eps_display": m21_eps_display,
                 "eps_opt_over_stock": (opt_eps / stock_eps) if stock_eps else float("nan"),
                 "eps_opt_over_m21": (opt_eps / m21_eps) if m21_eps else float("nan"),
                 "sigma_opt_over_m21": (opt_sigma / m21_sigma) if m21_sigma else float("nan"),
@@ -630,60 +642,23 @@ def write_run_figure(data, png_path):
             r["active_group"], r["words"], r["status"],
             f"{r['m3_type_pair']} (n={r['n']})", _fmt(r["stock_sigma"]), _fmt(r["stock_eps"]),
             _fmt(r["multiplier"]), _fmt(r["opt_sigma"]), _fmt(r["opt_eps"]),
-            r["m21_type_pair"] + r["m21_note"], _fmt(r["m21_sigma"]), _fmt(r["m21_eps"]),
+            r.get("m21_type_pair_display") or (r["m21_type_pair"] + r["m21_note"]),
+            _fmt(r["m21_sigma"]),
+            r.get("m21_eps_display") or _fmt(r["m21_eps"]),
             _fmt(r["eps_opt_over_stock"]), _fmt(r["eps_opt_over_m21"]), _fmt(r["sigma_opt_over_m21"]),
         ])
 
-    trained_groups = sorted({r["active_group"] for r in data["rows"] if r["status"] == "trained"})
-    frozen_groups = sorted({r["active_group"] for r in data["rows"] if r["status"] == "frozen at 1.000"})
-    absent_groups = sorted({r["active_group"] for r in data["rows"] if r["status"] == "not in this scheme"})
-    caption_lines = [
-        f"{data['run_name']}  --  --group-scheme {data['scheme']}, last logged iteration {data['last_iteration']} "
-        f"(log/group_scales.txt), gen_temp {data['gen_temp']:.0f} K, LJ cutoff {data['lj_cutoff_nm']:.2f} nm.",
-        f"Trained: {', '.join(trained_groups) if trained_groups else '(none)'}.  "
-        f"Frozen at 1.000: {', '.join(frozen_groups) if frozen_groups else '(none)'}.  "
-        f"Not in this scheme (did not exist when this run launched, defaults to multiplier 1.0): "
-        f"{', '.join(absent_groups) if absent_groups else '(none)'}.  "
-        "water_water is 'reference only' -- it is in no mask under any scheme, so no run ever trains it; "
-        "its row is the stock/Martini-2.1-E comparison point only.",
-        "Sigma is never trained by this optimizer (rules.md R3.1): every 'optimized sigma' cell above equals "
-        "its 'stock sigma' cell exactly, verified by diffing every shipped optimized itp against stock over "
-        "the full 355,746-line nonbond_params section (0 of 355,746 sigma values ever differ).",
-        "* M2.1-E's backbone<->backbone epsilon is not uniform (Qd-Qd 5.000, Qd-Qa 5.600, Qa-Qa 5.000 kJ/mol, "
-        "all at sigma 0.470 nm); the value shown is the count-weighted mean, 5.300 kJ/mol.",
-        "water_bead_types (params.txt) is W,SW,TW, so every *_water group's mask also scales SW and TW in the "
-        "underlying parameter matrix -- neither appears in any topology this system instantiates; only the "
-        "physical W bead is shown here.",
-        f"Cohesion (peptide-peptide sum(n*|B2|) / peptide-water sum(n*|B2|), summed per bead pair, section 5.1): "
-        f"stock M3 R={data['summary']['stock']['R']:.3f}, this run's optimized set R={data['summary']['optimized']['R']:.3f}, "
-        f"Martini 2.1-E R={data['summary']['m21e']['R']:.3f}.",
-    ]
-    if data["freeze_note"]:
-        caption_lines.append(f"NOTE: {data['freeze_note']}")
-
-    # Reserve a FIXED absolute inch height per caption line (not a fraction
-    # of total figure height, which barely grows with the table's own row
-    # count) -- otherwise a long caption block overlaps the table's last
-    # rows, as an earlier version of this figure did (2026-08-20).
+    # No title and no caption/footnote any more (2026-09-30, at the user's request) --
+    # the axes now spans the whole figure, just the table. The provenance the caption
+    # used to carry (run name, iteration, group scheme, trained/frozen/absent groups,
+    # the sigma-never-trained verification, water-bead-type routing, cohesion ratios)
+    # still lives in the run's own log/ files.
     n_rows = len(cell_rows)
-    table_height_in = 0.9 + 0.30 * n_rows
-    caption_height_in = 0.30 * len(caption_lines) + 0.15
-    title_height_in = 0.55
-    fig_height = table_height_in + caption_height_in + title_height_in
+    fig_height = 0.9 + 0.30 * n_rows
     fig_width = 24
 
-    title_frac = title_height_in / fig_height
-    caption_frac = caption_height_in / fig_height
-    table_frac = 1.0 - title_frac - caption_frac
-
     fig = plt.figure(figsize=(fig_width, fig_height))
-    # The axes spans only the MIDDLE band -- title above it, caption text
-    # below it -- rather than the full figure, so the table (anchored to
-    # fill this axes exactly) never competes with either for space. An
-    # explicit bbox here (not loc="upper center", which only guesses a
-    # position within whatever box the axes happens to occupy) is what
-    # fixed the earlier versions' overlap/blank-gap bugs (2026-08-20).
-    ax = fig.add_axes([0.0, caption_frac, 1.0, table_frac])
+    ax = fig.add_axes([0.0, 0.0, 1.0, 1.0])
     ax.axis("off")
     table = ax.table(cellText=cell_rows, colLabels=headers, cellLoc="center", bbox=[0.0, 0.0, 1.0, 1.0])
     table.auto_set_font_size(False)
@@ -693,9 +668,6 @@ def write_run_figure(data, png_path):
             cell.set_text_props(weight="bold")
             cell.set_facecolor("#e2e8f0")
 
-    fig.text(0.01, 0.01, "\n".join(caption_lines), ha="left", va="bottom", fontsize=8, wrap=True)
-    fig.suptitle(f"{data['run_name']}: nonbonded parameters, stock Martini 3 vs optimized vs Martini 2.1-E",
-                 fontsize=13, y=1.0 - 0.35 * title_frac)
     fig.savefig(png_path, dpi=150)
     plt.close(fig)
     return png_path

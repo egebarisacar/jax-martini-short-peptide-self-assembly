@@ -1,0 +1,11 @@
+#include "martini_v3.0.0.itp"
+#include "martini_v3.0.0_ions_v1.itp"
+#include "martini_v3.0.0_solvents_v1.itp"
+#include "FF_cg.itp"
+
+[ system ]
+FF original Martini 3 Step0, 1200 molecules in water
+
+[ molecules ]
+molecule_0 1200
+W               121510

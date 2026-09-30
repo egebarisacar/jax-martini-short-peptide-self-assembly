@@ -9,9 +9,9 @@ J. Chem. Phys. 123, 144104, 2005).
 
 The moment/force/integration formulas (reweighted_moments, umbrella_integration_pmf)
 are transcribed verbatim from the already-validated numpy implementation in
-phase0_preflight/analyse_pstar.py::umbrella_integration -- do not re-derive them
+before_the_optimizer/fork_design_checks/analyse_pstar.py::umbrella_integration -- do not re-derive them
 (plan SS9 Phase 1). The Phase-1 exactness test checks this transcription reproduces
-PMF_prework/pstar_beadswap_validation/preflight/pstar_results.json["m21E"]["w"] to < 0.01 kJ/mol.
+PMF_prework/before_the_optimizer/published_bead_swaps/umbrella_windows/pstar_results.json["m21E"]["w"] to < 0.01 kJ/mol.
 """
 import jax
 
@@ -47,7 +47,7 @@ def local_mean_force(mu, var, n_k, centres, grid, k_umb, kT):
     combined across windows by their (normalized) local sampling density.
 
     Variance floor: (0.2 * sigma_window)^2, sigma_window = sqrt(kT / k_umb) --
-    identical to phase0_preflight/analyse_pstar.py.
+    identical to before_the_optimizer/fork_design_checks/analyse_pstar.py.
     """
     mu = jnp.asarray(mu, dtype=jnp.float64)
     var = jnp.asarray(var, dtype=jnp.float64)
@@ -84,10 +84,28 @@ def jacobian_term(grid, kT, jacobian="radial"):
     r^2, plan_FF_PMF.md SS3.3/SS3.4) -- WRONG for a molecule pulled off
     a flat growth face along a fixed axis (Phase 11, crystal-growth PMF): the
     tube blocks most of the sphere, so there is no r^2 volume element to
-    correct for. `jacobian="none"` returns zeros (Anderson, Lake & McCullagh
-    2018 apply no such term either); default "radial" is byte-identical to
-    this function's original, single-mode behaviour, so every pre-existing
-    target (dimer, 80-mer) is unaffected."""
+    correct for. `jacobian="none"` returns zeros; default "radial" is
+    byte-identical to this function's original, single-mode behaviour, so
+    every pre-existing target (dimer, 80-mer) is unaffected.
+
+    ⚑ CORRECTED 2026-09-13. This docstring used to cite Anderson, Lake &
+    McCullagh 2018 as support for omitting the term, on the grounds that they
+    "apply no such term either". True, and it does not carry the argument.
+    They omit it because their ESTIMATOR does not contain it -- they integrate
+    the measured physical mean force, which returns w(r) directly -- not
+    because a centre-to-centre separation does without one. Their own curve has
+    a global well at 6.25 A inside a 3-17.5 A range, which the uncorrected
+    quantity cannot have. Our estimator is different: local_mean_force below is
+    Kastner-Thiel umbrella integration, which estimates the derivative of
+    -kT ln P(r) from the DISTRIBUTION of the coordinate, so the volume term is
+    inside it and must be removed. The literature calls these the probabilistic
+    and classical conventions; everything this project reports is classical.
+    Jeon, Mills & Shell 2013 compute the same molecule's dimerisation curve and
+    subtract "the ideal (i.e., noninteracting) part of the free energy,
+    -kT ln 4 pi r^2" -- the same term. See reports/architecture_review/, the
+    section "Why the free-energy curves carry a +2kT ln r term", and
+    markdowns/important.md Q141. The geometric argument above stands on its
+    own; the citation does not."""
     grid = jnp.asarray(grid, dtype=jnp.float64)
     if jacobian == "none":
         return jnp.zeros_like(grid)
@@ -106,7 +124,7 @@ def plateau_reference(w_raw, grid, plateau_lo, plateau_hi):
 def umbrella_integration_pmf(mu, var, n_k, centres, grid, k_umb, kT, plateau_lo, plateau_hi, jacobian="radial"):
     """The full map theta -> w_theta(grid): steps 1(moments, computed by the
     caller)-4 of plan SS3.3, in one call. Transcribed verbatim from
-    phase0_preflight/analyse_pstar.py::umbrella_integration.
+    before_the_optimizer/fork_design_checks/analyse_pstar.py::umbrella_integration.
 
     `jacobian` selects the volume-element correction (see jacobian_term's own
     docstring): "radial" (default, byte-identical to every pre-Phase-11

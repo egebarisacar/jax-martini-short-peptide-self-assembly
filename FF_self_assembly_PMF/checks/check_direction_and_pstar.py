@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """WHICH WAY does each epsilon multiplier move, and what does the dimer curve
-say about the published bead swaps? (important.md Q88, Q95;
-reports/parameter_weighting.pdf Sections 14 and 16.)
+say about the published bead swaps? (important.md Q95.)
 
 Two questions, both answered from files already on disk, no new simulation:
 
@@ -153,7 +152,7 @@ def direction_census():
 def pstar_table():
     def summarise(dirs):
         got = {}
-        for key, fname in (("depth", "pmf_depth.txt"), ("b22", "b22.txt")):
+        for key, fname in (("depth", "pmf_depth.txt"),):
             vals = [iteration_zero(d, fname) for d in dirs]
             vals = [v for v in vals if v is not None]
             if vals:
@@ -199,7 +198,7 @@ def last_logged(run, filename, system="FFdimer"):
 
 
 def trained_landing_points():
-    """Each training run's own LAST logged dimer well depth and B22, so the
+    """Each training run's own LAST logged dimer well depth, so the
     figure can put the bead swaps and the trained sets on one axis. A run counts
     as training only if it moved at least one group; the P* measurement runs and
     the one-iteration diagnostics are excluded by that test alone."""
@@ -211,10 +210,9 @@ def trained_landing_points():
         if all(abs(blocks[-1][g] - blocks[0][g]) < 1e-9 for g in blocks[0]):
             continue
         depth = last_logged(run, "pmf_depth.txt")
-        b22 = last_logged(run, "b22.txt")
         if depth is None:
             continue
-        out[run.name] = {"depth": depth, "b22": b22, "iterations": len(blocks)}
+        out[run.name] = {"depth": depth, "iterations": len(blocks)}
     return out
 
 
@@ -245,17 +243,15 @@ def main():
           f"{pp[1] + pw[0]}")
 
     print("\nDIMER POTENTIAL OF MEAN FORCE AT PROTOCOL P*")
-    print(f"{'force field':20s} {'depth (kJ/mol)':>22s} {'B22 (nm^3)':>22s}")
+    print(f"{'force field':20s} {'depth (kJ/mol)':>22s}")
     for label, got in pstar.items():
-        d, b = got.get("depth"), got.get("b22")
+        d = got.get("depth")
         ds = f"{d['mean']:+.3f} +/- {d['sd']:.3f} (n={d['n']})" if d and d["sd"] is not None else "--"
-        bs = f"{b['mean']:+.3f} +/- {b['sd']:.3f} (n={b['n']})" if b and b["sd"] is not None else "--"
-        print(f"{label:20s} {ds:>22s} {bs:>22s}")
+        print(f"{label:20s} {ds:>22s}")
 
     print(f"\nTRAINED LANDING POINTS ({len(trained)} run(s) that moved at least one group)")
     for name, got in trained.items():
-        b = "     --" if got["b22"] is None else f"{got['b22']:+7.3f}"
-        print(f"  {name:46s} depth {got['depth']:+7.3f}  B22 {b}")
+        print(f"  {name:46s} depth {got['depth']:+7.3f}")
 
     if args.json:
         args.json.write_text(json.dumps(

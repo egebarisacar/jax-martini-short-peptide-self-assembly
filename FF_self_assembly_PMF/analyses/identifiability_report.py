@@ -467,8 +467,24 @@ def run_report(run_dir, overview, cli, note):
     if not cli.no_profile:
         from scipy.optimize import minimize
 
-        lo, hi = onp.log(float(params.get("scale_lo", 0.70))), \
-            onp.log(float(params.get("scale_hi", 1.60)))
+        # The run's own bounds, from its params.txt. Since 2026-09-14 a run may have none on a side
+        # ("None", important.md Q147): the re-fit is then unbounded on that side too, like the run,
+        # and the scan covers the old [0.70, 1.60] box widened to hold every landing multiplier
+        # with a 10 % margin. A bounded run takes exactly the path it took before.
+        def recorded_bound(key, default):
+            value = str(params.get(key, default)).strip()
+            return None if value in ("None", "") else float(value)
+
+        run_lo, run_hi = recorded_bound("scale_lo", 0.70), recorded_bound("scale_hi", 1.60)
+        lo_bounded = run_lo is not None and run_lo > 0.0
+        hi_bounded = run_hi is not None and bool(onp.isfinite(run_hi))
+        landing = onp.exp(onp.asarray(theta_star, dtype=float))
+        lo = onp.log(run_lo) if lo_bounded else onp.log(min(0.70, 0.9 * float(landing.min())))
+        hi = onp.log(run_hi) if hi_bounded else onp.log(max(1.60, 1.1 * float(landing.max())))
+        refit_bounds = (lo if lo_bounded else None, hi if hi_bounded else None)
+        if not (lo_bounded and hi_bounded):
+            note(f"  this run has no multiplier bound on {'either side' if not (lo_bounded or hi_bounded) else ('the low side' if not lo_bounded else 'the high side')}: "
+                 f"scanning {float(onp.exp(lo)):.3f}-{float(onp.exp(hi)):.3f} and re-fitting without it")
         penalty = 200.0
         floor = cli.neff_floor
 
@@ -507,7 +523,7 @@ def run_report(run_dir, overview, cli, note):
                         tj = jnp.asarray(theta)
                         return float(objective(tj)), onp.asarray(gradient(tj))[free]
                     candidate = minimize(fun, guess, jac=True, method="L-BFGS-B",
-                                         bounds=[(lo, hi)] * len(free),
+                                         bounds=[refit_bounds] * len(free),
                                          options=dict(maxiter=200, ftol=1e-12, gtol=1e-10))
                     if best is None or candidate.fun < best.fun:
                         best = candidate

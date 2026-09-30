@@ -1,0 +1,209 @@
+{
+  "label": "m3_1600_step0",
+  "topology": "/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini/martini_simulations/FF_martini3/step0/FF1600/md.gro",
+  "trajectory": "/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini/martini_simulations/FF_martini3/step0/FF1600/md.xtc",
+  "selection": "name BB or name SC1 or name SC2 or name SC3",
+  "contact_cutoff_A": 6.0,
+  "frames": [
+    {
+      "n_beads": 12800,
+      "uncorrected": {
+        "largest_cluster": 144,
+        "n_clusters": 1124,
+        "asphericity": 0.4035546855575093,
+        "eigenvalue_ratio": 0.10892273842845412,
+        "radius_of_gyration_A": 18.472734302338733
+      },
+      "pbc": {
+        "largest_cluster": 144,
+        "n_clusters": 982,
+        "asphericity": 0.4035546855575093,
+        "eigenvalue_ratio": 0.10892273842845412,
+        "radius_of_gyration_A": 18.472734302338733
+      },
+      "percolation_rank": 0,
+      "frame": 991,
+      "time_ps": 1238750.0
+    },
+    {
+      "n_beads": 12800,
+      "uncorrected": {
+        "largest_cluster": 80,
+        "n_clusters": 1195,
+        "asphericity": 0.5952237170810433,
+        "eigenvalue_ratio": 0.1323701175258485,
+        "radius_of_gyration_A": 12.17573772211064
+      },
+      "pbc": {
+        "largest_cluster": 80,
+        "n_clusters": 1043,
+        "asphericity": 0.5952237170810433,
+        "eigenvalue_ratio": 0.1323701175258485,
+        "radius_of_gyration_A": 12.17573772211064
+      },
+      "percolation_rank": 0,
+      "frame": 992,
+      "time_ps": 1240000.0
+    },
+    {
+      "n_beads": 12800,
+      "uncorrected": {
+        "largest_cluster": 80,
+        "n_clusters": 1144,
+        "asphericity": 0.023207173415015214,
+        "eigenvalue_ratio": 0.19445987453019478,
+        "radius_of_gyration_A": 13.569665562985564
+      },
+      "pbc": {
+        "largest_cluster": 104,
+        "n_clusters": 1002,
+        "asphericity": 0.5145901265058049,
+        "eigenvalue_ratio": 0.22678272119187756,
+        "radius_of_gyration_A": 15.898886460257915
+      },
+      "percolation_rank": 0,
+      "frame": 993,
+      "time_ps": 1241250.0
+    },
+    {
+      "n_beads": 12800,
+      "uncorrected": {
+        "largest_cluster": 110,
+        "n_clusters": 1109,
+        "asphericity": 0.8184850273608655,
+        "eigenvalue_ratio": 0.05146159157662345,
+        "radius_of_gyration_A": 21.652937611525577
+      },
+      "pbc": {
+        "largest_cluster": 120,
+        "n_clusters": 948,
+        "asphericity": 0.806583295314572,
+        "eigenvalue_ratio": 0.04112844336413175,
+        "radius_of_gyration_A": 23.759596412271524
+      },
+      "percolation_rank": 0,
+      "frame": 994,
+      "time_ps": 1242500.0
+    },
+    {
+      "n_beads": 12800,
+      "uncorrected": {
+        "largest_cluster": 96,
+        "n_clusters": 1128,
+        "asphericity": 0.530121473635002,
+        "eigenvalue_ratio": 0.1675240169557256,
+        "radius_of_gyration_A": 18.42426637736611
+      },
+      "pbc": {
+        "largest_cluster": 96,
+        "n_clusters": 981,
+        "asphericity": 0.530121473635002,
+        "eigenvalue_ratio": 0.1675240169557256,
+        "radius_of_gyration_A": 18.42426637736611
+      },
+      "percolation_rank": 0,
+      "frame": 995,
+      "time_ps": 1243750.0
+    },
+    {
+      "n_beads": 12800,
+      "uncorrected": {
+        "largest_cluster": 125,
+        "n_clusters": 1163,
+        "asphericity": 0.8447802011172961,
+        "eigenvalue_ratio": 0.06159378603422797,
+        "radius_of_gyration_A": 22.444070882496792
+      },
+      "pbc": {
+        "largest_cluster": 136,
+        "n_clusters": 1019,
+        "asphericity": 0.8642833505740846,
+        "eigenvalue_ratio": 0.053268827358466914,
+        "radius_of_gyration_A": 24.160212758374854
+      },
+      "percolation_rank": 0,
+      "frame": 996,
+      "time_ps": 1245000.0
+    },
+    {
+      "n_beads": 12800,
+      "uncorrected": {
+        "largest_cluster": 112,
+        "n_clusters": 1140,
+        "asphericity": 0.3852183671203324,
+        "eigenvalue_ratio": 0.1698016413891301,
+        "radius_of_gyration_A": 17.719513185277812
+      },
+      "pbc": {
+        "largest_cluster": 112,
+        "n_clusters": 993,
+        "asphericity": 0.3852183671203324,
+        "eigenvalue_ratio": 0.1698016413891301,
+        "radius_of_gyration_A": 17.719513185277812
+      },
+      "percolation_rank": 0,
+      "frame": 997,
+      "time_ps": 1246250.0
+    },
+    {
+      "n_beads": 12800,
+      "uncorrected": {
+        "largest_cluster": 80,
+        "n_clusters": 1114,
+        "asphericity": 0.1655664939799213,
+        "eigenvalue_ratio": 0.10494845526932767,
+        "radius_of_gyration_A": 15.15691299281802
+      },
+      "pbc": {
+        "largest_cluster": 80,
+        "n_clusters": 987,
+        "asphericity": 0.1189919903094413,
+        "eigenvalue_ratio": 0.16576267693072383,
+        "radius_of_gyration_A": 12.015094013104479
+      },
+      "percolation_rank": 0,
+      "frame": 998,
+      "time_ps": 1247500.0
+    },
+    {
+      "n_beads": 12800,
+      "uncorrected": {
+        "largest_cluster": 160,
+        "n_clusters": 1140,
+        "asphericity": -0.2590368386993174,
+        "eigenvalue_ratio": 0.3132038411430715,
+        "radius_of_gyration_A": 17.389636343629434
+      },
+      "pbc": {
+        "largest_cluster": 160,
+        "n_clusters": 988,
+        "asphericity": -0.2590368386993174,
+        "eigenvalue_ratio": 0.3132038411430715,
+        "radius_of_gyration_A": 17.389636343629434
+      },
+      "percolation_rank": 0,
+      "frame": 999,
+      "time_ps": 1248750.0
+    },
+    {
+      "n_beads": 12800,
+      "uncorrected": {
+        "largest_cluster": 88,
+        "n_clusters": 1113,
+        "asphericity": 0.6086763498145034,
+        "eigenvalue_ratio": 0.08416992312526922,
+        "radius_of_gyration_A": 18.294269225237816
+      },
+      "pbc": {
+        "largest_cluster": 88,
+        "n_clusters": 977,
+        "asphericity": 0.6086763498145034,
+        "eigenvalue_ratio": 0.08416992312526922,
+        "radius_of_gyration_A": 18.294269225237816
+      },
+      "percolation_rank": 0,
+      "frame": 1000,
+      "time_ps": 1250000.0
+    }
+  ]
+}

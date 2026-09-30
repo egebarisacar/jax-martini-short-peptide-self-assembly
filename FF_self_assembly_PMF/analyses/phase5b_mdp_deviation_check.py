@@ -7,7 +7,7 @@ change the measured stock-M3 depth versus the source papers' own settings
 Re-uses the frozen forward starting-structure bank
 (targets/ff_dimer_303K/windows/_frames/*.gro) so only the PRODUCTION physics
 changes, not the starting structures -- isolating the mdp effect. Reuses
-PMF_prework/03_dimer_free_energy/run_dimer_pmf.py's own pull_block/
+PMF_prework/binding_free_energy/two_molecule_umbrella/run_dimer_pmf.py's own pull_block/
 mdrun_cmd/run helpers by import (no edits to that protected script); only
 its module-level BASE_MDP constant is rebound at runtime to the papers'
 md_standard.mdp, exactly the mechanism run_dimer_pmf.py already uses to build
@@ -33,7 +33,7 @@ import time
 from pathlib import Path
 
 WEEK = Path("/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini/PMF_prework")
-DIMER_TASK = WEEK / "03_dimer_free_energy"
+DIMER_TASK = WEEK / "binding_free_energy/two_molecule_umbrella"
 sys.path.insert(0, str(DIMER_TASK))
 import run_dimer_pmf as rdp  # noqa: E402  (path insert must precede this)
 

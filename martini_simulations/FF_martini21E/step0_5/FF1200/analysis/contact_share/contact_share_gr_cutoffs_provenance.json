@@ -1,0 +1,16 @@
+{
+  "label": "m21E_1200_5us",
+  "topology": "/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini/martini_simulations/FF_martini21E/step0_5/FF1200/md.gro",
+  "trajectory": "/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini/martini_simulations/FF_martini21E/step0_5/FF1200/md.xtc",
+  "last_n_frames": 10,
+  "cutoff_source": "/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini/FF_self_assembly_PMF/analyses/pair_cutoffs_m21E.json",
+  "cutoffs_A": {
+    "SC1_SC1": 7.75,
+    "SC1_SC23": 5.75,
+    "SC23_SC23": 6.05,
+    "SC1_BB": 8.15,
+    "SC23_BB": 6.35,
+    "BB_BB": 6.75
+  },
+  "note": "per-pair cut-offs from the Martini 2.1-E reference g(r); the 6.5 A global-cut-off numbers in contact_share_last_frame.csv are unchanged"
+}

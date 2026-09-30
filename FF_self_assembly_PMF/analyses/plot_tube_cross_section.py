@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Tube cross-section: how many molecules make up one portion of an aggregate.
 
-Two panels over the same systems, sorted by elongation:
+One panel: molecules per nm of aggregate axis -- the raw linear density -- over every
+system, sorted by elongation.
 
-  LEFT   molecules per nm of aggregate axis -- the raw linear density.
-  RIGHT  molecules per 1.9 nm bilayer repeat -- the same number multiplied by the
-         compositional repeat measured in the axial-layering analysis. This is the panel
-         to read when choosing a training-target size, because a target has to contain a
-         whole repeat to represent the wall at all.
+REMOVED 2026-09-01: a second panel used to show "molecules per 1.9 nm bilayer repeat",
+multiplying this same density by a single global 1.9 nm constant borrowed from
+important.md Q104.8's axial-layering measurement. That 1.9 nm repeat was measured on
+exactly two systems, both flagged in the SAME entry as a flat-stacked-bilayer failure
+mode (the two plain-gradient-descent 9-parameter runs), not on any real tube-former --
+every other system tested that way, including the Martini 2.1-E reference, showed no
+stable axial repeat at all. See analyses/tube_cross_section.py's own docstring for the
+full account. molecules_per_nm carries no such dependency, so it is the only panel kept.
 
 ⚑ ONLY THE ELONGATED SYSTEMS CARRY MEANING. "Molecules per nm of axis" needs an axis.
 Systems below the project's own tube criterion (periodic-image-aware asphericity > 0.5)
@@ -31,9 +35,9 @@ plt.rcParams.update({"font.size":9,"axes.titlesize":9.5,"axes.labelsize":9,"lege
 
 FORK = Path(__file__).resolve().parent.parent
 OUT = FORK / "output/all_simulations_figures"
-# The current training target, for reference on both panels. 80 molecules in the 80-mer
-# target occupy a slab equivalent to 42 molecules per nm (important.md Q111.6).
-TARGET_PER_NM, TARGET_PER_REPEAT, TARGET_LABEL = 42.0, 80.0, "current 80-mer target"
+# The current training target, for reference. 80 molecules in the 80-mer target occupy a
+# slab equivalent to 42 molecules per nm (important.md Q111.6).
+TARGET_PER_NM, TARGET_LABEL = 42.0, "current 80-mer target"
 ELONG_CRIT = 0.5   # the project's own tube criterion, PBC-aware asphericity
 
 
@@ -47,45 +51,37 @@ def main():
     asp = np.array([float(r["asphericity_pbc"]) for r in rows])
     per_nm = np.array([float(r["molecules_per_nm"]) for r in rows])
     sd = np.array([float(r["molecules_per_nm_sd"]) for r in rows])
-    per_rep = np.array([float(r["molecules_per_1.9nm_repeat"]) for r in rows])
     good = asp > ELONG_CRIT
     col = ["#C1443C" if g else "0.72" for g in good]
 
-    fig, axes = plt.subplots(1, 2, figsize=(11.6, 0.34*len(rows)+2.1), sharey=True)
+    fig, ax = plt.subplots(1, 1, figsize=(6.5, 0.34*len(rows)+2.1))
     y = np.arange(len(rows))
-    for ax, val, err, tgt, xlabel, title in (
-            (axes[0], per_nm, sd, TARGET_PER_NM, "molecules per nm of aggregate axis",
-             "Linear density along the axis"),
-            (axes[1], per_rep, sd*1.9, TARGET_PER_REPEAT, "molecules per 1.9 nm bilayer repeat",
-             "Molecules in one bilayer repeat")):
-        ax.barh(y, val, xerr=err, color=col, height=0.66,
-                error_kw=dict(ecolor="0.35", lw=0.8, capsize=2))
-        ax.axvline(tgt, color="#1B6CA8", ls="--", lw=1.4)
-        ax.set_xlabel(xlabel); ax.set_title(title, fontsize=9.5)
-        g = val[good]
-        if len(g):
-            ax.axvspan(g.min(), g.max(), color="#C1443C", alpha=0.07, zorder=0)
-            ax.annotate(f"{TARGET_LABEL}\n{tgt:.0f}", xy=(tgt, len(rows)-0.4),
-                        xytext=(4, 0), textcoords="offset points", color="#1B6CA8",
-                        fontsize=7.6, va="top", ha="left")
-    axes[0].set_yticks(y)
-    axes[0].set_yticklabels([f"{l}   [asph {a:+.2f}]" for l, a in zip(lab, asp)], fontsize=7.4)
-    axes[0].invert_yaxis()
+    ax.barh(y, per_nm, xerr=sd, color=col, height=0.66,
+            error_kw=dict(ecolor="0.35", lw=0.8, capsize=2))
+    ax.axvline(TARGET_PER_NM, color="#1B6CA8", ls="--", lw=1.4)
+    ax.set_xlabel("molecules per nm of aggregate axis")
+    ax.set_title("Linear density along the axis", fontsize=9.5)
+    g = per_nm[good]
+    if len(g):
+        ax.axvspan(g.min(), g.max(), color="#C1443C", alpha=0.07, zorder=0)
+        ax.annotate(f"{TARGET_LABEL}\n{TARGET_PER_NM:.0f}", xy=(TARGET_PER_NM, len(rows)-0.4),
+                    xytext=(4, 0), textcoords="offset points", color="#1B6CA8",
+                    fontsize=7.6, va="top", ha="left")
+    ax.set_yticks(y)
+    ax.set_yticklabels([f"{l}   [asph {a:+.2f}]" for l, a in zip(lab, asp)], fontsize=7.4)
+    ax.invert_yaxis()
 
-    g = per_rep[good]
     fig.legend(handles=[Patch(color="#C1443C", label=f"elongated, asphericity > {ELONG_CRIT} (n={good.sum()})"),
                         Patch(color="0.72", label=f"blob: axis is arbitrary, number is noise (n={(~good).sum()})")],
-               frameon=False, loc="lower center", ncol=2, bbox_to_anchor=(0.5, -0.055))
+               frameon=False, loc="lower center", ncol=2, bbox_to_anchor=(0.5, -0.06))
     fig.suptitle("How many diphenylalanine molecules make one portion of a tube\n"
-                 f"elongated systems span {per_nm[good].min():.0f}–{per_nm[good].max():.0f} per nm "
-                 f"= {g.min():.0f}–{g.max():.0f} per 1.9 nm repeat (median {np.median(g):.0f}); "
-                 f"the current target is {TARGET_PER_REPEAT:.0f}, below the floor",
+                 f"elongated systems span {g.min():.0f}–{g.max():.0f} per nm "
+                 f"(median {np.median(g):.0f}); the current target is {TARGET_PER_NM:.0f}, below the floor",
                  fontsize=10)
     dest = OUT / "tube_cross_section_table.png"
     fig.savefig(dest); plt.close(fig)
     print(f"  {len(rows)} systems, {good.sum()} elongated")
-    print(f"    per nm     : {per_nm[good].min():.1f} - {per_nm[good].max():.1f}  median {np.median(per_nm[good]):.1f}")
-    print(f"    per 1.9 nm : {g.min():.0f} - {g.max():.0f}  median {np.median(g):.0f}   target {TARGET_PER_REPEAT:.0f}")
+    print(f"    per nm : {g.min():.1f} - {g.max():.1f}  median {np.median(g):.1f}   target {TARGET_PER_NM:.0f}")
     print(f"  wrote {dest}")
     return 0
 

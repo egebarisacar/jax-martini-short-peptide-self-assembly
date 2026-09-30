@@ -15,8 +15,7 @@ Gradient-based force-field optimization for **diphenylalanine (FF) self-assembly
 > verdict for four force fields, and that two of the six tube criteria do not measure what their names
 > say. The free-energy results are unaffected.
 >
-> ⚠️ **Before quoting a trained ε multiplier as a per-group result**, read
-> [reports/parameter_weighting.pdf](reports/parameter_weighting.pdf) and `important.md` Q88. Measured on
+> ⚠️ **Before quoting a trained ε multiplier as a per-group result**, note what was measured on
 > 2026-08-22 across all sixteen finished runs: the loss is 1.81 to 36.10 times more sensitive to some
 > groups than to others, and the steps those groups take differ by only 1.03 to 1.29 times, because
 > Adagrad divides each gradient by its own accumulated magnitude. The same review measured the two-profile sensitivity for the first time. The
@@ -32,10 +31,8 @@ Gradient-based force-field optimization for **diphenylalanine (FF) self-assembly
 > control: 28.3 % more contacts per molecule and 60 % more backbone-to-backbone contact share. No
 > free-energy result changed.
 >
-> Every run now writes two figures that say this for itself:
-> `analysis/overview/update_rule_weighting.png` (did the loss or the update rule set the step sizes)
-> and `analysis/overview/identifiability.png` (what this run's own answer is supported by, at its own
-> landing point). For a run trained on both free-energy curves, eight of the nine multipliers come with
+> Every run now writes `analysis/overview/identifiability.png`, which says what that run's own
+> answer is supported by, at its own landing point. For a run trained on both free-energy curves, eight of the nine multipliers come with
 > genuine intervals; for a run trained on the two-molecule curve alone, eight of the nine can sit
 > anywhere in the search box and still fit.
 
@@ -75,8 +72,7 @@ Measured across all sixteen finished free-energy runs, the gradient magnitudes s
 across the trained groups while the steps taken span 1.03 to 1.29 times. Replaying each run's own logged
 gradients through `optax.adagrad` reproduces its logged parameter trajectory to 2.4e-10 in log space. Plain gradient descent, added
 as `--optimizer-type sgd` on 2026-08-22, is the one rule on the list under which the gradient's own
-magnitude sets the step. Full record: `important.md` Q88 and
-[reports/parameter_weighting.pdf](reports/parameter_weighting.pdf).
+magnitude sets the step.
 
 **What is trained.** Instead of the bonded parameters used in the lipid case, the FF forks train
 multipliers on grouped Lennard-Jones ε values. Charges and σ stay fixed. Three schemes exist:
@@ -103,11 +99,11 @@ jax-martini/
 ├── FF_self_assembly_AP_TFI/   # Fork 2 — AP guardrail + morphology contrast loss. Retired.
 │
 ├── PMF_prework/   # The August 2026 measurement campaign (9 task folders), including
-│                  #   PMF_prework/phase0_preflight/ — pre-flight checks, protocol-P*
+│                  #   PMF_prework/before_the_optimizer/fork_design_checks/ — pre-flight checks, protocol-P*
 │                  #   reference runs, bead-swap validations, CPU/GPU benchmarks
 ├── reports/                   # Written reports (LaTeX sources + PDFs)
 ├── descriptor_plots_all/      # Descriptor figures across every simulation set
-├── martini_long_simulations/  # The long reference runs the trained force fields are
+├── martini_simulations/  # The long reference runs the trained force fields are
 │                  #   scored against: Martini 2.1-C, 2.1-E and 3, at 1200 and 1600
 │                  #   molecules, each system in its own FF1200/ or FF1600/ folder
 │                  #   with its own analysis/
@@ -194,7 +190,6 @@ well were still settling when sampling stopped.
 | [plan_FF_PMF.md](plan_FF_PMF.md) | The free-energy fork's plan, Phases 1 to 14, and the live task queue in section 29. |
 | [reports/project_evaluation.pdf](reports/project_evaluation.pdf) | **A full review of the project, 21 August 2026.** Four faults in how aggregate shape is measured, each re-measured from the trajectories on disk; the corrected comparison tables; a shape measure that is defined in a periodic box; and a ranked plan. Read this before quoting any shape descriptor. |
 | [reports/session_2026_08_13/report.pdf](reports/session_2026_08_13/report.pdf) | **The long-running session report, 131 pages, extended 22 August 2026 with Parts XXXII to XXXVI.** The three sampling checks that closed the audit queue, the six-force-field panel rebuilt from a dispersed start, water-water reopened, and the run that tests the update rule. ⚠️ **Part XXXVI is a one-table index of every superseded statement in the document** — read it before quoting an earlier Part. |
-| [reports/parameter_weighting.pdf](reports/parameter_weighting.pdf) | **What decides how far each interaction parameter moves, 22 August 2026.** The near-equal movement of every trained multiplier is measured, attributed exactly to the update rule, and separated from two explanations that turn out to be wrong. Includes the first sensitivity report for the two-profile loss. Read this before quoting a per-group multiplier. |
 | [PHASE_MAP.md](PHASE_MAP.md) | Which phase lives in which folder, plus every rename this repository has been through. |
 
 ---
@@ -282,8 +277,9 @@ See [FF_self_assembly_AP_TFI/README.md](FF_self_assembly_AP_TFI/README.md) for t
 ### 5. Run: free-energy curves (the current active line)
 
 Launch from inside the fork, so that the relative `--targets-dir` and `--output-dir` resolve. The
-settings below are the ones a completed run, `dimer_only/dimer-8p-50iter-adagrad` (launched under its
-former name, `phase13c-dimer-split_4to8p-50iter`, renamed 2026-08-26), actually used:
+settings below are the ones a completed run, `dimer_only/dimer-8p-50iter-adagrad` (launched
+under its former name, `phase13c-dimer-split_4to8p-50iter`, renamed 2026-08-26 and moved one level
+deeper 2026-09-11), actually used:
 
 ```bash
 cd FF_self_assembly_PMF
@@ -328,9 +324,12 @@ GPU_ID=0 bash FF_self_assembly_AP_TFI/400FF_ap_tfi_optimization.sh
 
 ## Outputs and run naming
 
-Every training run writes to `FF_self_assembly_PMF/output/<systems-folder>/<run-name>/`, where
-`<systems-folder>` is `dimer_only/` if the loss is the dimer PMF curve alone, or `dimer_80mer/` if it
-also includes the 80-mer detachment curve (rule R4.3c in [rules.md](rules.md)). Non-training output
+Every training run writes to `FF_self_assembly_PMF/output/<systems-folder>/<shape>/<run-name>/`,
+where `<systems-folder>` is `dimer_only/` if the loss is the dimer PMF curve alone, or `dimer_80mer/`
+if it also includes the 80-mer detachment curve, and `<shape>` names the 80-molecule target that
+curve was measured on (rule R4.3c in [rules.md](rules.md)). The shape level was added 2026-09-11;
+today it is `carved_droplet` under `dimer_80mer/`, plus five empty
+folders — `sphere`, `vesicle`, `bidisc`, `torus`, `combined` — waiting for the four-shape campaign. Non-training output
 — smoke tests, estimator checks, one-off diagnostics — goes in `output/prework_and_smoke_test/`
 instead, and cross-run comparison figures/tables go in `output/all_simulations_figures/`.
 
@@ -340,7 +339,8 @@ Each run directory holds:
 - `log/` — all metadata and time series, one file per quantity (`loss.txt`, `group_scales.txt`,
   `n_effs.txt`, `params.txt`, `grads.txt`)
 - `ref_traj/iter<N>/` — the reference frames each iteration reweighted
-- `analysis/overview/` — cross-iteration tables and figures
+- `analysis/overview/` — cross-iteration tables and figures; every contact-share figure, CSV and
+  provenance file is in its `contact_share/` subfolder
 - `analysis/iterations/iter<N>/` — per-iteration analyses
 - `test/` — held-out test simulations, where a run has them
 

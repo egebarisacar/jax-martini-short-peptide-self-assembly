@@ -1,0 +1,12 @@
+\begin{table}[htbp]\centering\small
+\begin{tabular}{lcc}
+\toprule
+Under protocol P$^*$, 31 windows & depth (kJ/mol) & position (nm) \\
+\midrule
+real \texttt{SC3/TC3-Q3} bead types, stock $\varepsilon$ table & $3.70 \pm 0.21$ & 0.650 \\
+stock bead types, $\varepsilon$-multiplier emulation \emph{(what the optimiser can reach)} & $3.77 \pm 0.22$ & 0.625 \\
+stock Martini 3, for scale & $0.58 \pm 0.14$ & 1.050 \\
+\bottomrule
+\end{tabular}
+\caption{The real bead swap against the interaction-strength substitute for it. They differ by 0.07~kJ/mol, inside the 1~kJ/mol protocol uncertainty, while both sit far above stock Martini~3. \textbf{The substitute is faithful.}}
+\end{table}

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Can each optimizer on `--optimizer-type` learn HOW FAR each non-bonded
-parameter should move? (important.md Q101, reports/parameter_weighting.pdf §17.)
+parameter should move? (important.md Q101.)
 
 The question is not which rule fits best. It is narrower and comes first: when
 the loss says one epsilon group matters eight times more than another, does the

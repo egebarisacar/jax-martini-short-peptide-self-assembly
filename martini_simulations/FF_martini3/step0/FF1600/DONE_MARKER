@@ -1,0 +1,4 @@
+Simulation finished. This marker is what analyses/analyze_800ff_test.sh checks
+before it will run. md.gro, md.tpr and md.xtc beside it are relative symlinks to
+ff1600_md.{gro,tpr,xtc}, so the standard chain runs unchanged and the original file
+names are kept. Created 2026-08-31.

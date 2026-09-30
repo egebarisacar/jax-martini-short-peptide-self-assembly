@@ -28,6 +28,12 @@ reports/**
 !reports/**/
 !reports/**/*.tex
 !reports/**/*.py
+# The two retired forks are excluded in FULL (2026-09-13, at the user's instruction). They are
+# not pushed to GitHub. CLAUDE.md already marks both "retired: do not modify without being asked";
+# only FF_self_assembly_PMF/ is still being extended. Their `targets/*` lines below are now
+# redundant but are kept so the intent survives if either folder is ever un-ignored.
+FF_self_assembly/
+FF_self_assembly_AP_TFI/
 FF_self_assembly/targets/*
 FF_self_assembly_AP_TFI/targets/*
 FF_self_assembly_PMF/targets/*

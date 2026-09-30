@@ -1,0 +1,8 @@
+pair,words,count,share_fraction,share_percent
+SC1_SC1,inner ring / inner ring,4717,0.06626582189567734,6.6266
+SC1_SC23,inner ring / outer ring,17177,0.2413076155823722,24.1308
+SC23_SC23,outer ring / outer ring,30301,0.42567747917339815,42.5677
+SC1_BB,inner ring / backbone,6848,0.09620274503743871,9.6203
+SC23_BB,outer ring / backbone,7005,0.09840832783108326,9.8408
+BB_BB,backbone / backbone,5135,0.07213801048003035,7.2138
+TOTAL,,71183,1.0,100.0

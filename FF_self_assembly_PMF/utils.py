@@ -1,6 +1,7 @@
 import numpy as onp
 from pathlib import Path
 import itertools
+import re
 import jax
 import jax.numpy as jnp
 from copy import deepcopy
@@ -1745,6 +1746,13 @@ def fill_template(
     # SS7.2): substituted BEFORE the other keywords so a SAMPLE_EVERY placeholder
     # embedded inside pull_block is swept up by the generic pass below too.
     pull_block=None,
+    # ⚑ RANDOM-NUMBER SEEDS, added 2026-09-12. Both default to None, and when both are
+    # None this function's output is BYTE-IDENTICAL to what it produced before, so every
+    # existing caller -- checks/check_protocol_equivalence*.py, the retired forks' copies
+    # of this file, and every run already on disk -- is unaffected. Only opt_wet_m3.py's
+    # two window calls pass them. See derive_mdp_seed() there for why.
+    gen_seed=None,
+    ld_seed=None,
 ):
     with open(template_fpath, "r") as f:
         template = f.read()
@@ -1767,6 +1775,40 @@ def fill_template(
         filled = filled.replace("GEL_TEMP", str(gel_temp))
     if liquid_temp is not None:
         filled = filled.replace("LIQUID_TEMP", str(liquid_temp))
+
+    # ---- random-number seeds -------------------------------------------------------
+    # ⚑ THE TEMPLATES ARE NOT TOUCHED. They still ship `gen_seed = -1` and no ld_seed
+    # line at all, so every other consumer of templates/ff_{eq,md}.mdp keeps reading
+    # exactly the file it always read. The seeds are written into the OUTPUT only, and
+    # only when the caller asks for them.
+    #
+    # ⚑ EACH SUBSTITUTION IS COUNTED AND ASSERTED. A silent no-op here would leave
+    # `gen_seed = -1` in place and the run would look seeded while still drawing from the
+    # clock -- exactly the failure this change exists to remove, and invisible afterwards.
+    if gen_seed is not None:
+        filled, n = re.subn(r"(?m)^([ \t]*gen[_-]seed[ \t]*=[ \t]*).*$",
+                            lambda m: m.group(1) + str(int(gen_seed)), filled)
+        if n != 1:
+            raise ValueError(
+                f"fill_template({new_fpath}): expected exactly one gen_seed line to rewrite "
+                f"and found {n} in {template_fpath}. Refusing to write a file whose seed "
+                "may still be -1."
+            )
+    if ld_seed is not None:
+        filled, n = re.subn(r"(?m)^([ \t]*ld[_-]seed[ \t]*=[ \t]*).*$",
+                            lambda m: m.group(1) + str(int(ld_seed)), filled)
+        if n == 0:
+            # These templates carry no ld_seed line. Insert one directly after gen_seed so
+            # the two stochastic sources sit together and a reader finds both at once.
+            filled, n = re.subn(r"(?m)^([ \t]*gen[_-]seed[ \t]*=.*)$",
+                                lambda m: m.group(1) + "\nld_seed                  = "
+                                          + str(int(ld_seed)), filled, count=1)
+        if n != 1:
+            raise ValueError(
+                f"fill_template({new_fpath}): could not place an ld_seed line in "
+                f"{template_fpath} (matched {n} anchors). Refusing to write a file whose "
+                "thermostat stream would still be drawn from the clock."
+            )
 
     with open(new_fpath, "w") as f:
         f.write(filled)

@@ -80,7 +80,8 @@ SPECS = {
             ("FFI", "fop", "fop")],
 }
 
-GREEN, RED, WHITE = "#bbf7d0", "#fecaca", "#ffffff"
+GREEN, RED, AMBER, WHITE = "#bbf7d0", "#fecaca", "#fde68a", "#ffffff"
+PASS_MARK = "✓"          # what last_frame_summary.csv writes for a pass
 REF_BG, SWAP_BG, HDR_BG = "#e0f2fe", "#ede9fe", "#e2e8f0"
 
 REFERENCE_ROWS = [
@@ -104,19 +105,58 @@ def read_summary(analysis_dir):
     return out
 
 
+def as_single(summary):
+    """One simulation dressed as a one-replicate record, so rows are uniform."""
+    out = {}
+    for key, rec in summary.items():
+        scored = 1 if rec["threshold_op"] else 0
+        out[key] = dict(rec, value_mean=float(rec["value_mean"]), value_sd=0.0,
+                        n_seeds=1, n_scored=scored,
+                        n_pass=1 if (scored and rec["pass"] == PASS_MARK) else 0)
+    return out
+
+
+def aggregate(summaries):
+    """Combine one training's seeded held-out tests into one record per subparameter.
+
+    THE VALUE IS AVERAGED. THE VERDICT IS NOT. Each seed's own pass is read and
+    counted, and a subparameter that passes in some seeds and fails in others is
+    reported as mixed rather than settled by scoring the mean. Morphology here is a
+    draw from a distribution, not a fixed property of the parameter set
+    (important.md Q113), so "2 of 3" is the honest answer, and collapsing it to one
+    verdict would discard exactly what the replicates were run to measure.
+    """
+    keys = set()
+    for s in summaries:
+        keys |= set(s)
+    out = {}
+    for key in keys:
+        recs = [s[key] for s in summaries if key in s]
+        mean, sd, n = drv.mean_sd([float(r["value_mean"]) for r in recs])
+        scored = [r for r in recs if r["threshold_op"]]
+        n_pass = sum(1 for r in scored if r["pass"] == PASS_MARK)
+        out[key] = dict(recs[0], value_mean=mean, value_sd=sd, n_seeds=n,
+                        n_scored=len(scored), n_pass=n_pass)
+        # `pass` is kept so threshold_text and any other reader still works; every
+        # colour decision below goes through n_pass / n_scored instead.
+        out[key]["pass"] = PASS_MARK if scored and n_pass == len(scored) else "\u2717"
+    return out
+
+
 def collect():
     rows, dropped = [], []
     for d, label, kind in REFERENCE_ROWS:
         s = read_summary(d / "analysis")
         if s is None:
             raise FileNotFoundError(f"{label}: no last_frame_summary.csv under {d}")
-        rows.append({"label": label, "kind": kind, "summary": s})
+        rows.append({"label": label, "kind": kind, "summary": as_single(s)})
     for run in drv.discover_runs()[0]:
-        s = read_summary(run / "test" / "analysis")
-        if s is None:
+        per_seed = [read_summary(t / "analysis") for t in drv.seed_test_dirs(run)]
+        per_seed = [s for s in per_seed if s is not None]
+        if not per_seed:
             dropped.append(run.name)
             continue
-        rows.append({"label": run.name, "kind": "run", "summary": s})
+        rows.append({"label": run.name, "kind": "run", "summary": aggregate(per_seed)})
     return rows, dropped
 
 
@@ -145,8 +185,7 @@ def threshold_text(rows, rows_spec):
     return out
 
 
-def fmt(desc, key, rec):
-    v = float(rec["value_mean"])
+def number(key, v):
     if key in ("radial_std", "planarity_rmsd", "curvature_rmsd", "adaptive_cutoff"):
         return f"{v:.2f} Å"
     if key in ("largest_cluster_size", "sheet_size"):
@@ -156,19 +195,40 @@ def fmt(desc, key, rec):
     return f"{v:.3f}"
 
 
+def fmt(desc, key, rec):
+    """The value, then its spread over the seeds, then how many of them passed."""
+    text = number(key, float(rec["value_mean"]))
+    if rec.get("n_seeds", 1) > 1:
+        text += "\n$\\pm$ " + number(key, rec["value_sd"])
+        if rec.get("n_scored", 0):
+            text += f"\n{rec['n_pass']}/{rec['n_scored']} pass"
+    return text
+
+
 def write_csv(rows, thresholds, rows_spec, path):
     cols = ["row"] + [f"{d}/{k}" for d, k, _ in rows_spec]
     with open(path, "w", newline="") as fh:
         w = csv.writer(fh)
-        w.writerow(cols + [f"pass_{d}/{k}" for d, k, _ in rows_spec]
+        w.writerow(cols + ["n_seeds"]
+                   + [f"sd_{d}/{k}" for d, k, _ in rows_spec]
+                   + [f"pass_{d}/{k}" for d, k, _ in rows_spec]
                    + [f"threshold_{d}/{k}" for d, k, _ in rows_spec])
         for r in rows:
-            vals, passes = [], []
+            vals, sds, passes = [], [], []
+            n_seeds = 1
             for d, k, _ in rows_spec:
                 rec = r["summary"].get((d, k))
                 vals.append(float(rec["value_mean"]) if rec else "")
-                passes.append(("pass" if rec["pass"] == "✓" else "fail") if rec else "")
-            w.writerow([r["label"]] + vals + passes
+                sds.append(rec.get("value_sd", "") if rec else "")
+                if not rec:
+                    passes.append("")
+                elif not rec["threshold_op"]:
+                    passes.append("not scored")
+                else:
+                    passes.append(f"{rec['n_pass']}/{rec['n_scored']}")
+                if rec:
+                    n_seeds = rec.get("n_seeds", 1)
+            w.writerow([r["label"]] + vals + [n_seeds] + sds + passes
                        + [thresholds[(d, k)] for d, k, _ in rows_spec])
     return path
 
@@ -186,14 +246,16 @@ def write_figure(rows, thresholds, rows_spec, path):
             if not rec["threshold_op"]:
                 bg.append(WHITE)          # no operator recorded, nothing to score
             else:
-                bg.append(GREEN if rec["pass"] == "✓" else RED)
+                n_pass, n_scored = rec.get("n_pass", 0), rec.get("n_scored", 1)
+                bg.append(GREEN if n_pass == n_scored
+                          else RED if n_pass == 0 else AMBER)
         cells.append(line)
         cellbg.append(bg)
         labelbg.append(REF_BG if r["kind"] == "reference"
                        else SWAP_BG if r["kind"] == "swap" else WHITE)
 
     n_rows = len(cells)
-    fig_h = 1.1 + 0.40 * n_rows
+    fig_h = 1.9 + 0.66 * n_rows      # cells carry value, spread and pass count
     label_w = 0.30
     data_w = (1.0 - label_w) / len(rows_spec)
     widths = [label_w] + [data_w] * len(rows_spec)

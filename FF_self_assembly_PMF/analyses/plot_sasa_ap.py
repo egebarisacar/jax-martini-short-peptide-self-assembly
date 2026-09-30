@@ -20,6 +20,9 @@ Writes, into --sasa-ap-dir/plots/:
                                first/last-frame endpoints, shown across the
                                whole trajectory)
 
+No figure carries a title (user, 2026-09-13); --sim-label is still accepted so existing callers
+work, and is not drawn.
+
 Usage:
     plot_sasa_ap.py --sasa-ap-dir OUTDIR [--sim-label STR]
 """
@@ -50,7 +53,7 @@ def ps_to_ns(xs):
     return [x / 1000.0 for x in xs]
 
 
-def save_line_plot(xs_ns, ys, ylabel, title, out_path, color="tab:blue", annotate_endpoints=False):
+def save_line_plot(xs_ns, ys, ylabel, out_path, color="tab:blue", annotate_endpoints=False):
     fig, ax = plt.subplots(figsize=(8, 4.5))
     ax.plot(xs_ns, ys, marker="o", markersize=3, linewidth=1.2, color=color)
     if annotate_endpoints:
@@ -61,7 +64,6 @@ def save_line_plot(xs_ns, ys, ylabel, title, out_path, color="tab:blue", annotat
         ax.scatter([xs_ns[0], xs_ns[-1]], [ys[0], ys[-1]], color="tab:red", zorder=5, s=25)
     ax.set_xlabel("Time (ns)")
     ax.set_ylabel(ylabel)
-    ax.set_title(title, fontsize=11)
     ax.grid(alpha=0.3)
     fig.tight_layout()
     fig.savefig(out_path, dpi=150)
@@ -82,28 +84,27 @@ def main():
         if not p.is_file():
             raise SystemExit(f"Required input not found: {p}")
 
-    label = f" -- {args.sim_label}" if args.sim_label else ""
     plots_dir = outdir / "plots"
     plots_dir.mkdir(parents=True, exist_ok=True)
 
     # --- SASA vs time ---
     t_ps, (sasa,) = load_xvg(sasa_path, 1)
     t_ns = ps_to_ns(t_ps)
-    save_line_plot(t_ns, sasa, "SASA (nm$^2$)", f"Solvent-accessible surface area{label}",
+    save_line_plot(t_ns, sasa, "SASA (nm$^2$)",
                     plots_dir / "sasa_vs_time.png", color="tab:blue", annotate_endpoints=True)
 
     # --- Free energy of solvation vs time ---
     t_ps_dg, (dg,) = load_xvg(dg_path, 1)
     t_ns_dg = ps_to_ns(t_ps_dg)
-    save_line_plot(t_ns_dg, dg, r"$\Delta G_{solv}$", f"Free energy of solvation{label}",
+    save_line_plot(t_ns_dg, dg, r"$\Delta G_{solv}$",
                     plots_dir / "dG_vs_time.png", color="tab:green")
 
     # --- Volume and density vs time (separate figures) ---
     t_ps_vd, (volume, density) = load_xvg(vd_path, 2)
     t_ns_vd = ps_to_ns(t_ps_vd)
-    save_line_plot(t_ns_vd, volume, "Volume (nm$^3$)", f"gmx sasa probe volume{label}",
+    save_line_plot(t_ns_vd, volume, "Volume (nm$^3$)",
                     plots_dir / "volume_vs_time.png", color="tab:purple")
-    save_line_plot(t_ns_vd, density, "Density (g/l)", f"gmx sasa probe density{label}",
+    save_line_plot(t_ns_vd, density, "Density (g/l)",
                     plots_dir / "density_vs_time.png", color="tab:orange")
 
     # --- Running AP = SASA(t=0) / SASA(t) ---
@@ -117,7 +118,6 @@ def main():
                 xytext=(5, 8), fontsize=8, color="tab:red")
     ax.set_xlabel("Time (ns)")
     ax.set_ylabel("Running AP = SASA(t=0) / SASA(t)")
-    ax.set_title(f"Aggregation propensity evolution{label}", fontsize=11)
     ax.grid(alpha=0.3)
     ax.legend(fontsize=8, loc="best")
     fig.tight_layout()

@@ -19,13 +19,7 @@ a "_<System>" filename suffix; figures about the shared trainable parameters
 Tier A (the story): pmf_evolution, pmf_depth_band, parameter_plane,
 residual_profile.
 Tier B (diagnostics): loss_components, neff_per_window, mean_force,
-window_quality, gradients, b22, contact_share, wall_time.
-Plus (2026-08-22, important.md Q88): update_rule_weighting.png and its
-update_rule_weighting.csv -- four panels answering, for THIS run, whether the
-loss or the update rule decided how far each group moved. Reads only
-log/grads.txt, log/group_scales.txt and log/params.txt. Skips itself, with a
-printed reason, on a run too short to have a step distribution or whose logged
-group set cannot be lined up with the active GROUP_ORDER.
+window_quality, gradients, contact_share, wall_time.
 Plus (2026-08-20 extension, request 1/3/4/8): per-system
 contact_share_sidechain_backbone_<System>.png (the legacy pooled figure,
 renamed; still reads log/contact_share.txt only),
@@ -34,9 +28,13 @@ and six contact_share_<pair>_<System>.png fine-pair figures, sourced from
 log/contact_share_by_pair.txt (dense, every iteration) with a
 contact_share_pooled_<System>.csv fallback (sparse, resample iterations
 only, written separately by contact_share_analysis.py) for any run started
-before that log file existed. contact_and_b22_FFdimer.png no longer exists;
-b22_FFdimer.png is its B22-only replacement.
+before that log file existed.
 Plus: iteration_summary.csv.
+
+⚑ Since 2026-09-13 (user) every contact figure -- the contact_share_* figures above and
+contact_count_all_pairs_<System>.png -- goes in <run_dir>/analysis/overview/contact_share/, the
+folder name a held-out test's own analysis uses. The pooled CSV is read from there, or from
+analysis/overview/ itself for a run whose CSVs were never moved.
 
 This file has never actually run under a bare `python3`: it already does
 `import opt_wet_m3 as _m` (line ~73, for GROUP_ORDER/GROUP_PAIR_SPECS), and
@@ -97,6 +95,11 @@ import opt_wet_m3 as _m
 # lives in contact_share_analysis.py; this file only ever reads text logs
 # and CSVs).
 import contact_share_common as csc
+
+# Every contact figure of a run goes in this subfolder of analysis/overview/ (2026-09-13, user),
+# the same name a held-out test uses. contact_share_analysis.py --mode optimizer-run writes its
+# CSVs and provenance file there too.
+CONTACT_SHARE_SUBDIR = "contact_share"
 
 GROUP_ORDER_LUMPED = _m.GROUP_ORDER_LUMPED
 GROUP_LABELS_LUMPED = {
@@ -224,7 +227,7 @@ def configure_group_display(scheme, include_water_water=False):
 # generation.  This is a REPORTING criterion only: it has never entered the
 # loss, which fits the full 21-point Martini 2.1-E curve.
 SUCCESS_BAND_LO, SUCCESS_BAND_HI = 5.50, 7.24  # kJ/mol
-DIMER_SYSTEM_NAME = "FFdimer"  # B22/success-band are physically meaningful for this system only
+DIMER_SYSTEM_NAME = "FFdimer"  # the success band is physically meaningful for this system only
 
 
 # ----------------------------------------------------------------------
@@ -317,6 +320,23 @@ def system_series(dict_list, system, temp):
     return out
 
 
+def pmf_weight_series(all_losses, system, temp):
+    """The WEIGHT for that (system, temp) per iteration, or None where absent.
+
+    ⚑ Added 2026-09-23. The share panel below used to divide raw pmf_loss values
+    by their raw sum, which equals the gradient share ONLY when every system
+    carries the same weight -- true when that panel was written (2026-08-12) and
+    NOT true of the four-shape campaign, whose loss is
+    1.0 x FFdimer + 0.25 x each of four shapes. Measured on unit 5 at iteration 31:
+    the dimer is 14.7 % of the raw sum and 40.9 % of the weighted one, and the
+    ranking inverts (raw: sphere first, dimer fourth; weighted: dimer first).
+    """
+    return [
+        (entry.get("weight") if isinstance(entry, dict) else None)
+        for entry in system_series(all_losses, system, temp)
+    ]
+
+
 def pmf_loss_series(all_losses, system, temp):
     """system_series(all_losses.txt, ...) gives, per iteration, the whole
     {'pmf_loss': x, 'weight': y} dict for that (system, temp) -- this pulls
@@ -360,7 +380,7 @@ def parse_iteration_dict_blocks(path):
 def parse_iteration_blocks(path):
     """"\\nIteration N:\\n- system, tempK: value\\n[- system2, tempK: value\\n]"
     (pmf_curve.txt, pmf_depth.txt, pmf_position.txt, pmf_residual_rms.txt,
-    b22.txt, window_means.txt, window_vars.txt) -> {iteration_index:
+    window_means.txt, window_vars.txt) -> {iteration_index:
     {(system, temp): value}}. One "- system, tempK: value" line per system
     actually present that iteration -- a single-system run has exactly one;
     Phase 8's dimer+80mer run has two, and the *first* one written is
@@ -418,9 +438,8 @@ def parse_contact_share(path):
     FF80mer is always written first (alphabetical glob() order); its line
     silently absorbed the only match, and FFdimer's line -- right after it,
     not preceded by its own "Iteration N:" header -- was never reached. That
-    is why contact_and_b22_FFdimer.png's left panel (FFdimer's own pooled
-    contact share) was empty for every joint dimer+80mer run: not a data
-    problem, this parser. Fixed by first locating every "Iteration N:"
+    is why the FFdimer pooled-contact-share panel was empty for every joint
+    dimer+80mer run: not a data problem, this parser. Fixed by first locating every "Iteration N:"
     header's span, then scanning *within* each span for every "- system,
     tempK:" line it contains, matching parse_iteration_blocks's own
     multi-system handling."""
@@ -469,7 +488,7 @@ def fork_root_of(run_dir):
     "<fork_root>/output/<run_name>" and climb ".parent.parent" from there,
     which broke silently (2026-08-24) the moment a run's own output
     directory was relocated outside output/ entirely: the 9 pstar-* runs
-    moved to PMF_prework/pstar_beadswap_validation/optimizer_runs/<name>
+    moved to PMF_prework/before_the_optimizer/published_bead_swaps/optimizer_replicates/<name>
     during that day's reorg, a sibling tree with no path back up to
     FF_self_assembly_PMF at all, so ".parent.parent" (and even an
     upward directory search from run_dir) silently landed on the wrong
@@ -642,7 +661,6 @@ def write_iteration_summary_csv(out_path, log, params, configs, pairs):
         pmf_loss_series_vals = pmf_loss_series(log["all_losses"], system, temp)
         depth_series = select_system(log["pmf_depth_blocks"], system, temp)
         position_series = select_system(log["pmf_position_blocks"], system, temp)
-        b22_series = select_system(log["b22_blocks"], system, temp) if system == DIMER_SYSTEM_NAME else {}
         curve_series = select_system(log["pmf_curve_blocks"], system, temp)
         neff_series = system_series(log["n_effs"], system, temp)
         contact_series = select_system(log["contact_share_blocks"], system, temp)
@@ -656,7 +674,6 @@ def write_iteration_summary_csv(out_path, log, params, configs, pairs):
             pmf_loss_series=pmf_loss_series_vals,
             depth_series=depth_series,
             position_series=position_series,
-            b22_series=b22_series,
             curve_series=curve_series,
             neff_series=neff_series,
             contact_series=contact_series,
@@ -693,7 +710,6 @@ def write_iteration_summary_csv(out_path, log, params, configs, pairs):
             pmf_loss = pmf_loss_by_pair[(system, temp)]
             depth = info["depth_series"].get(i)
             position = info["position_series"].get(i)
-            b22 = info["b22_series"].get(i) if system == DIMER_SYSTEM_NAME else None
             curve = info["curve_series"].get(i)
             neff_map = info["neff_series"][i] if i < len(info["neff_series"]) else None
             n_ref_states = info["n_ref_states"]
@@ -723,7 +739,6 @@ def write_iteration_summary_csv(out_path, log, params, configs, pairs):
                 f"{prefix}_loss_share": (pmf_loss / pmf_loss_total) if (pmf_loss is not None and pmf_loss_total) else None,
                 f"{prefix}_depth": depth,
                 f"{prefix}_position": position,
-                f"{prefix}_b22": b22,
                 f"{prefix}_resid_rms": resid_rms,
                 f"{prefix}_resid_max": resid_max,
                 f"{prefix}_n_points_over_tol": n_over_tol,
@@ -749,7 +764,6 @@ def plot_pmf_evolution(overview_dir, system, temp, cfg, curve_blocks):
     if not curve:
         return
     fit_lo, fit_hi = cfg["fit_lo"], cfg["fit_hi"]
-    plateau_lo, plateau_hi = cfg["plateau_lo"], cfg["plateau_hi"]
     grid = cfg["grid_fit"]
     target = cfg.get("reference")
 
@@ -759,37 +773,18 @@ def plot_pmf_evolution(overview_dir, system, temp, cfg, curve_blocks):
     ))
 
     fig, ax = plt.subplots(figsize=(8.6, 5.4))
-    ax.axvspan(fit_lo, fit_hi, color="#e2e8f0", alpha=0.5, zorder=0, label="fit range")
-    ax.axvspan(plateau_lo, plateau_hi, color="#fde68a", alpha=0.4, zorder=0, label="plateau")
     if target is not None:
         r_fit = onp.asarray(target["r_fit"])
         w_target = onp.asarray(target["w_target"])
-        tol = onp.asarray(target["tolerance_kJ"])
-        ax.fill_between(r_fit, w_target - tol, w_target + tol, color="#16a34a", alpha=0.18, label="target +-s(r)")
-        boot = target.get("sigma_bootstrap")
-        if boot is not None:
-            boot = onp.asarray(boot)
-            ax.fill_between(r_fit, w_target - boot, w_target + boot, color="#16a34a", alpha=0.35,
-                             label="target bootstrap SE")
-        ax.plot(r_fit, w_target, color="#166534", linewidth=2.2,
-                 label=f"{target.get('reference_label', 'target')} target")
+        # Label hardcoded to plain "target": the target object this script loads never
+        # actually carries reference_label (only the live optimizer's own in-memory dict
+        # does, opt_wet_m3.py line ~1995), so the old f"{...get('reference_label','target')}
+        # target" fell back to the literal word every time, always rendering "target target".
+        ax.plot(r_fit, w_target, color="black", linewidth=2.2, label="target")
         depth = float(onp.max(-w_target))
         pos = float(r_fit[onp.argmax(-w_target)])
-        ax.scatter([pos], [-depth], marker="*", s=110, color="#166534", zorder=5,
-                    label=f"target depth {depth:.2f} @ {pos:.2f} nm")
-
-    if system == DIMER_SYSTEM_NAME:
-        ax.axhspan(-SUCCESS_BAND_HI, -SUCCESS_BAND_LO, color="#dcfce7", alpha=0.35, zorder=0)
-        ec = cfg.get("external_context", {})
-        for label_key, err_key, label in (
-            ("charmm36_colleague_kJ", "charmm36_err_kJ", "CHARMM36 (colleague)"),
-            ("ff14ipq_anderson2018_kJ", None, "ff14ipq (Anderson 2018)"),
-        ):
-            if label_key in ec:
-                y = -float(ec[label_key])
-                ax.axhline(y, color="#94a3b8", linestyle=":", linewidth=1.0, alpha=0.8)
-                ax.text(fit_hi, y, f" {label} {ec[label_key]:.1f}", va="center", ha="left",
-                        fontsize=6.5, color="#64748b")
+        ax.scatter([pos], [-depth], marker="s", s=90, color="black", zorder=5,
+                    label=f"target depth {depth:.2f} at {pos:.2f} nm")
 
     cmap = plt.get_cmap("viridis")
     for i, iter_idx in enumerate(shown):
@@ -805,10 +800,10 @@ def plot_pmf_evolution(overview_dir, system, temp, cfg, curve_blocks):
                 label=f"iter {iter_idx}" if len(shown) <= 8 else None, alpha=0.9)
 
     ax.axhline(0.0, color="gray", linewidth=0.6)
+    ax.set_xlim(fit_lo, fit_hi)
     ax.set_xlabel("r (nm)")
-    ax.set_ylabel("w(r) (kJ/mol)")
-    ax.set_title(f"{system} PMF evolution vs {target.get('reference_label', 'target') if target else 'target (not found)'}")
-    ax.legend(frameon=False, fontsize=8, loc="upper right")
+    ax.set_ylabel("free energy (kJ/mol)")
+    ax.legend(frameon=False, fontsize=8, loc="lower right")
     fig.tight_layout()
     fig.savefig(overview_dir / f"pmf_evolution_{system}.png", dpi=180)
     plt.close(fig)
@@ -850,15 +845,15 @@ def plot_pmf_depth_band(overview_dir, system, temp, cfg, depth_blocks, position_
         ax1.legend(frameon=False, fontsize=7, loc="best")
     ax1.plot(iters, depths, marker="o", markersize=4, color="tab:blue", label="depth")
     ax1.set_ylabel("well depth (kJ/mol)")
-    ax1.set_title(f"{system} PMF well depth vs iteration")
 
     if position:
         pos_iters = sorted(position.keys())
         positions = [position[i] for i in pos_iters]
         ax2.plot(pos_iters, positions, marker="o", markersize=4, color="tab:purple")
-        ax2.set_title("Well position (honesty note: +-0.1 nm, plan SS3.4/SS4.3)")
     ax2.set_xlabel("iteration")
-    ax2.set_ylabel("r* (nm)")
+    # "Well Position" carries the meaning here on its own now that the panel has no
+    # title (the +-0.1 nm resolution of this quantity, plan SS3.4/SS4.3, still applies).
+    ax2.set_ylabel("Well Position (nm)")
     fig.tight_layout()
     fig.savefig(overview_dir / f"pmf_depth_band_{system}.png", dpi=180)
     plt.close(fig)
@@ -893,10 +888,6 @@ def plot_nb_params(overview_dir, log):
     ax.axhline(1.0, color="#94a3b8", linestyle=":", linewidth=1.1, label="scale = 1.0 (Martini 3 base)")
     ax.set_xlabel("Iteration")
     ax.set_ylabel("LJ ε scale factor  (relative to Martini 3 base)")
-    title = "Non-bonded LJ ε group scales over iterations\n(>1 = stronger interaction, <1 = weaker)"
-    if ACTIVE_SCHEME == "split":
-        title += "\nS_ring = Small ring bead (SC4, attached to backbone); T_ring = Tiny ring beads (TC5, outer); dashed = T_ half"
-    ax.set_title(title)
     ax.legend(frameon=False, fontsize=8 if ACTIVE_SCHEME == "split" else 10)
     fig.tight_layout()
     fig.savefig(overview_dir / "nb_params.png", dpi=220)
@@ -960,8 +951,7 @@ def plot_residual_profile(overview_dir, system, temp, cfg, curve_blocks):
         color = cmap(i / max(len(shown) - 1, 1))
         ax.plot(r_fit, resid, marker=".", color=color, linewidth=1.6, label=f"iter {iter_idx}")
     ax.set_xlabel("r (nm)")
-    ax.set_ylabel("(w_theta - w_target) / s(r)")
-    ax.set_title(f"{system}: per-grid-point residual, in units of tolerance")
+    ax.set_ylabel("residual, in units of fit tolerance")
     ax.legend(frameon=False, fontsize=8)
     fig.tight_layout()
     fig.savefig(overview_dir / f"residual_profile_{system}.png", dpi=180)
@@ -973,11 +963,16 @@ def plot_residual_profile(overview_dir, system, temp, cfg, curve_blocks):
 # ----------------------------------------------------------------------
 
 def plot_loss_components(overview_dir, log, pairs):
-    """Total loss + one pmf_loss line PER SYSTEM + drift, plus a second panel
-    showing each system's SHARE of the summed pmf_loss (Phase 8 was 94%
-    FF80mer, 6% FFdimer at iter 199 -- the larger-residual profile dominates
-    an equal-weight sum; this panel is how that becomes visible instead of
-    hiding inside a single blended line, code_changes.md 2026-08-12)."""
+    """Total loss + one pmf_loss line PER SYSTEM + drift, saved as
+    loss_components.png. For multi-system runs, a SECOND, separate figure
+    shows each system's SHARE of the WEIGHTED summed pmf_loss (Phase 8 was
+    94% FF80mer, 6% FFdimer at iter 199 -- the larger-residual profile
+    dominates an equal-weight sum; this figure is how that becomes visible
+    instead of hiding inside a single blended line, code_changes.md
+    2026-08-12). Single-system (dimer_only) runs get loss_components.png
+    only -- the "which system" question needs >1 system, and a dedicated
+    zoom of the drift-term line (already visible in this one panel) was
+    judged not worth a second file."""
     loss = log["loss"]
     if not loss:
         return
@@ -988,7 +983,7 @@ def plot_loss_components(overview_dir, log, pairs):
     for system, temp in pairs:
         per_system_pmf[(system, temp)] = pmf_loss_series(log["all_losses"], system, temp)
 
-    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8.0, 7.6), sharex=True)
+    fig1, ax1 = plt.subplots(figsize=(8.0, 4.8))
     ax1.plot(xs, loss, marker="o", markersize=4, linewidth=1.8, color="tab:blue", label="total loss")
     cmap = plt.get_cmap("tab10")
     for idx, (system, temp) in enumerate(pairs):
@@ -998,41 +993,50 @@ def plot_loss_components(overview_dir, log, pairs):
     if drift:
         ax1.plot(xs[:len(drift)], drift, marker="o", markersize=3, linewidth=1.2,
                   linestyle="--", color="tab:green", label="drift term")
+    ax1.set_xlabel("iteration")
     ax1.set_ylabel("loss")
-    ax1.set_title("Loss components over iterations")
     ax1.legend(frameon=False, fontsize=8)
+    fig1.tight_layout()
+    fig1.savefig(overview_dir / "loss_components.png", dpi=180)
+    plt.close(fig1)
 
     if len(pairs) > 1:
+        # ⚑ WEIGHTED, because this figure answers what drives the gradient and the
+        # loss is sum_s weight_s * pmf_loss_s. A missing weight is invisible: the
+        # figure still renders, and for the four-shape campaign it reversed the
+        # ranking. For an equal-weight run the normalised share is unchanged, so
+        # every earlier figure is reproduced exactly.
+        per_system_w = {}
+        for system, temp in pairs:
+            per_system_w[(system, temp)] = pmf_weight_series(log["all_losses"], system, temp)
+
+        def _wl(key, i):
+            ser, wser = per_system_pmf[key], per_system_w[key]
+            if i >= len(ser) or ser[i] is None:
+                return None
+            w = wser[i] if i < len(wser) and wser[i] is not None else 1.0
+            return ser[i] * w
+
         totals = []
         for i in xs:
-            total = sum((per_system_pmf[key][i] or 0.0) for key in pairs if i < len(per_system_pmf[key]))
+            total = sum((_wl(key, i) or 0.0) for key in pairs)
             totals.append(total)
+        fig2, ax2 = plt.subplots(figsize=(8.0, 4.8))
         for idx, (system, temp) in enumerate(pairs):
-            series = per_system_pmf[(system, temp)]
             shares = [
-                (series[i] / totals[i]) if i < len(series) and series[i] is not None and totals[i] else float("nan")
+                (_wl((system, temp), i) / totals[i])
+                if _wl((system, temp), i) is not None and totals[i] else float("nan")
                 for i in xs
             ]
             ax2.plot(xs, shares, marker="o", markersize=3, linewidth=1.4, color=cmap(idx), label=system)
         ax2.axhline(0.5, color="gray", linestyle=":", linewidth=0.8)
         ax2.set_ylim(0, 1)
-        ax2.set_ylabel("share of summed pmf_loss")
-        ax2.set_title("Which system's residual is driving the gradient")
+        ax2.set_xlabel("iteration")
+        ax2.set_ylabel("share of the WEIGHTED sum\n(weight x pmf_loss, as the loss uses it)")
         ax2.legend(frameon=False, fontsize=8)
-    elif drift:
-        # Single-system runs have nothing to put in the "which system
-        # dominates" panel above (that question needs >1 system), and it was
-        # being left completely blank -- confusing, and it was hiding the one
-        # thing worth showing here: the drift term IS moving, it is just 2-3
-        # orders of magnitude smaller than pmf_loss on ax1's shared axis
-        # (added 2026-08-14, user question: "drift is almost 0 in every run").
-        ax2.plot(xs[:len(drift)], drift, marker="o", markersize=3, linewidth=1.4, color="tab:green")
-        ax2.set_ylabel("drift term  (Sum_g lambda_g * log(s_g)^2)")
-        ax2.set_title("Drift term, zoomed to its own scale (same data as the green line above)")
-    ax2.set_xlabel("iteration")
-    fig.tight_layout()
-    fig.savefig(overview_dir / "loss_components.png", dpi=180)
-    plt.close(fig)
+        fig2.tight_layout()
+        fig2.savefig(overview_dir / "which_systems_residual_is_driving_the_gradient.png", dpi=180)
+        plt.close(fig2)
 
 
 def _neff_matrix(n_eff_series, n_ref_states):
@@ -1060,7 +1064,6 @@ def plot_neff_per_window_impl(overview_dir, system, temp, n_effs_list, n_ref_sta
     im = ax1.imshow(matrix, aspect="auto", cmap="RdYlGn", vmin=0.0, vmax=1.0, origin="lower")
     ax1.set_xlabel("window (ascending r0)")
     ax1.set_ylabel("iteration")
-    ax1.set_title(f"{system}: N_eff / N per window (resample threshold = {min_neff_factor:.2f})")
     fig.colorbar(im, ax=ax1, label="N_eff / N")
 
     xs = list(range(len(n_eff_series)))
@@ -1150,15 +1153,14 @@ def plot_mean_force(overview_dir, system, temp, cfg, means_blocks, vars_blocks=N
                                              cfg.get("jacobian", "radial"))
     if r_fit is not None:
         ax.plot(r_fit, target_force, color="#16a34a", linestyle="--", linewidth=1.4,
-                label="target: d(A_target)/dr = d(w_target)/dr - 2kT/r (fit range only)")
+                label="target (fit range only)")
     if force_se is not None:
         ax.errorbar(r0, force, yerr=force_se, fmt="o-", markersize=4, linewidth=1.2, capsize=2,
                     color="tab:blue", label=f"this run, iter {latest_iter}")
     else:
         ax.plot(r0, force, marker="o", markersize=4, color="tab:blue", label=f"this run, iter {latest_iter}")
-    ax.set_xlabel("r0 (nm)")
-    ax.set_ylabel("dA/dr = k (r0 - <r>) (kJ/mol/nm)")
-    ax.set_title(f"{system}: raw per-window free-energy gradient (pre-integration signal)")
+    ax.set_xlabel("window centre r0 (nm)")
+    ax.set_ylabel("mean restraining force (kJ/mol/nm)")
     ax.legend(frameon=False, fontsize=8)
     fig.tight_layout()
     fig.savefig(overview_dir / f"mean_force_{system}.png", dpi=180)
@@ -1202,13 +1204,11 @@ def plot_window_quality(overview_dir, system, temp, cfg, means_blocks, vars_bloc
                 label=f"sqrt(kT/k) = {ref_width:.4f} nm (k={k_umb:.0f})")
     ax1.set_xlabel("window target separation r0 (nm)")
     ax1.set_ylabel("sampled spread, sqrt(var) (nm)")
-    ax1.set_title(f"{system}: window width, iter {latest_iter}")
     ax1.legend(frameon=False, fontsize=8)
 
     ax2.errorbar(range(n), mu[:n], yerr=onp.sqrt(var[:n]), fmt=".", capsize=2, color="tab:purple")
     ax2.set_xlabel("window index")
     ax2.set_ylabel("sampled separation r (nm), mean +- sqrt(var)")
-    ax2.set_title(f"{system}: window overlap, iter {latest_iter}")
 
     caption = (
         f"This is a quality check on the umbrella-sampling windows behind the {system} free-energy "
@@ -1253,18 +1253,12 @@ def plot_gradients(overview_dir, log, params):
                 label=GROUP_LABELS[group_name])
     ax.axhline(0.0, color="gray", linewidth=0.6)
     ax.set_xlabel("iteration")
-    ax.set_ylabel("d(loss) / d(log_scale)")
-    ax.set_title("Post-freeze gradient per group (frozen groups pinned to 0)")
+    ax.set_ylabel("gradient of the loss with respect to the log-scale parameter")
     ax.legend(frameon=False, fontsize=8)
     fig.tight_layout()
     fig.savefig(overview_dir / "gradients.png", dpi=180)
     plt.close(fig)
 
-
-# ----------------------------------------------------------------------
-# Update-rule weighting (important.md Q88, reports/parameter_weighting.pdf).
-# Does the LOSS or the UPDATE RULE decide how far each group moves?
-# ----------------------------------------------------------------------
 
 # optax's own defaults, transcribed rather than imported. An independent
 # transcription is the stronger check: replaying through optax itself would
@@ -1306,246 +1300,6 @@ def replay_update_rule(gradients, learning_rate, start, mask, optimizer_type, lo
     return onp.array(trajectory)
 
 
-def update_rule_weighting_series(log, params):
-    """Everything the figure and the CSV need, or None if this run has too
-    few iterations to say anything (a smoke test, a 1-iteration diagnostic)."""
-    grads = log.get("grads") or []
-    scales = log.get("group_scales") or {}
-    if len(grads) < 2 or len(scales) < 3:
-        return None
-
-    iterations = sorted(scales)
-
-    # A run started before a group existed logs only the groups it had --
-    # phase6/6b/6c predate backbone_backbone, so their group_scales.txt has
-    # four keys against today's five. grads.txt's columns are written in
-    # GROUP_ORDER, so the two only line up if the run's own group set is a
-    # PREFIX of the current one, which is what appending a group produces.
-    # Anything else means the column-to-name mapping is not established, and
-    # a wrong mapping would silently pair one group's gradient with another
-    # group's step -- so skip rather than guess.
-    logged_groups = set(scales[iterations[0]])
-    active = [g for g in GROUP_ORDER if g in logged_groups]
-    try:
-        first_gradient = grads[0]["lj_groups"]["log_scales"]
-    except (KeyError, TypeError, IndexError):
-        return None
-    n_columns = len(first_gradient)
-    if len(active) != n_columns or active != list(GROUP_ORDER[:len(active)]):
-        print(f"NOTE: skipping update_rule_weighting -- this run logs "
-              f"{sorted(logged_groups)} against {n_columns} gradient column(s), which does not "
-              f"line up with the active GROUP_ORDER {list(GROUP_ORDER)}")
-        return None
-
-    scale_matrix = onp.array([[scales[i].get(g, float("nan")) for g in active]
-                              for i in iterations], dtype=float)
-    if not onp.isfinite(scale_matrix).all():
-        return None
-    log_scales = onp.log(scale_matrix)
-    steps = onp.diff(log_scales, axis=0)
-
-    gradient_matrix = []
-    for entry in grads:
-        try:
-            raw = entry["lj_groups"]["log_scales"]
-        except (KeyError, TypeError):
-            raw = [float("nan")] * len(active)
-        gradient_matrix.append([raw[j] if j < len(raw) else float("nan")
-                                for j in range(len(active))])
-    gradient_matrix = onp.array(gradient_matrix, dtype=float)
-
-    n = min(len(gradient_matrix), len(steps))
-    if n < 2:
-        return None
-    gradient_matrix = gradient_matrix[:n]
-    steps = steps[:n]
-
-    mask_by_group = trainable_mask_from_params(params)
-    mask = onp.array([1.0 if mask_by_group.get(g, True) else 0.0 for g in active])
-    trained = [j for j in range(len(active))
-               if mask[j] > 0 and not onp.allclose(steps[:, j], 0.0)]
-    if len(trained) < 2:
-        return None
-
-    learning_rate = float(params.get("lr", "nan"))
-    optimizer_type = params.get("optimizer_type", "adagrad")
-    lo = onp.log(float(params.get("scale_lo", 0.70)))
-    hi = onp.log(float(params.get("scale_hi", 1.60)))
-    replay = replay_update_rule(gradient_matrix, learning_rate, log_scales[0],
-                                mask, optimizer_type, lo, hi)
-    replay_error = None
-    if replay is not None:
-        overlap = min(len(replay), len(log_scales))
-        replay_error = float(onp.max(onp.abs(replay[:overlap, trained]
-                                             - log_scales[:overlap, trained])))
-
-    mean_gradient = onp.abs(gradient_matrix).mean(axis=0)
-    mean_step = onp.abs(steps).mean(axis=0)
-    return {
-        "groups": active,
-        "iterations": onp.asarray(iterations, dtype=int),
-        "log_scales": log_scales,
-        "steps": steps,
-        "gradients": gradient_matrix,
-        "trained": trained,
-        "mean_gradient": mean_gradient,
-        "mean_step": mean_step,
-        "total_move": log_scales[-1] - log_scales[0],
-        "learning_rate": learning_rate,
-        "optimizer_type": optimizer_type,
-        "replay": replay,
-        "replay_error": replay_error,
-        "gradient_spread": float(mean_gradient[trained].max() / max(mean_gradient[trained].min(), 1e-30)),
-        "step_spread": float(mean_step[trained].max() / max(mean_step[trained].min(), 1e-30)),
-        "correlation": float(onp.corrcoef(mean_gradient[trained], mean_step[trained])[0, 1])
-        if len(trained) > 2 else float("nan"),
-    }
-
-
-def write_update_rule_weighting_csv(overview_dir, data):
-    """One row per trained group, so the numbers behind the figure are
-    readable without re-running anything."""
-    out_path = overview_dir / "update_rule_weighting.csv"
-    with out_path.open("w", newline="") as handle:
-        writer = csv.writer(handle)
-        writer.writerow(["group", "trained", "mean_abs_gradient", "mean_abs_step_log",
-                         "mean_abs_step_over_lr", "total_move_log", "final_multiplier"])
-        for j, group_name in enumerate(data["groups"]):
-            writer.writerow([
-                group_name,
-                "yes" if j in data["trained"] else "no",
-                f"{data['mean_gradient'][j]:.6f}",
-                f"{data['mean_step'][j]:.8f}",
-                f"{data['mean_step'][j] / data['learning_rate']:.6f}"
-                if data["learning_rate"] == data["learning_rate"] else "",
-                f"{data['total_move'][j]:.6f}",
-                f"{onp.exp(data['log_scales'][-1, j]):.6f}",
-            ])
-        writer.writerow([])
-        writer.writerow(["optimizer_type", data["optimizer_type"]])
-        writer.writerow(["learning_rate", data["learning_rate"]])
-        writer.writerow(["gradient_spread_max_over_min", f"{data['gradient_spread']:.4f}"])
-        writer.writerow(["step_spread_max_over_min", f"{data['step_spread']:.4f}"])
-        writer.writerow(["corr_mean_gradient_mean_step", f"{data['correlation']:.4f}"])
-        writer.writerow(["replay_max_abs_difference_log",
-                         "" if data["replay_error"] is None else f"{data['replay_error']:.3e}"])
-    return out_path
-
-
-def plot_update_rule_weighting(overview_dir, log, params):
-    """GLOBAL, four panels (important.md Q88):
-
-    (a) how sensitive the loss is to each group -- mean |dL/dlog s_g|;
-    (b) how far each group actually moved -- mean |dlog s_g| per iteration,
-        against the learning rate, which is the ceiling every per-coordinate
-        rule saturates at;
-    (c) the same per-iteration, so a lockstep is visible over time rather
-        than only in the average;
-    (d) the run's own parameters recomputed from its own logged gradients,
-        which is what makes (b) attributable to the update rule and not to
-        the loss, the drift prior or the starting point.
-
-    Reads only log/grads.txt, log/group_scales.txt and log/params.txt.
-    """
-    data = update_rule_weighting_series(log, params)
-    if data is None:
-        return
-    trained = data["trained"]
-    learning_rate = data["learning_rate"]
-    names = [data["groups"][j] for j in trained]
-    labels = [GROUP_LABELS[g] for g in names]
-    colors = [GROUP_COLORS[g] for g in names]
-    y = onp.arange(len(trained))
-
-    fig, axes = plt.subplots(2, 2, figsize=(13.0, 9.2))
-
-    ax = axes[0][0]
-    ax.barh(y, data["mean_gradient"][trained], color=colors, height=0.66)
-    ax.set_xscale("log")
-    ax.set_yticks(y)
-    ax.set_yticklabels(labels, fontsize=8)
-    ax.invert_yaxis()
-    ax.set_ylim(len(trained) - 0.4, -1.1)  # same padding as panel (b), so the two line up
-    ax.set_xlabel("mean |d(loss) / d(log_scale)| over the run")
-    ax.set_title(f"(a) how sensitive the loss is to each group\n"
-                 f"largest / smallest = {data['gradient_spread']:.2f}x", fontsize=10)
-
-    ax = axes[0][1]
-    ax.barh(y, data["mean_step"][trained], color=colors, height=0.66)
-    if learning_rate == learning_rate:
-        ax.axvline(learning_rate, color="gray", linestyle="--", linewidth=1.1)
-        ax.text(learning_rate * 0.97, -0.6, f"the learning rate, {learning_rate:g}",
-                fontsize=7.5, color="gray", va="bottom", ha="right")
-        ax.set_xlim(0, max(learning_rate * 1.25, float(data["mean_step"][trained].max()) * 1.15))
-    ax.set_yticks(y)
-    ax.set_yticklabels(labels, fontsize=8)
-    ax.invert_yaxis()
-    # after invert_yaxis, or it flips this back: same top-to-bottom group order
-    # as panel (a), plus a strip at the bottom for the learning-rate label.
-    ax.set_ylim(len(trained) - 0.4, -1.1)
-    ax.set_xlabel("mean |step in log_scale| per iteration")
-    ax.set_title(f"(b) how far each group actually moved\n"
-                 f"largest / smallest = {data['step_spread']:.2f}x"
-                 + (f", correlation with (a) {data['correlation']:+.2f}"
-                    if data["correlation"] == data["correlation"] else ""), fontsize=10)
-
-    ax = axes[1][0]
-    xs = list(range(1, len(data["steps"]) + 1))
-    highest = 0.0
-    for j in trained:
-        group_name = data["groups"][j]
-        series = onp.abs(data["steps"][:, j])
-        if learning_rate == learning_rate and learning_rate > 0:
-            series = series / learning_rate
-        highest = max(highest, float(onp.nanmax(series)) if series.size else 0.0)
-        ax.plot(xs, series, linewidth=1.3, color=GROUP_COLORS[group_name],
-                linestyle=GROUP_LINESTYLES.get(group_name, "-"), label=GROUP_LABELS[group_name])
-    ax.axhline(1.0, color="gray", linestyle="--", linewidth=0.9)
-    ax.text(xs[-1], 1.02, "the learning rate", fontsize=7.5, color="gray", ha="right", va="bottom")
-    ax.set_xlabel("iteration")
-    ax.set_ylabel("|step| as a fraction of the learning rate")
-    ax.set_ylim(bottom=0)
-    ax.set_title("(c) the same, iteration by iteration", fontsize=10)
-    # A per-coordinate rule cannot exceed 1 here, but a magnitude-preserving one
-    # (sgd) can and does, so the ceiling has to follow the data or those groups
-    # vanish off the top of the panel.
-    ax.set_ylim(0, max(1.16, highest * 1.08))
-    ax.legend(frameon=False, fontsize=6.6, ncol=3, loc="upper center",
-              bbox_to_anchor=(0.5, -0.16), handlelength=1.7, columnspacing=1.2)
-
-    ax = axes[1][1]
-    if data["replay"] is not None:
-        overlap = min(len(data["replay"]), len(data["log_scales"]))
-        replay_x = list(range(overlap))
-        for j in trained:
-            group_name = data["groups"][j]
-            ax.plot(replay_x, data["log_scales"][:overlap, j], linewidth=2.6, alpha=0.35,
-                    color=GROUP_COLORS[group_name])
-            ax.plot(replay_x, data["replay"][:overlap, j], linewidth=1.0, linestyle=":",
-                    color=GROUP_COLORS[group_name])
-        ax.set_xlabel("iteration")
-        ax.set_ylabel("log_scale")
-        ax.set_title("(d) the run recomputed from its own logged gradients", fontsize=10)
-        ax.text(0.02, 0.03,
-                f"thick = what the run logged\n"
-                f"dotted = {data['optimizer_type']} replayed in plain numpy\n"
-                f"worst disagreement {data['replay_error']:.1e} in log_scale",
-                transform=ax.transAxes, fontsize=7.6, color="#333333", va="bottom")
-    else:
-        ax.axis("off")
-        ax.text(0.5, 0.5, f"(d) replay not available\n\nno plain-numpy transcription of "
-                          f"'{data['optimizer_type']}' in this script\n(adagrad and sgd are "
-                          f"transcribed;\nsee replay_update_rule)",
-                ha="center", va="center", fontsize=9.5, color="gray", transform=ax.transAxes)
-
-    fig.suptitle("Does the loss or the update rule decide how far each group moves? "
-                 "(important.md Q88)", fontsize=11)
-    fig.tight_layout(rect=(0, 0.02, 1, 0.965))
-    fig.savefig(overview_dir / "update_rule_weighting.png", dpi=180)
-    plt.close(fig)
-    write_update_rule_weighting_csv(overview_dir, data)
-
-
 def plot_contact_share_reference_lines(ax, cfg):
     """Overlay the M2.1-E / stock-Martini-3 contact-share reference numbers
     (external_context.contact_share_m21e/stockm3 -- context only, never a
@@ -1569,7 +1323,7 @@ def plot_contact_share_reference_lines(ax, cfg):
     return drawn
 
 
-def plot_contact_share(overview_dir, system, temp, cfg, contact_blocks):
+def plot_contact_share(contact_dir, system, temp, cfg, contact_blocks):
     """The LEGACY pooled sidechain<->backbone contact share (weight 0
     everywhere -- plan SS3.4/SS7.3 item 8), read from log/contact_share.txt
     -- per system, using THAT system's own fit range to decide which windows
@@ -1596,60 +1350,9 @@ def plot_contact_share(overview_dir, system, temp, cfg, contact_blocks):
     if drawn_ref:
         ax.legend(frameon=False, fontsize=8)
     ax.set_xlabel("iteration")
-    ax.set_ylabel("sidechain<->backbone contact share (%)\n(intermolecular peptide-peptide pairs within 0.65 nm, weight 0)")
-    ax.set_title(f"{system}: pooled sidechain<->backbone contact share, windows in [{fit_lo:.2f}, {fit_hi:.2f}] nm")
+    ax.set_ylabel("sidechain<->backbone contact share (%)\n(intermolecular peptide-peptide pairs within 0.65 nm)")
     fig.tight_layout(rect=[0.02, 0, 1, 1])
-    fig.savefig(overview_dir / f"contact_share_sidechain_backbone_{system}.png", dpi=180)
-    plt.close(fig)
-
-
-def b22_from_target(w_target, r_fit, kT, fit_lo, fit_hi):
-    """Plain-numpy transcription of observables/pmf.py::b22_from_pmf (this
-    script deliberately never imports jax/observables.pmf -- bare-import
-    isolation, see find_window_root's docstring), applied to the TARGET
-    curve instead of theta's own w(r), so plot_b22 can draw the target's own
-    B22 as a reference line."""
-    grid = onp.asarray(r_fit, dtype=float)
-    w_target = onp.asarray(w_target, dtype=float)
-    mask = (grid >= fit_lo) & (grid <= fit_hi)
-    g = grid[mask]
-    if len(g) < 2:
-        return None
-    integrand = (onp.exp(-w_target[mask] / kT) - 1.0) * g**2
-    trapz = onp.sum(0.5 * (integrand[1:] + integrand[:-1]) * onp.diff(g))
-    return -2.0 * onp.pi * trapz
-
-
-def plot_b22(overview_dir, cfg, b22_blocks, gen_temp=303.0):
-    """B22 is DIMER-ONLY -- it is the second virial coefficient of the
-    biased pair-distance profile, which is meaningless integrated over the
-    80-mer's puller-vs-aggregate separation coordinate (Phase 8's own bug:
-    -1000 to -33000 nm^3 numbers came from exactly this). Split off from the
-    combined contact_and_b22_FFdimer.png (2026-08-20, request 3/8) so the
-    contact-share half can be produced by the shared plot_contact_share
-    instead of a dimer-only duplicate of the same pooling logic; this
-    function keeps only the B22 half."""
-    b22 = select_system(b22_blocks, DIMER_SYSTEM_NAME, "303")
-    fit_lo, fit_hi = cfg["fit_lo"], cfg["fit_hi"]
-
-    fig, ax = plt.subplots(figsize=(7.6, 4.6))
-    if b22:
-        iters = sorted(b22.keys())
-        ax.plot(iters, [b22[i] for i in iters], marker="o", markersize=4, color="tab:purple", label="this run")
-    ax.axhline(0.0, color="tab:red", linestyle="--", linewidth=1.2, label="B22 = 0 (repulsion <-> attraction)")
-    reference = cfg.get("reference")
-    if reference is not None:
-        kT = float(gen_temp) * 0.0083144621
-        target_b22 = b22_from_target(reference["w_target"], reference["r_fit"], kT, fit_lo, fit_hi)
-        if target_b22 is not None:
-            ax.axhline(target_b22, color="#16a34a", linestyle="--", linewidth=1.2,
-                       label=f"target B22 = {target_b22:.1f} nm^3")
-    ax.set_xlabel("iteration")
-    ax.set_ylabel("second virial coefficient B22 (nm^3)")
-    ax.set_title("FFdimer: second virial coefficient of the biased pair-distance profile (weight 0)")
-    ax.legend(frameon=False, fontsize=8)
-    fig.tight_layout()
-    fig.savefig(overview_dir / "b22_FFdimer.png", dpi=180)
+    fig.savefig(contact_dir / f"contact_share_sidechain_backbone_{system}.png", dpi=180)
     plt.close(fig)
 
 
@@ -1686,7 +1389,7 @@ def pooled_series_from_log_by_pair(by_pair_blocks, system, temp, cfg, token):
     return out
 
 
-def per_pair_pooled_series(run_dir, overview_dir, by_pair_blocks, system, temp, cfg, token):
+def per_pair_pooled_series(run_dir, contact_dir, by_pair_blocks, system, temp, cfg, token):
     """Picks the source: log/contact_share_by_pair.txt (dense, every
     iteration) if it has any data for this (system, temp); otherwise
     contact_share_pooled_<System>.csv (sparse, resample iterations only).
@@ -1694,28 +1397,31 @@ def per_pair_pooled_series(run_dir, overview_dir, by_pair_blocks, system, temp, 
     log_series = pooled_series_from_log_by_pair(by_pair_blocks, system, temp, cfg, token)
     if log_series:
         return log_series, "every optimizer iteration (log/contact_share_by_pair.txt, DiffTRe-reweighted)"
-    csv_path = overview_dir / f"contact_share_pooled_{system}.csv"
+    csv_path = contact_dir / f"contact_share_pooled_{system}.csv"
+    if not csv_path.exists() and (contact_dir.parent / csv_path.name).exists():
+        # A CSV written before 2026-09-13 and never moved sits one level up.
+        csv_path = contact_dir.parent / csv_path.name
     pooled = csc.load_pooled_csv(csv_path)
     csv_series = pooled.get(token, {})
     return csv_series, "resample iterations only (contact_share_pooled_{}.csv); between resamples the parameters move but these frames do not".format(system)
 
 
-def plot_per_pair_contact_share_figures(overview_dir, run_dir, system, temp, cfg, log):
+def plot_per_pair_contact_share_figures(contact_dir, run_dir, system, temp, cfg, log):
     """Writes contact_share_sidechain_sidechain_<System>.png,
     contact_share_all_pairs_<System>.png and the six
-    contact_share_<pair>_<System>.png fine-pair figures (section 4.1)."""
+    contact_share_<pair>_<System>.png fine-pair figures (section 4.1) into contact_dir,
+    which is analysis/overview/contact_share/."""
     by_pair_blocks = log.get("contact_share_by_pair_blocks", {})
 
     def finish(fig, ax, out_name, ylabel, title):
         ax.set_xlabel("optimizer iteration")
         ax.set_ylabel(ylabel)
-        ax.set_title(title)
         fig.tight_layout()
-        fig.savefig(overview_dir / out_name, dpi=180)
+        fig.savefig(contact_dir / out_name, dpi=180)
         plt.close(fig)
 
     # contact_share_sidechain_sidechain_<System>.png
-    series, _ = per_pair_pooled_series(run_dir, overview_dir, by_pair_blocks, system, temp, cfg, "sidechain_sidechain")
+    series, _ = per_pair_pooled_series(run_dir, contact_dir, by_pair_blocks, system, temp, cfg, "sidechain_sidechain")
     if series:
         iters = sorted(series.keys())
         fig, ax = plt.subplots(figsize=(7.6, 4.6))
@@ -1727,7 +1433,7 @@ def plot_per_pair_contact_share_figures(overview_dir, run_dir, system, temp, cfg
     # contact_share_all_pairs_<System>.png
     all_series = {}
     for token in csc.PAIR_TOKENS:
-        series, _ = per_pair_pooled_series(run_dir, overview_dir, by_pair_blocks, system, temp, cfg, token)
+        series, _ = per_pair_pooled_series(run_dir, contact_dir, by_pair_blocks, system, temp, cfg, token)
         if series:
             all_series[token] = series
     if all_series:
@@ -1738,15 +1444,14 @@ def plot_per_pair_contact_share_figures(overview_dir, run_dir, system, temp, cfg
                     label=f"{token} ({csc.PAIR_WORDS[token]})", linewidth=1.1)
         ax.set_xlabel("optimizer iteration")
         ax.set_ylabel("contact share (%)\n(intermolecular peptide-peptide pairs within 0.65 nm)")
-        ax.set_title(f"{system}: all six bead-pair contact shares, pooled over fit-range windows")
         ax.legend(frameon=False, fontsize=7, loc="center left", bbox_to_anchor=(1.0, 0.5))
         fig.tight_layout()
-        fig.savefig(overview_dir / f"contact_share_all_pairs_{system}.png", dpi=180, bbox_inches="tight")
+        fig.savefig(contact_dir / f"contact_share_all_pairs_{system}.png", dpi=180, bbox_inches="tight")
         plt.close(fig)
 
     # contact_share_<pair>_<System>.png x6
     for token in csc.PAIR_TOKENS:
-        series, _ = per_pair_pooled_series(run_dir, overview_dir, by_pair_blocks, system, temp, cfg, token)
+        series, _ = per_pair_pooled_series(run_dir, contact_dir, by_pair_blocks, system, temp, cfg, token)
         if not series:
             continue
         iters = sorted(series.keys())
@@ -1777,7 +1482,7 @@ def pooled_series_from_log_by_pair_counts(by_pair_blocks, system, temp, cfg, tok
     return out
 
 
-def plot_per_pair_contact_count_figures(overview_dir, run_dir, system, temp, cfg, log):
+def plot_per_pair_contact_count_figures(contact_dir, run_dir, system, temp, cfg, log):
     """The COUNT twin of plot_per_pair_contact_share_figures (2026-08-23, at the
     user's request). Same nine figures per system, same pooling, same layout --
     contact_count_* instead of contact_share_*, raw intermolecular pair counts
@@ -1799,41 +1504,22 @@ def plot_per_pair_contact_count_figures(overview_dir, run_dir, system, temp, cfg
         return pooled_series_from_log_by_pair_counts(blocks, system, temp, cfg, token)
 
     written = 0
-    axis_label = ("intermolecular pairs within 0.65 nm\n"
-                  "(pooled mean per window over the fit range)")
+    axis_label = "intermolecular pairs within 0.65 nm"
 
     def finish(fig, ax, out_name, ylabel, title):
         ax.set_xlabel("optimizer iteration")
         ax.set_ylabel(ylabel)
         ax.set_title(title)
         fig.tight_layout()
-        fig.savefig(overview_dir / out_name, dpi=180)
+        fig.savefig(contact_dir / out_name, dpi=180)
         plt.close(fig)
 
-    # contact_count_sidechain_sidechain_<System>.png
-    series = series_for("sidechain_sidechain")
-    if series:
-        iters = sorted(series)
-        fig, ax = plt.subplots(figsize=(7.6, 4.6))
-        ax.plot(iters, [series[i] for i in iters], marker="o", markersize=4, color="tab:orange")
-        finish(fig, ax, f"contact_count_sidechain_sidechain_{system}.png",
-               f"sidechain<->sidechain contact count\n{axis_label}",
-               f"{system}: pooled ring/ring contact count ({csc.ROLLUP_WORDS['sidechain_sidechain']})")
-        written += 1
-
-    # contact_count_sidechain_backbone_<System>.png -- the count twin of the
-    # legacy pooled SC<->BB figure, which has no count of its own in
-    # contact_share.txt and is rebuilt here from its two member pairs.
-    series = series_for("sidechain_backbone")
-    if series:
-        iters = sorted(series)
-        fig, ax = plt.subplots(figsize=(7.6, 4.6))
-        ax.plot(iters, [series[i] for i in iters], marker="o", markersize=4, color="tab:green")
-        finish(fig, ax, f"contact_count_sidechain_backbone_{system}.png",
-               f"sidechain<->backbone contact count\n{axis_label}",
-               f"{system}: pooled ring/backbone contact count ({csc.ROLLUP_WORDS['sidechain_backbone']})")
-        written += 1
-
+    # ⚑ 2026-09-13, the user's instruction: the only contact COUNT figure kept is
+    # contact_count_all_pairs_<System>.png. The sidechain_sidechain and
+    # sidechain_backbone rollups and the six single-pair figures were dropped --
+    # they were never used for any decision, and contact_share_* carries the same
+    # information as a fraction. Do not re-add them without being asked.
+    #
     # contact_count_all_pairs_<System>.png
     all_series = {t: series_for(t) for t in csc.PAIR_TOKENS}
     all_series = {t: v for t, v in all_series.items() if v}
@@ -1845,25 +1531,12 @@ def plot_per_pair_contact_count_figures(overview_dir, run_dir, system, temp, cfg
                     label=f"{token} ({csc.PAIR_WORDS[token]})", linewidth=1.1)
         ax.set_xlabel("optimizer iteration")
         ax.set_ylabel(f"contact count\n{axis_label}")
-        ax.set_title(f"{system}: all six bead-pair contact counts, pooled over fit-range windows")
         ax.legend(frameon=False, fontsize=7, loc="center left", bbox_to_anchor=(1.0, 0.5))
         fig.tight_layout()
-        fig.savefig(overview_dir / f"contact_count_all_pairs_{system}.png", dpi=180, bbox_inches="tight")
+        fig.savefig(contact_dir / f"contact_count_all_pairs_{system}.png", dpi=180, bbox_inches="tight")
         plt.close(fig)
         written += 1
 
-    # contact_count_<pair>_<System>.png x6
-    for token in csc.PAIR_TOKENS:
-        series = series_for(token)
-        if not series:
-            continue
-        iters = sorted(series)
-        fig, ax = plt.subplots(figsize=(7.6, 4.6))
-        ax.plot(iters, [series[i] for i in iters], marker="o", markersize=4, color="tab:blue")
-        finish(fig, ax, f"contact_count_{token}_{system}.png",
-               f"{token} contact count\n{axis_label}",
-               f"{system}: pooled {token} contact count ({csc.PAIR_WORDS[token]})")
-        written += 1
     return written
 
 
@@ -1891,7 +1564,7 @@ def plot_wall_time(overview_dir, log):
         for i, row in enumerate(timing_rows)
     ]
 
-    fig, ax = plt.subplots(figsize=(8.2, 4.8))
+    fig, ax = plt.subplots(figsize=(10.5, 4.8))
     ax.bar(xs, resample, label="resample (MD)", color="tab:orange")
     ax.bar(xs, gradient, bottom=resample, label="gradient", color="tab:green")
     ax.bar(xs, analysis, bottom=[r + g for r, g in zip(resample, gradient)], label="analysis", color="tab:red")
@@ -1899,10 +1572,9 @@ def plot_wall_time(overview_dir, log):
     ax.bar(xs, other, bottom=bottom3, label="other", color="#94a3b8")
     ax.set_xlabel("iteration")
     ax.set_ylabel("wall seconds")
-    ax.set_title("Per-iteration wall time, stacked (catches a 4b.1-style regression)")
-    ax.legend(frameon=False, fontsize=8)
+    ax.legend(frameon=False, fontsize=8, loc="center left", bbox_to_anchor=(1.0, 0.5))
     fig.tight_layout()
-    fig.savefig(overview_dir / "wall_time.png", dpi=180)
+    fig.savefig(overview_dir / "wall_time.png", dpi=180, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -2018,7 +1690,6 @@ def write_iter_summary_txt(iter_out_dir, label, opt_idx, system, temp, cfg, log,
     timing_row = log["timing_by_iter"].get(opt_idx, {})
     depth = select_system(log["pmf_depth_blocks"], system, temp).get(opt_idx)
     position = select_system(log["pmf_position_blocks"], system, temp).get(opt_idx)
-    b22 = select_system(log["b22_blocks"], system, temp).get(opt_idx) if system == DIMER_SYSTEM_NAME else "n/a (dimer-only quantity)"
 
     lines = [
         f"System: {system} @ {temp}K",
@@ -2037,7 +1708,6 @@ def write_iter_summary_txt(iter_out_dir, label, opt_idx, system, temp, cfg, log,
         f"drift_loss (GLOBAL): {log['drift_loss'][opt_idx] if opt_idx < len(log['drift_loss']) else 'n/a'}",
         f"depth_kJ_mol: {depth if depth is not None else 'n/a'}",
         f"position_nm: {position if position is not None else 'n/a'}",
-        f"b22_nm3: {b22}",
         f"contact_share_bound_pooled: {(sum(pooled_contact) / len(pooled_contact)) if pooled_contact else 'n/a'}",
         f"min_neff_frac: {min(neff_fracs) if neff_fracs else 'n/a'}",
         f"median_neff_frac: {float(onp.median(neff_fracs)) if neff_fracs else 'n/a'}",
@@ -2050,22 +1720,16 @@ def plot_pmf_this_iter(iter_out_dir, label, opt_idx, system, temp, cfg, log):
     if curve is None:
         return
     fit_lo, fit_hi = cfg["fit_lo"], cfg["fit_hi"]
-    plateau_lo, plateau_hi = cfg["plateau_lo"], cfg["plateau_hi"]
     grid = cfg["grid_fit"]
     target = cfg.get("reference")
     w_theta = onp.asarray(curve)
     assert len(w_theta) == len(grid), f"{system} iter {opt_idx}: curve/grid length mismatch"
 
     fig, ax = plt.subplots(figsize=(8.0, 5.0))
-    ax.axvspan(fit_lo, fit_hi, color="#e2e8f0", alpha=0.5, zorder=0, label="fit range")
-    ax.axvspan(plateau_lo, plateau_hi, color="#fde68a", alpha=0.4, zorder=0, label="plateau")
     if target is not None:
         r_fit = onp.asarray(target["r_fit"])
         w_target = onp.asarray(target["w_target"])
-        tol = onp.asarray(target["tolerance_kJ"])
-        ax.fill_between(r_fit, w_target - tol, w_target + tol, color="#16a34a", alpha=0.18, label="target +-s(r)")
-        ax.plot(r_fit, w_target, color="#166534", linewidth=2.0,
-                 label=f"{target.get('reference_label', 'target')} target")
+        ax.plot(r_fit, w_target, color="black", linewidth=2.0, label="target")
 
     means = select_system(log["window_means_blocks"], system, temp).get(opt_idx)
     variances = select_system(log["window_vars_blocks"], system, temp).get(opt_idx)
@@ -2094,10 +1758,10 @@ def plot_pmf_this_iter(iter_out_dir, label, opt_idx, system, temp, cfg, log):
         ax.annotate(f"depth {depth:.2f} kJ/mol\nposition {position:.2f} nm",
                      xy=(position, -depth), xytext=(0.15, 0.1), textcoords="axes fraction",
                      fontsize=9, arrowprops=dict(arrowstyle="->", color="black", lw=0.8))
+    ax.set_xlim(fit_lo, fit_hi)
     ax.set_xlabel("r (nm)")
-    ax.set_ylabel("w(r) (kJ/mol)")
-    ax.set_title(f"{system} PMF at {label} -- what the force field looks like right now")
-    ax.legend(frameon=False, fontsize=8)
+    ax.set_ylabel("free energy (kJ/mol)")
+    ax.legend(frameon=False, fontsize=8, loc="lower right")
     fig.tight_layout()
     fig.savefig(iter_out_dir / f"pmf_this_iter_{system}.png", dpi=180)
     plt.close(fig)
@@ -2128,7 +1792,6 @@ def plot_windows_this_iter(iter_out_dir, label, opt_idx, system, temp, cfg, log,
     axes[0].axhline(0.0, color="gray", linewidth=0.6)
     axes[0].plot(r0, mu - r0, marker="o", markersize=4, color="tab:blue")
     axes[0].set_ylabel("<r> - r0 (nm)\n(spring stretch)")
-    axes[0].set_title(f"{system}: per-window health check, {label}")
 
     axes[1].plot(r0, onp.sqrt(var), marker="o", markersize=4, color="tab:green")
     axes[1].axhline(ref_width, color="tab:red", linestyle="--", linewidth=1.1,
@@ -2168,8 +1831,6 @@ def plot_window_histograms(iter_out_dir, label, run_dir, reference_label, system
         ax.hist(values, bins=30, histtype="step", color=color, linewidth=1.0)
     ax.set_xlabel("r (nm)")
     ax.set_ylabel("frame count")
-    ax.set_title(f"{system}: window overlap (raw pull-coordinate histograms), {label}\n"
-                 "gaps here invalidate the profile")
     fig.tight_layout()
     fig.savefig(iter_out_dir / f"window_histograms_{system}.png", dpi=180)
     plt.close(fig)
@@ -2203,9 +1864,8 @@ def plot_mean_force_this_iter(iter_out_dir, label, opt_idx, system, temp, cfg, l
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.6, 4.8))
     ax1.axhline(0.0, color="gray", linewidth=0.6)
     ax1.errorbar(r0, force, yerr=force_se, fmt="o", markersize=4, capsize=2, color="tab:blue")
-    ax1.set_xlabel("r0 (nm)")
-    ax1.set_ylabel("dA/dr = k (r0 - <r>) (kJ/mol/nm)")
-    ax1.set_title(f"{system}: raw free-energy gradient, {label}")
+    ax1.set_xlabel("window centre r0 (nm)")
+    ax1.set_ylabel("mean restraining force (kJ/mol/nm)")
 
     if curve is not None:
         grid = cfg["grid_fit"]
@@ -2213,8 +1873,7 @@ def plot_mean_force_this_iter(iter_out_dir, label, opt_idx, system, temp, cfg, l
         ax2.plot(grid, w_theta, marker=".", color="tab:blue")
         ax2.axhline(0.0, color="gray", linewidth=0.6)
     ax2.set_xlabel("r (nm)")
-    ax2.set_ylabel("w(r) (kJ/mol)")
-    ax2.set_title(f"{system}: integrated curve")
+    ax2.set_ylabel("free energy (kJ/mol)")
     fig.tight_layout()
     fig.savefig(iter_out_dir / f"mean_force_this_iter_{system}.png", dpi=180)
     plt.close(fig)
@@ -2239,8 +1898,7 @@ def plot_residual_this_iter(iter_out_dir, label, opt_idx, system, temp, cfg, log
     ax.axhline(0.0, color="gray", linewidth=0.6)
     ax.plot(r_fit, resid, marker=".", color="tab:red", linewidth=1.6)
     ax.set_xlabel("r (nm)")
-    ax.set_ylabel("(w_theta - w_target) / s(r)")
-    ax.set_title(f"{system}: residual profile, {label}")
+    ax.set_ylabel("residual, in units of fit tolerance")
     ax.legend(frameon=False, fontsize=8)
     fig.tight_layout()
     fig.savefig(iter_out_dir / f"residual_this_iter_{system}.png", dpi=180)
@@ -2263,8 +1921,7 @@ def plot_contact_this_iter(iter_out_dir, label, opt_idx, system, temp, cfg, log)
     ax.scatter(r0[bound_mask], shares[bound_mask], color="tab:blue", s=40, label="bound window (in fit range)")
     ax.axhline(pooled, color="tab:blue", linestyle="--", linewidth=1.1, label=f"pooled = {pooled:.4f}")
     ax.set_xlabel("window centre r0 (nm)")
-    ax.set_ylabel("SC<->BB contact share (weight 0)")
-    ax.set_title(f"{system}: contact share per window, {label}")
+    ax.set_ylabel("sidechain<->backbone contact share")
     ax.legend(frameon=False, fontsize=8)
     fig.tight_layout()
     fig.savefig(iter_out_dir / f"contact_this_iter_{system}.png", dpi=180)
@@ -2318,7 +1975,6 @@ def load_all_logs(log_dir):
         "pmf_curve_blocks": parse_iteration_blocks(log_dir / "pmf_curve.txt"),
         "pmf_depth_blocks": parse_iteration_blocks(log_dir / "pmf_depth.txt"),
         "pmf_position_blocks": parse_iteration_blocks(log_dir / "pmf_position.txt"),
-        "b22_blocks": parse_iteration_blocks(log_dir / "b22.txt"),
         "pmf_residual_rms_blocks": parse_iteration_blocks(log_dir / "pmf_residual_rms.txt"),
         "window_means_blocks": parse_iteration_blocks(log_dir / "window_means.txt"),
         "window_vars_blocks": parse_iteration_blocks(log_dir / "window_vars.txt"),
@@ -2377,6 +2033,8 @@ def main():
     log_dir = run_dir / "log"
     overview_dir = run_dir / "analysis" / "overview"
     overview_dir.mkdir(parents=True, exist_ok=True)
+    contact_dir = overview_dir / CONTACT_SHARE_SUBDIR
+    contact_dir.mkdir(parents=True, exist_ok=True)
 
     params = parse_params(log_dir / "params.txt")
     scheme = detect_group_scheme(params)
@@ -2433,19 +2091,20 @@ def main():
                         float(params.get("gen_temp", 303)))
         plot_window_quality(overview_dir, system, temp, cfg, log["window_means_blocks"], log["window_vars_blocks"],
                              float(params.get("gen_temp", 303)))
-        plot_contact_share(overview_dir, system, temp, cfg, log["contact_share_blocks"])
-        if system == DIMER_SYSTEM_NAME:
-            plot_b22(overview_dir, cfg, log["b22_blocks"], float(params.get("gen_temp", 303)))
-        plot_per_pair_contact_share_figures(overview_dir, run_dir, system, temp, cfg, log)
+        plot_contact_share(contact_dir, system, temp, cfg, log["contact_share_blocks"])
+        # ⚑ 2026-09-13: b22_FFdimer.png is no longer drawn (the user's instruction).
+        # The second virial coefficient never informed a decision here.
+        plot_per_pair_contact_share_figures(contact_dir, run_dir, system, temp, cfg, log)
         # The count twin, same nine figures per system (2026-08-23). Silently
         # draws nothing for a run with no log/contact_count_by_pair.txt.
-        plot_per_pair_contact_count_figures(overview_dir, run_dir, system, temp, cfg, log)
+        plot_per_pair_contact_count_figures(contact_dir, run_dir, system, temp, cfg, log)
 
     plot_nb_params(overview_dir, log)
     plot_nb_params_table(overview_dir, log, params, run_dir)
     plot_loss_components(overview_dir, log, pairs)
     plot_gradients(overview_dir, log, params)
-    plot_update_rule_weighting(overview_dir, log, params)
+    # ⚑ 2026-09-13: update_rule_weighting.png and .csv are no longer written
+    # (the user's instruction). They never informed a decision here.
     plot_wall_time(overview_dir, log)
 
     print(f"Wrote figures to {overview_dir}")

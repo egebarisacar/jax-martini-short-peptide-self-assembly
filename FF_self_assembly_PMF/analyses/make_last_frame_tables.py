@@ -11,6 +11,9 @@ Output (inside --descriptor-root/<out-subdir>/last_frame_tables/):
   <DESC>_last_frame.csv    machine-readable reductions
   last_frame_summary.csv   all descriptors combined
 
+No title line is drawn above a table (user, 2026-09-13). The card opens with its one-line summary
+(largest size, gate, verdict fraction, frame count); --sim-label no longer appears on it.
+
 CLI:
     make_last_frame_tables.py
         --descriptor-root <folder with adi_results/ sfi_results/ ...>
@@ -231,9 +234,10 @@ def render_value_card(out_path, title, subtitle, rows, footer):
 
     rows: list of (subparam, value_str, threshold_str, pass_str, pass_color, meaning)
     subtitle: may contain \\n for a second line.
+    title: accepted for the existing callers and not drawn (user, 2026-09-13).
     """
     n = len(rows)
-    row_h, top_pad, bot_pad = 0.34, 1.70, 0.85
+    row_h, top_pad, bot_pad = 0.34, 1.36, 0.85
     fig_h = max(top_pad + n * row_h + bot_pad, 3.0)
 
     fig = plt.figure(figsize=(16.0, fig_h), dpi=110)
@@ -247,20 +251,17 @@ def render_value_card(out_path, title, subtitle, rows, footer):
     def yf(inch_from_top):
         return 1.0 - inch_from_top / fig_h
 
-    # Title
-    ax.text(0.5, yf(0.38), title, color=C_TITLE, fontsize=15, fontweight='bold',
-            ha='center', va='center', family='monospace')
-    # Subtitle (one or two lines)
+    # Summary line (one or two lines); there is no title above it.
     for i, line in enumerate(subtitle.split('\n')):
-        ax.text(0.5, yf(0.72 + i * 0.34), line, color=C_SUB, fontsize=9.5,
+        ax.text(0.5, yf(0.38 + i * 0.34), line, color=C_SUB, fontsize=9.5,
                 style='italic', ha='center', va='center', family='monospace')
 
     # Column headers
-    yhead = yf(1.35)
+    yhead = yf(1.01)
     for hdr, x in zip(_CH, _CX):
         ax.text(x, yhead, hdr, color=C_HEADER, fontsize=10.0, fontweight='bold',
                 ha='left', va='center', family='monospace')
-    ax.plot([0.008, 0.992], [yf(1.53)] * 2, color=C_SEP, lw=1.2)
+    ax.plot([0.008, 0.992], [yf(1.19)] * 2, color=C_SEP, lw=1.2)
 
     # Data rows
     for i, (subparam, value_str, threshold_str, pass_str, pass_color, meaning) in enumerate(rows):
@@ -463,7 +464,7 @@ def parse_args():
     p.add_argument('--descriptor-root', required=True,
                    help='Folder containing adi_results/, sfi_results/, …')
     p.add_argument('--sim-label', default='',
-                   help='Human label for the simulation (used in card title)')
+                   help='Human label for the simulation (no longer drawn; kept so existing callers work)')
     p.add_argument('--last-frames', type=int, default=10, metavar='N',
                    help='Number of trailing frames to include in the window (default 10)')
     p.add_argument('--out-subdir', default='descriptor_subparameter_analysis',

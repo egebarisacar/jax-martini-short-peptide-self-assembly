@@ -167,14 +167,14 @@ def relabel_sfi_dominant_fraction(map_path, root, dry_run):
         if dry_run:
             print(f"  would relabel  {png}\n"
                   f"      -> y-axis 'Dominant fraction (largest/total peptides)', "
-                  f"title kept as {title!r}")
+                  f"no title (2026-09-13)")
             done += 1
             continue
         fig, ax = plt.subplots(figsize=(9, 4))
         ax.plot(frames, values, color="goldenrod", lw=1.5)
         ax.set_xlabel("Frame")
         ax.set_ylabel("Dominant fraction (largest/total peptides)")
-        ax.set_title(title)
+        # No title since 2026-09-13 (user), matching plot_descriptor_subparams.py.
         ax.grid(True, alpha=0.25)
         plt.tight_layout()
         plt.savefig(png, dpi=120)

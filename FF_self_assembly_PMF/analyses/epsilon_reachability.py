@@ -29,7 +29,7 @@ plt.rcParams.update({"font.size":9,"axes.titlesize":9.5,"axes.labelsize":9,"lege
  "figure.dpi":200,"savefig.bbox":"tight","axes.grid":True,"grid.alpha":0.25,"grid.linewidth":0.5})
 
 FORK = Path(__file__).resolve().parent.parent
-DEFAULT_ITP = FORK.parent / "PMF_prework/water_freeze_check/martini_v3.0.0.itp"
+DEFAULT_ITP = FORK.parent / "PMF_prework/unbiased_simulations/coarse_grained_water/martini_v3.0.0.itp"
 
 # The stock diphenylalanine assignment, from FF_cg.itp: inner ring SC4, outer ring TC5,
 # both backbone beads Q5, water W.
@@ -75,9 +75,34 @@ def read_eps(itp):
     return eps
 
 
+# ⚑ FIXED 2026-09-07. The glob below used to be output/*/*/log/group_scales.txt,
+# which also matched output/prework_and_smoke_test/*: two-iteration smoke tests, an
+# estimator check that trained nothing, a Levenberg-Marquardt gate test and a
+# one-iteration diagnostic. Ten such directories were being folded into the
+# "trained range" of this figure, and they changed its lower edge in 8 of the 13
+# groups. The worst case was aromatic_aromatic, published as [1.0000, 1.4354] where
+# the trainings-only range is [1.1324, 1.4354]: that 1.0000 belonged to
+# phase5-dimer-estimator-check-stockM3, which is stock Martini 3 sitting at exactly
+# 1.0 and had trained nothing at all. Only the two training folders are read now,
+# which is the same rule nb_params_table_all_runs.discover_runs() applies.
+# Discovery lives once, in nb_params_table_all_runs.training_dirs(), because the
+# trainings moved one level deeper on 2026-09-11 into a folder per 80-molecule target
+# shape and every cross-run generator must agree on where they are. See that function's
+# own comment block.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import nb_params_table_all_runs as drv
+
+TRAINING_FAMILIES = drv.TRAINING_FAMILIES
+
+
 def trained_multipliers():
     out = {}
-    for f in glob.glob(str(FORK / "output/*/*/log/group_scales.txt")):
+    files = [str(d / "log" / "group_scales.txt") for d in drv.training_dirs()
+             if (d / "log" / "group_scales.txt").exists()]
+    if not files:
+        raise FileNotFoundError(
+            f"no log/group_scales.txt under output/{{{','.join(TRAINING_FAMILIES)}}}/*/")
+    for f in files:
         run = Path(f).parent.parent.name
         try:
             blocks = re.findall(r"\{.*?\}", open(f).read(), re.S)
@@ -85,7 +110,9 @@ def trained_multipliers():
         except Exception:
             continue
         for g, v in d.items():
-            out.setdefault(g, []).append(float(v))
+            out.setdefault(g, {"values": [], "runs": []})
+            out[g]["values"].append(float(v))
+            out[g]["runs"].append(run)
     return out
 
 
@@ -97,6 +124,10 @@ def main(argv=None):
     cli = ap.parse_args(argv)
     eps = read_eps(cli.itp)
     trained = trained_multipliers()
+    n_runs = len({r for vs in trained.values() for r in vs["runs"]})
+    print(f"trained ranges read from {n_runs} training run(s) under "
+          f"output/{{{','.join(TRAINING_FAMILIES)}}}/ -- smoke tests and estimator "
+          f"checks are NOT included")
 
     rows, summary = [], {}
     for gname, la, lb, same in GROUPS:
@@ -108,11 +139,16 @@ def main(argv=None):
         else:
             pairs = [(a, b) for a in FAMILY[la] for b in FAMILY[lb]]
         reach = sorted({round(eps[(a, b)] / base, 4) for a, b in pairs if (a, b) in eps})
-        rows.append((gname, base, reach, trained.get(gname, [])))
+        vals = trained.get(gname, {}).get("values", [])
+        runs = trained.get(gname, {}).get("runs", [])
+        rows.append((gname, base, reach, vals))
         summary[gname] = {"stock_epsilon_kJ": base, "reachable_multipliers": reach,
                           "n_distinct": len(reach),
-                          "trained_range": [min(trained[gname]), max(trained[gname])]
-                          if gname in trained and trained[gname] else None}
+                          "n_runs": len(vals),
+                          "trained_range": [min(vals), max(vals)] if vals else None,
+                          "trained_range_runs": ([runs[vals.index(min(vals))],
+                                                  runs[vals.index(max(vals))]]
+                                                 if vals else None)}
     Path(cli.out).mkdir(parents=True, exist_ok=True)
     (Path(cli.out) / "epsilon_reachability.json").write_text(json.dumps(summary, indent=2) + "\n")
 

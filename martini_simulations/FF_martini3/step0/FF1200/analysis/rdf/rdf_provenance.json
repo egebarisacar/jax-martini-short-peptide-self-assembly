@@ -1,0 +1,57 @@
+{
+ "script_version": "2026-08-23",
+ "label": "m3_1200_step0",
+ "topology": "/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini/martini_simulations/FF_martini3/step0/FF1200/md.gro",
+ "trajectory": "/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini/martini_simulations/FF_martini3/step0/FF1200/md.xtc",
+ "stride": 10,
+ "n_bins": 180,
+ "range_angstrom": [
+  2.0,
+  20.0
+ ],
+ "pairs": [
+  "SC1_SC1",
+  "SC1_SC23",
+  "SC23_SC23",
+  "SC1_BB",
+  "SC23_BB",
+  "BB_BB",
+  "SC1_W",
+  "SC23_W",
+  "BB_W"
+ ],
+ "legend_label": "m3_1200_step0",
+ "normalisation": "each curve divided by its own maximum",
+ "exclusion_block": {
+  "SC1_SC1": [
+   2,
+   2
+  ],
+  "SC1_SC23": [
+   2,
+   4
+  ],
+  "SC23_SC23": [
+   4,
+   4
+  ],
+  "SC1_BB": [
+   2,
+   2
+  ],
+  "SC23_BB": [
+   4,
+   2
+  ],
+  "BB_BB": [
+   2,
+   2
+  ],
+  "SC1_W": null,
+  "SC23_W": null,
+  "BB_W": null
+ },
+ "reference": "/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini/FF_self_assembly_PMF/output/sixff_panel_800mol/run5_martini21E",
+ "is_reference_itself": false,
+ "replot_only": false
+}

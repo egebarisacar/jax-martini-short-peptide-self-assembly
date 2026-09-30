@@ -2,7 +2,7 @@
 """phase5c_correlation_check.py -- Phase 5c check 4 (plan_FF_PMF.md Phase 5c):
 per-window statistical inefficiency, independent-sample count, and the
 run-length / correlation-time ratio, using the same method (pymbar's
-subsample_correlated_data) as PMF_prework/06_atomistic_replication/mbar_pmf.py,
+subsample_correlated_data) as PMF_prework/binding_free_energy/two_molecule_atomistic_protocol/mbar_pmf.py,
 for direct comparability with the plan's cited Task-R numbers.
 
 Caveat printed in the report: this fork's own pull output stride (sample_every,

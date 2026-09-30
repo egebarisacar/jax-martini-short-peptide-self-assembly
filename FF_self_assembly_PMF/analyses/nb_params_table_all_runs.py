@@ -19,18 +19,24 @@ row per distinct bead set, so the table can no longer be misread as "sigma is th
 same everywhere".
 
 WHICH RUNS. Every finished training under output/dimer_only/ and output/dimer_80mer/
-(the 2026-08-26 rename+split -- see markdowns/PHASE_MAP.md). Smoke tests and estimator
+(the 2026-08-26 rename+split -- see markdowns/PHASE_MAP.md). Since 2026-09-11 each of
+those two folders holds one subfolder per 80-molecule target shape and the runs sit
+inside those; training_dirs() below is the one place that knows it. Smoke tests and estimator
 checks (formerly phase4*/phase5*, now output/prework_and_smoke_test/) and the
 sixff_panel_800mol force-field panel were never optimizations and were never in either
 of those two folders to begin with, so scanning only dimer_only/ and dimer_80mer/
-excludes them automatically -- no name-prefix matching needed any more. phase22
-(output/phase22-dimer_80mer-split_5to10p-50iter, still running its held-out test as of
-2026-08-26, not yet renamed/moved -- see PHASE_MAP.md) is excluded the same way, simply
-by not living in either scanned folder yet; move it in and add it to RUN_ORDER below
-once it's finished and renamed. On this script's own reading, also minus every run
-whose loss.txt holds fewer than 10 iterations (none currently qualify, kept as a
-guard). That rule is applied from the data, and every excluded directory is printed so
-the exclusion is auditable rather than silent.
+excludes them automatically -- no name-prefix matching needed any more. On this
+script's own reading, also minus every run whose loss.txt holds fewer than 10
+iterations (none currently qualify, kept as a guard). That rule is applied from the
+data, and every excluded directory is printed so the exclusion is auditable rather
+than silent. As of 2026-09-07 that is 24 trainings: phase22 has been renamed and moved
+into dimer_80mer/ (it is dimer_80mer-10p-50iter-adagrad), and the five
+optimizer-comparison arms have finished.
+
+ALSO DEFINED HERE, because every cross-run table imports this module as `drv` and
+needs the same answer: SEED_TESTS, seed_test_dirs() and mean_sd() -- which held-out
+tests a table may read, and how their replicates are combined. See the block above
+RUN_ORDER.
 
 RUN ORDER. Directory names no longer carry a phase number (2026-08-26 rename), so
 alphabetical sort no longer approximates launch order -- RUN_ORDER below is the
@@ -66,7 +72,49 @@ PANEL = OUT_DIR / "sixff_panel_800mol"
 FIGURES_DIR = OUT_DIR / "all_simulations_figures"
 MIN_ITERS = 10
 
-# Chronological (by original phase number), hand-maintained -- see the docstring.
+# ---------------------------------------------------------------------------------
+#  WHERE A TRAINING LIVES -- changed 2026-09-11, and defined here because every
+#  cross-run generator imports this module as `drv` and must get the same answer.
+#
+#  A training that carries an 80-molecule curve sits one level DEEPER, in a folder named
+#  after the target shape it was fitted against. ⚑ dimer_only/ is FLAT (user, 2026-09-12):
+#  "dimer_only" already means the loss carries no 80-molecule curve, so a shape level under
+#  it said nothing. It had a no_80mer/ level for one day and the runs moved back up.
+#
+#      output/dimer_only/<run>                     the two-molecule curve alone
+#      output/dimer_80mer/carved_droplet/<run>     the droplet carved from an
+#                                                  assembled Martini 2.1-E tube
+#      output/dimer_80mer/{sphere,vesicle,bidisc,torus}/<run>
+#      output/dimer_80mer/combined/<run>           several shapes in one loss
+#
+#  ⚑ NO SHAPE NAME IS HARDCODED, on purpose. A run directory is any directory under a
+#  training family that carries a log/ subdirectory, and a directory that does not is
+#  treated as a shape folder and descended into. A shape folder added tomorrow
+#  therefore needs no edit here, and a run left at the old flat depth is still found.
+#  The failure this guards against is silent: an empty glob is not an error, so a
+#  folder this function did not reach would drop every run inside it from every
+#  cross-run table with no message at all.
+TRAINING_FAMILIES = ("dimer_only", "dimer_80mer")
+
+
+def training_dirs(families=TRAINING_FAMILIES, root=None):
+    """Every training run directory under the named output families, name-sorted."""
+    base_root = Path(root) if root is not None else OUT_DIR
+    found = []
+    for family in families:
+        base = base_root / family
+        if not base.is_dir():
+            continue
+        for entry in sorted(p for p in base.iterdir() if p.is_dir()):
+            if (entry / "log").is_dir():          # a run still at the old flat depth
+                found.append(entry)
+                continue
+            found.extend(sorted(p for p in entry.iterdir()
+                                if p.is_dir() and (p / "log").is_dir()))
+    return found
+
+# Chronological (by original phase number, then by launch date), hand-maintained --
+# see the docstring. The launch date is each run's own log/params.txt mtime.
 RUN_ORDER = [
     "dimer-2p-200iter-adagrad",                # phase6
     "dimer-2p-200iter-2ndstart-adagrad",       # phase6b
@@ -84,9 +132,68 @@ RUN_ORDER = [
     "dimer-9p-50iter-adagrad",                 # phase13e
     "dimer_80mer-9p-50iter-adagrad",           # phase13f
     "dimer-10p-50iter-adagrad",                # phase21
+    "dimer_80mer-10p-50iter-adagrad",          # phase22, launched 2026-08-22
     "dimer-9p-50iter-sgd",                     # phase23
     "dimer_80mer-9p-50iter-sgd",               # phase24
+    # The optimizer-comparison campaign (campaigns/campaign_optimizer_comparison_2026_08_27.sh),
+    # in launch order. These complete the 4 update rules x {8, 9} parameters grid whose
+    # adagrad and sgd corners already appear above.
+    "dimer_80mer-9p-50iter-lm",                # launched 2026-08-28
+    "dimer_80mer-8p-50iter-lm",                # launched 2026-08-29
+    "dimer_80mer-9p-50iter-adam",              # launched 2026-08-29
+    "dimer_80mer-8p-50iter-adam",              # launched 2026-08-31
+    "dimer_80mer-8p-50iter-sgd",               # launched 2026-08-31
+    # The four-shape campaign (campaigns/campaign_four_shapes.sh), in launch order.
+    # ⚑ Their log/params.txt mtimes are NOT their launch dates: sphere and bidisc were
+    # resumed after out-of-memory crashes and the file was rewritten then (sphere reads
+    # 2026-09-14 21:49, bidisc 2026-09-14 07:48). The launches are below, and the two
+    # *.FAILED_ompthreads_* stubs beside them are the first, crashed attempts.
+    "dimer_sphere-8p-50iter-lm",               # launched 2026-09-12 14:27, relaunched 18:56
+    "dimer_bidisc-8p-50iter-lm",               # launched 2026-09-12 17:40
+    "dimer_vesicle-8p-50iter-lm",              # launched 2026-09-15 08:22
+    "dimer_torus-8p-50iter-lm",                # launched 2026-09-15 09:01
+    # ⚑ Unit 5 is listed before it exists on purpose: a name that is not on disk is only
+    # reported in discover_runs()'s `dropped`, while a run that appears on disk without a
+    # name here stops every cross-run generator at the assertion below.
+    "dimer_4shapes-8p-50iter-lm",              # unit 5, waits for all four of Stage A
 ]
+
+# ---------------------------------------------------------------- held-out tests
+# WHICH HELD-OUT TESTS A CROSS-RUN TABLE MAY USE (user's decision, 2026-09-07).
+# Only the three SEEDED replicates, and every table averages over them.
+#
+# `test/` is deliberately excluded, from the rows and from the averages alike. Its
+# own inputs/eq.mdp carries `gen_seed = -1`: GROMACS draws the velocity seed from
+# the clock and records it nowhere, so that trajectory can never be reproduced.
+# Averaging it in would make the mean irreproducible too. test_seed1/2/3 fix
+# gen_seed to 1, 2 and 3 and write it to SEED_PROVENANCE.txt, so a table built from
+# them can be regenerated exactly.
+#
+# Every one of the 21 trainings that has held-out tests has all three, and all 63
+# carry the full analysis chain, so no table needs a fallback (verified 2026-09-07).
+SEED_TESTS = ["test_seed1", "test_seed2", "test_seed3"]
+
+
+def seed_test_dirs(run):
+    """The finished seeded held-out tests of one training, in seed order."""
+    return [run / s for s in SEED_TESTS if (run / s / "md.gro").exists()]
+
+
+def mean_sd(values):
+    """(mean, sample standard deviation, n) over the replicates of one quantity.
+
+    sd is 0.0 for a single value rather than undefined, so a caller can always
+    print it; n travels with it so a reader can tell the two cases apart.
+    """
+    vals = list(values)
+    n = len(vals)
+    if n == 0:
+        raise ValueError("mean_sd() called with no values")
+    m = sum(vals) / n
+    if n == 1:
+        return m, 0.0, 1
+    var = sum((v - m) ** 2 for v in vals) / (n - 1)
+    return m, var ** 0.5, n
 
 # The panel members added as reference rows: everything in sixff_panel_800mol
 # except Martini 2.1-E and stock Martini 3, which build_cross_run_table_data
@@ -100,7 +207,7 @@ PANEL_REFERENCE_RUNS = [
 
 
 def discover_runs():
-    candidates = sorted((OUT_DIR / "dimer_only").iterdir()) + sorted((OUT_DIR / "dimer_80mer").iterdir())
+    candidates = training_dirs()
     by_name = {}
     dropped = []
     for d in candidates:

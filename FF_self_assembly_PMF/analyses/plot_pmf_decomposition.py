@@ -1,21 +1,29 @@
 #!/usr/bin/env python3
 """Plot the dimer PMF decomposition written by decompose_dimer_pmf.sh.
 
-Two panels. Left: the two peptides with each other, split into Lennard-Jones and
-Coulomb. Right: each peptide with water, same split. The question the figure exists
-to answer is which of the two curves on the left carries the attraction.
+Two separate figures, named after their own content (2026-09-30). One: the two
+peptides with each other, split into Lennard-Jones and Coulomb. The other: each
+peptide with water, same split. The question the first one exists to answer is
+which of its two curves carries the attraction.
 
 ⚠ These are INTERACTION ENERGIES, not free energies. They carry no entropy term and
 cannot be summed to give w(r). Anderson et al.'s equation 1 decomposes the free
 energy; this decomposes the energy, which is the cheaper question and the one that
 identifies the channel.
 """
+import re
 import sys, csv
 from pathlib import Path
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+
+
+def _slug(title):
+    """'peptide with peptide' -> 'peptide_with_peptide'. Used to name the two
+    split-out files after their own (no-longer-rendered) subplot title."""
+    return re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")
 
 plt.rcParams.update({
     "font.size": 9, "axes.titlesize": 9.5, "axes.labelsize": 9, "legend.fontsize": 8,
@@ -53,20 +61,25 @@ def main(out_dir, system="dimer"):
     far = r >= r.max() - 2.0
     ref = lambda a: a - a[far].mean()
 
-    fig, axes = plt.subplots(1, 2, figsize=(10.2, 3.6))
-    for ax, (a, b, la, lb, ttl) in zip(axes, [
+    # Two separate single-panel figures (2026-09-30, at the user's request), one per
+    # channel, each named after its own subplot's former title -- no plot in this
+    # project carries a top title any more, so the filename is what now carries that
+    # identity. Same data and same per-channel arithmetic as the combined figure this
+    # replaces.
+    for a, b, la, lb, ttl in [
         (ref(lj_ab), ref(co_ab), "Lennard-Jones", "Coulomb", PAIR_TTL[system]),
         (ref(lj_sv), ref(co_sv), "Lennard-Jones", "Coulomb", SOLV_TTL[system]),
-    ]):
+    ]:
+        fig, ax = plt.subplots(figsize=(5.6, 3.6))
         ax.axhline(0, color="0.6", lw=0.8)
         ax.plot(r, a, "o-", ms=3, lw=1.5, color="#C1443C", label=la)
         ax.plot(r, b, "s-", ms=3, lw=1.5, color="#1B6CA8", label=lb)
         ax.plot(r, a + b, "-", lw=1.2, color="0.35", label="sum")
-        ax.set_title(ttl); ax.set_xlabel("centre-of-mass separation (Å)")
+        ax.set_xlabel("centre-of-mass separation (Å)")
+        ax.set_ylabel("interaction energy relative to\nlargest separation (kJ/mol)")
         ax.legend(frameon=False)
-    axes[0].set_ylabel("interaction energy relative to\nlargest separation (kJ/mol)")
-    fig.savefig(out / "decomposition.png")
-    plt.close(fig)
+        fig.savefig(out / f"{_slug(ttl)}.png")
+        plt.close(fig)
 
     # The one-line verdict, printed and stored.
     #
@@ -84,7 +97,7 @@ def main(out_dir, system="dimer"):
     )
     (out / "verdict.txt").write_text(verdict + "\n")
     print("  " + verdict)
-    print(f"  wrote {out/'decomposition.png'}")
+    print(f"  wrote {out / (_slug(PAIR_TTL[system]) + '.png')} and {out / (_slug(SOLV_TTL[system]) + '.png')}")
 
 if __name__ == "__main__":
     main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "dimer")

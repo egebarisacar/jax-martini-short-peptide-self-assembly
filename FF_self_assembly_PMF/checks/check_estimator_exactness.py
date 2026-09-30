@@ -3,13 +3,13 @@
 
 Two checks:
   1. Exactness: feed observables/pmf.py the per-window mu, v computed from
-     PMF_prework/pstar_beadswap_validation/preflight/m21E/windows/w*/umb_pullx.xvg (first 2 ns
+     PMF_prework/before_the_optimizer/published_bead_swaps/umbrella_windows/m21E/windows/w*/umb_pullx.xvg (first 2 ns
      discarded) and require the resulting w(r) to match
-     PMF_prework/pstar_beadswap_validation/preflight/pstar_results.json["m21E"]["w"] to
+     PMF_prework/before_the_optimizer/published_bead_swaps/umbrella_windows/pstar_results.json["m21E"]["w"] to
      < 0.01 kJ/mol on the SAME analysis grid used there (same arithmetic, so
      this is an exactness test, not a tolerance test).
   2. Cross-check: compare against the campaign's independent gmx-wham profile
-     (PMF_prework/03_dimer_free_energy/pmf_results/pmf_m21E.npz, Task A
+     (PMF_prework/binding_free_energy/two_molecule_umbrella/pmf_results/pmf_m21E.npz, Task A
      protocol: 39 windows/150 ns/8 nm box -- a DIFFERENT protocol) over the
      fit range [0.45, 1.45] nm, tolerance < 1.0 kJ/mol (the protocol
      systematic the campaign measured).
@@ -32,7 +32,7 @@ jax.config.update("jax_enable_x64", True)
 import jax.numpy as jnp
 from observables import pmf as pmf_obs
 
-PSTAR = REPO / "PMF_prework" / "pstar_beadswap_validation" / "preflight"
+PSTAR = REPO / "PMF_prework" / "before_the_optimizer" / "published_bead_swaps" / "umbrella_windows"
 KB = 0.008314462618
 TEMP = 303.0
 KT = KB * TEMP
@@ -80,7 +80,7 @@ def load_moments(ffdir):
 
 
 def check_exactness():
-    print("=== Check 1: exactness vs PMF_prework/pstar_beadswap_validation/preflight/pstar_results.json ===")
+    print("=== Check 1: exactness vs PMF_prework/before_the_optimizer/published_bead_swaps/umbrella_windows/pstar_results.json ===")
     with open(PSTAR / "pstar_results.json") as fh:
         ref = json.load(fh)["m21E"]
 
@@ -116,7 +116,7 @@ def check_wham_crosscheck():
     w_mine = w_full[fit_mask]
     fit_grid = full_grid[fit_mask]
 
-    d = np.load(REPO / "PMF_prework" / "03_dimer_free_energy" / "pmf_results" / "pmf_m21E.npz")
+    d = np.load(REPO / "PMF_prework" / "binding_free_energy/two_molecule_umbrella" / "pmf_results" / "pmf_m21E.npz")
     r_wham, w_wham = d["r"], d["w_jac"]
     plateau_mask = (r_wham >= 1.6) & (r_wham <= 2.2)
     w_wham_ref = w_wham - w_wham[plateau_mask].mean()

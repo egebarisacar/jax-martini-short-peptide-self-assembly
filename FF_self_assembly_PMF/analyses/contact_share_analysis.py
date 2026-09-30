@@ -54,23 +54,32 @@ contact in the run. NEVER classify by atoms.types -- a bare .gro topology
 letters of atom names, so "type S"/"type T" would silently merge SC1 with
 BB-less nonsense. Classify by name only, always.
 
-Two modes:
+Three modes:
   --mode trajectory --topology T --trajectory X --out-dir D [--label L] [--stride N]
       One simulation. Writes the section-4.2 file set into --out-dir:
-      contact_share_last_frame_by_pair_{percentage,count}.png,
-      contact_share_vs_frame_<pair>_{percentage,count}.png (x6 each),
+      contact_share_last_frame_by_pair_percentage.png,
+      contact_share_vs_frame_<pair>_percentage.png (x6),
       contact_share_vs_frame_all_pairs_{percentage,count}.png,
       contact_share_by_frame.csv,
       contact_share_last_frame.csv, contact_share_provenance.json.
+      ⚑ Since 2026-09-13 (user) the all-pairs figure is the only COUNT figure, and no figure
+      carries a title. Every count is still in the two CSVs.
+
+  --mode replot --out-dir D [--label L]
+      Redraws the trajectory-mode figures from the CSVs and provenance already in D, with no
+      trajectory and no MDAnalysis frame loop. Never rewrites a CSV or the provenance file.
 
   --mode optimizer-run --run-dir R [--stride N] [--systems ...] [--force]
       Walks ref_traj/iter<N>/<System>/<T>K/<window>/ -- which only exist at
       RESAMPLE iterations, so between resamples no new frames exist and this
       script cannot and does not interpolate -- and writes the section-4.1
-      CSVs and figures into <run_dir>/analysis/overview/. The two legacy-log
-      figures (b22_FFdimer.png, contact_share_sidechain_backbone_<System>.png)
-      are NOT written here -- they read log/contact_share.txt and log/b22.txt
-      directly and live in plot_pmf_iteration.py instead, which adds no NEW
+      CSVs, figures and provenance file into <run_dir>/analysis/overview/contact_share/
+      (one level down since 2026-09-13, user: the folder name a held-out test uses). It
+      refuses to start while a pre-2026-09-13 CSV still sits in analysis/overview/ itself,
+      because it would recompute every cached iteration beside it. The legacy-log
+      figure contact_share_sidechain_backbone_<System>.png is NOT written
+      here -- it reads log/contact_share.txt directly and lives in
+      plot_pmf_iteration.py instead, which adds no NEW
       trajectory-reading dependency of its own (see that file's module
       docstring for why it was already MDAnalysis-dependent regardless).
 
@@ -370,6 +379,103 @@ def rollup_counts_matrix(counts_matrix):
 # --mode trajectory: one simulation -> section 4.2 outputs.
 # ----------------------------------------------------------------------
 
+def write_trajectory_figures(out_dir, label, bead_types, frame_numbers, times_ns,
+                             counts_matrix, last_counts, stride):
+    """Draw the trajectory-mode figures from the pair counts alone.
+
+    Shared by --mode trajectory and --mode replot, so a redraw from the CSVs is the same drawing.
+    Writes contact_share_last_frame_by_pair_percentage.png, contact_share_vs_frame_<pair>_percentage.png
+    (x6, each against the Martini 2.1-E reference) and contact_share_vs_frame_all_pairs_{percentage,count}.png.
+    The all-pairs figure is the only COUNT figure and no figure has a title (user, 2026-09-13).
+    Returns the number of figures written.
+    """
+    if plt is None:
+        print("matplotlib not available -- figures skipped")
+        return 0
+    out_dir = Path(out_dir)
+    totals = counts_matrix.sum(axis=1) if counts_matrix.shape[0] else onp.zeros(0, dtype=onp.int64)
+    last_total = sum(last_counts.values())
+
+    # Relaxed 2026-08-24 at the user's request: this used to require an exact frame-
+    # COUNT match, which rejected every run longer or shorter than the reference's own
+    # 1.25 us / 1001 frames outright. Both curves are plotted against real simulation time,
+    # so two series of different lengths overlay validly; what still matters is that this
+    # run's own x axis is time, not a frame-index fallback.
+    reference = load_reference_series()
+    has_time_axis = bool(times_ns) and all(t is not None for t in times_ns)
+    if reference is not None and not has_time_axis:
+        print("NOTE: this run has no simulation-time axis (frame-index fallback) -- "
+              "reference curve omitted, since comparing by frame index across "
+              "differently sampled runs would be meaningless")
+        reference = None
+    elif reference is not None and len(reference["time_ns"]) != counts_matrix.shape[0]:
+        print(f"NOTE: reference spans {reference['time_ns'][-1]:.1f} ns ({len(reference['time_ns'])} "
+              f"frames), this run spans {times_ns[-1]:.1f} ns ({counts_matrix.shape[0]} frames) -- "
+              "reference curve overlaid on its own (shorter) time range, not omitted")
+
+    SHARE_AXIS = "contact share (%)\n(intermolecular peptide-peptide pairs within 0.65 nm)"
+    COUNT_AXIS = "contact count\n(intermolecular peptide-peptide pairs within 0.65 nm)"
+
+    def series_for(i, kind):
+        if kind == "percentage":
+            return [(100.0 * counts_matrix[j, i] / totals[j] if totals[j] > 0 else 0.0)
+                    for j in range(counts_matrix.shape[0])]
+        return [float(counts_matrix[j, i]) for j in range(counts_matrix.shape[0])]
+
+    x_vals = times_ns if has_time_axis else frame_numbers
+    x_label = "simulation time (ns)" if has_time_axis else f"frame index (stride {stride})"
+    colors = plt.cm.tab10(onp.linspace(0, 1, len(PAIR_TOKENS)))
+    n_written = 0
+
+    # contact_share_last_frame_by_pair_percentage.png -- bar chart
+    fig, ax = plt.subplots(figsize=(9.6, 5.0))
+    values = [100.0 * last_counts[t] / last_total if last_total > 0 else 0.0 for t in PAIR_TOKENS]
+    ax.bar(range(len(PAIR_TOKENS)), values, color=colors)
+    ax.set_xticks(range(len(PAIR_TOKENS)))
+    ax.set_xticklabels([two_line_pair_label(t, bead_types) for t in PAIR_TOKENS], fontsize=8)
+    ax.set_ylabel(SHARE_AXIS)
+    fig.tight_layout()
+    fig.savefig(out_dir / "contact_share_last_frame_by_pair_percentage.png", dpi=180)
+    plt.close(fig)
+    n_written += 1
+
+    # contact_share_vs_frame_<pair>_percentage.png x6, each against the Martini 2.1-E
+    # reference as a green dashed line (user 3.1). The all-pairs figure below does not
+    # get the reference: twelve curves on one axis would be unreadable.
+    for i, token in enumerate(PAIR_TOKENS):
+        fig, ax = plt.subplots(figsize=(7.6, 4.6))
+        if reference is not None:
+            ax.plot(reference["time_ns"], reference["percentage"][token],
+                    color="tab:green", linestyle="--", linewidth=1.4,
+                    label=REFERENCE_NAME)
+        ax.plot(x_vals, series_for(i, "percentage"), color="tab:blue", linewidth=1.4,
+                label=label)
+        ax.set_xlabel(x_label)
+        ax.set_ylabel(f"{token} {SHARE_AXIS}")
+        if reference is not None:
+            ax.legend(frameon=False, fontsize=8.5)
+        fig.tight_layout()
+        fig.savefig(out_dir / f"contact_share_vs_frame_{token}_percentage.png", dpi=180)
+        plt.close(fig)
+        n_written += 1
+
+    # contact_share_vs_frame_all_pairs_{percentage,count}.png
+    for kind, axis_label in (("percentage", SHARE_AXIS), ("count", COUNT_AXIS)):
+        fig, ax = plt.subplots(figsize=(8.6, 5.0))
+        for i, token in enumerate(PAIR_TOKENS):
+            ax.plot(x_vals, series_for(i, kind), label=f"{token} ({PAIR_WORDS[token]})", linewidth=1.1)
+        ax.set_xlabel(x_label)
+        ax.set_ylabel(axis_label)
+        ax.legend(frameon=False, fontsize=7, loc="center left", bbox_to_anchor=(1.0, 0.5))
+        fig.tight_layout()
+        fig.savefig(out_dir / f"contact_share_vs_frame_all_pairs_{kind}.png", dpi=180, bbox_inches="tight")
+        plt.close(fig)
+        n_written += 1
+
+    print(f"Wrote {n_written} figures to {out_dir} (8 percentage + 1 all-pairs count)")
+    return n_written
+
+
 def run_trajectory_mode(args):
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -443,120 +549,9 @@ def run_trajectory_mode(args):
     print(f"Wrote {last_frame_path}")
 
     # --- figures ---
-    if plt is not None:
-        scale_bits = [f"{n_molecules} molecules", "0.65 nm cutoff", "intermolecular peptide-peptide only"]
-        if total_span_ns is not None:
-            scale_bits.append(f"{total_span_ns:.1f} ns trajectory")
-        if args.stride != 1:
-            scale_bits.append(f"stride {args.stride}")
-        scale_line = ", ".join(scale_bits)
-        # --notes (e.g. "only segment 1 of a planned 1.25 us run ever
-        # executed") is a status qualifier -- writing_style.md SS7.3 says
-        # deleting one changes the claim, so it belongs in the caption
-        # itself, not only the provenance JSON (section 7.3).
-        if args.notes:
-            scale_line = f"{scale_line}\n{args.notes}"
-
-        # Two families of figure, identical in every respect except the quantity
-        # plotted: PERCENTAGE (share of all peptide-peptide contacts) and COUNT
-        # (the raw number of intermolecular pairs). Split 2026-08-23 at the user's
-        # request. The suffix is what keeps them apart -- before the split the
-        # percentage figures carried the bare name, so a count figure would have
-        # overwritten them.
-        reference = load_reference_series()
-        # Relaxed 2026-08-24 at the user's request: this used to require an exact frame-
-        # COUNT match, which rejected every run longer or shorter than the reference's own
-        # 1.25 us / 1001 frames outright (e.g. this fork's 5 us EvalMARTINI3 systems, 4001
-        # frames). That check was never actually load-bearing for correctness -- both curves
-        # below are plotted against real simulation time (ax.plot(reference["time_ns"], ...)
-        # and ax.plot(x_vals, ...)), so two series of different lengths overlay validly on
-        # the same time axis; matplotlib does not require equal-length x arrays. What DOES
-        # matter is that this run's own x axis is genuinely time, not a frame-index fallback
-        # (see x_vals below) -- comparing frame N of one run to frame N of another means
-        # different physical times whenever their sampling intervals differ, so that case is
-        # still refused.
-        has_time_axis = bool(times_ns) and all(t is not None for t in times_ns)
-        if reference is not None and not has_time_axis:
-            print("NOTE: this run has no simulation-time axis (frame-index fallback) -- "
-                  "reference curve omitted, since comparing by frame index across "
-                  "differently sampled runs would be meaningless")
-            reference = None
-        elif reference is not None and len(reference["time_ns"]) != counts_matrix.shape[0]:
-            print(f"NOTE: reference spans {reference['time_ns'][-1]:.1f} ns ({len(reference['time_ns'])} "
-                  f"frames), this run spans {times_ns[-1]:.1f} ns ({counts_matrix.shape[0]} frames) -- "
-                  "reference curve overlaid on its own (shorter) time range, not omitted")
-
-        SHARE_AXIS = "contact share (%)\n(intermolecular peptide-peptide pairs within 0.65 nm)"
-        COUNT_AXIS = "contact count\n(intermolecular peptide-peptide pairs within 0.65 nm)"
-
-        def series_for(i, kind):
-            if kind == "percentage":
-                return [(100.0 * counts_matrix[j, i] / totals[j] if totals[j] > 0 else 0.0)
-                        for j in range(counts_matrix.shape[0])]
-            return [float(counts_matrix[j, i]) for j in range(counts_matrix.shape[0])]
-
-        x_vals = times_ns if all(t is not None for t in times_ns) and times_ns else frame_numbers
-        x_label = "simulation time (ns)" if x_vals is times_ns else f"frame index (stride {args.stride})"
-        colors = plt.cm.tab10(onp.linspace(0, 1, len(PAIR_TOKENS)))
-        n_written = 0
-
-        for kind, axis_label, title_word in (("percentage", SHARE_AXIS, "contact share"),
-                                             ("count", COUNT_AXIS, "contact count")):
-            # contact_share_last_frame_by_pair_<kind>.png -- bar chart
-            fig, ax = plt.subplots(figsize=(9.6, 5.0))
-            if kind == "percentage":
-                values = [100.0 * last_counts[t] / last_total if last_total > 0 else 0.0 for t in PAIR_TOKENS]
-            else:
-                values = [float(last_counts[t]) for t in PAIR_TOKENS]
-            ax.bar(range(len(PAIR_TOKENS)), values, color=colors)
-            ax.set_xticks(range(len(PAIR_TOKENS)))
-            ax.set_xticklabels([two_line_pair_label(t, bead_types) for t in PAIR_TOKENS], fontsize=8)
-            ax.set_ylabel(axis_label)
-            ax.set_title(f"{label}: {title_word} by bead-pair type, last frame")
-            fig.tight_layout()
-            fig.savefig(out_dir / f"contact_share_last_frame_by_pair_{kind}.png", dpi=180)
-            plt.close(fig)
-            n_written += 1
-
-            # contact_share_vs_frame_<pair>_<kind>.png x6, each against the
-            # Martini 2.1-E reference as a green dashed line (user 3.1). The
-            # all-pairs figure below deliberately does NOT get the reference:
-            # twelve curves on one axis would be unreadable.
-            for i, token in enumerate(PAIR_TOKENS):
-                fig, ax = plt.subplots(figsize=(7.6, 4.6))
-                if reference is not None:
-                    ax.plot(reference["time_ns"], reference[kind][token],
-                            color="tab:green", linestyle="--", linewidth=1.4,
-                            label=REFERENCE_NAME)
-                ax.plot(x_vals, series_for(i, kind), color="tab:blue", linewidth=1.4,
-                        label=label)
-                ax.set_xlabel(x_label)
-                ax.set_ylabel(f"{token} {axis_label}")
-                ax.set_title(f"{label}: {token} ({PAIR_WORDS[token]})")
-                if reference is not None:
-                    ax.legend(frameon=False, fontsize=8.5)
-                fig.tight_layout()
-                fig.savefig(out_dir / f"contact_share_vs_frame_{token}_{kind}.png", dpi=180)
-                plt.close(fig)
-                n_written += 1
-
-            # contact_share_vs_frame_all_pairs_<kind>.png
-            fig, ax = plt.subplots(figsize=(8.6, 5.0))
-            for i, token in enumerate(PAIR_TOKENS):
-                ax.plot(x_vals, series_for(i, kind), label=f"{token} ({PAIR_WORDS[token]})", linewidth=1.1)
-            ax.set_xlabel(x_label)
-            ax.set_ylabel(axis_label)
-            ax.set_title(f"{label}: all six bead-pair {title_word}s")
-            ax.legend(frameon=False, fontsize=7, loc="center left", bbox_to_anchor=(1.0, 0.5))
-            fig.tight_layout()
-            fig.savefig(out_dir / f"contact_share_vs_frame_all_pairs_{kind}.png", dpi=180, bbox_inches="tight")
-            plt.close(fig)
-            n_written += 1
-
-        print(f"Wrote {n_written} figures to {out_dir} "
-              f"(8 percentage + 8 count)")
-    else:
-        print("matplotlib not available -- CSVs written, figures skipped")
+    # --notes stays in the provenance file: no figure carries a title or a caption line.
+    write_trajectory_figures(out_dir, label, bead_types, frame_numbers, times_ns,
+                             counts_matrix, last_counts, args.stride)
 
     # --- provenance ---
     provenance = {
@@ -593,7 +588,7 @@ def run_trajectory_mode(args):
 
 # ----------------------------------------------------------------------
 # --mode optimizer-run: walks ref_traj/iter<N>/<System>/<T>K/<window>/ ->
-# section 4.1 CSVs and figures in <run_dir>/analysis/overview/.
+# section 4.1 CSVs and figures in <run_dir>/analysis/overview/contact_share/.
 # ----------------------------------------------------------------------
 
 def discover_resample_iterations(run_dir):
@@ -666,7 +661,17 @@ def run_optimizer_mode(args):
     run_dir = Path(args.run_dir).resolve()
     log_dir = run_dir / "log"
     overview_dir = run_dir / "analysis" / "overview"
-    overview_dir.mkdir(parents=True, exist_ok=True)
+    # Since 2026-09-13 (user) this mode writes one level down, in the folder name a held-out
+    # test uses; plot_pmf_iteration.py reads the pooled CSV from the same place.
+    contact_dir = overview_dir / ppi.CONTACT_SHARE_SUBDIR
+    legacy = sorted(p.name for pattern in ("contact_share_by_pair_*.csv", "contact_share_pooled_*.csv",
+                                           "contact_share_provenance.json")
+                    for p in overview_dir.glob(pattern))
+    if legacy:
+        raise SystemExit(f"{overview_dir} still holds {legacy} from before 2026-09-13. Move every "
+                         f"contact_share_* and contact_count_* file there into {contact_dir} first; "
+                         f"otherwise the cache is not found and every iteration is recomputed beside it.")
+    contact_dir.mkdir(parents=True, exist_ok=True)
 
     params = ppi.parse_params(log_dir / "params.txt")
     configs = ppi.load_system_configs(run_dir, params, no_target=True)
@@ -710,8 +715,8 @@ def run_optimizer_mode(args):
             continue
         n_ref_states = int(n_ref_states)
 
-        by_pair_path = overview_dir / f"contact_share_by_pair_{system}.csv"
-        pooled_path = overview_dir / f"contact_share_pooled_{system}.csv"
+        by_pair_path = contact_dir / f"contact_share_by_pair_{system}.csv"
+        pooled_path = contact_dir / f"contact_share_pooled_{system}.csv"
         cached_iters = set() if args.force else load_already_cached_iterations(by_pair_path)
 
         by_pair_is_new = args.force or not by_pair_path.exists()
@@ -879,14 +884,14 @@ def run_optimizer_mode(args):
             provenance.setdefault("a2_worst_deviation_sidechain_backbone", {})[system] = worst_a2_deviation
             print(f"  {system}: worst |mean_of_ratios(pooled) - log/contact_share.txt(pooled)| = {worst_a2_deviation:.3e}")
 
-        plot_optimizer_run_system(overview_dir, system, by_pair_path, pooled_path)
+        plot_optimizer_run_system(contact_dir, system, by_pair_path, pooled_path)
 
-    provenance_path = overview_dir / "contact_share_provenance.json"
+    provenance_path = contact_dir / "contact_share_provenance.json"
     provenance_path.write_text(json.dumps(provenance, indent=2, default=str))
     print(f"Wrote {provenance_path}")
 
 
-def plot_optimizer_run_system(overview_dir, system, by_pair_path, pooled_path):
+def plot_optimizer_run_system(contact_dir, system, by_pair_path, pooled_path):
     if plt is None:
         print("matplotlib not available -- skipping figures")
         return
@@ -900,7 +905,7 @@ def plot_optimizer_run_system(overview_dir, system, by_pair_path, pooled_path):
         ax.set_ylabel(ylabel)
         ax.set_title(title)
         fig.tight_layout()
-        fig.savefig(overview_dir / out_name, dpi=180)
+        fig.savefig(contact_dir / out_name, dpi=180)
         plt.close(fig)
 
     # contact_share_sidechain_sidechain_<System>.png
@@ -927,7 +932,7 @@ def plot_optimizer_run_system(overview_dir, system, by_pair_path, pooled_path):
     ax.set_title(f"{system}: all six bead-pair contact shares, pooled over fit-range windows")
     ax.legend(frameon=False, fontsize=7, loc="center left", bbox_to_anchor=(1.0, 0.5))
     fig.tight_layout()
-    fig.savefig(overview_dir / f"contact_share_all_pairs_{system}.png", dpi=180, bbox_inches="tight")
+    fig.savefig(contact_dir / f"contact_share_all_pairs_{system}.png", dpi=180, bbox_inches="tight")
     plt.close(fig)
 
     # contact_share_<pair>_<System>.png x6
@@ -942,18 +947,49 @@ def plot_optimizer_run_system(overview_dir, system, by_pair_path, pooled_path):
                f"{token} contact share (%)\n(intermolecular peptide-peptide pairs within 0.65 nm)",
                f"{system}: pooled {token} contact share ({PAIR_WORDS[token]})")
 
-    print(f"Wrote figures for {system} to {overview_dir}")
+    print(f"Wrote figures for {system} to {contact_dir}")
 
 
 # ----------------------------------------------------------------------
 
+def run_replot_mode(args):
+    """Redraw the trajectory-mode figures from contact_share_by_frame.csv,
+    contact_share_last_frame.csv and contact_share_provenance.json already in --out-dir.
+
+    Added 2026-09-13 so existing held-out tests could lose their titles and count figures
+    without re-reading a trajectory. The counts are the integers the trajectory mode wrote,
+    so the drawing is the same one. Nothing but PNGs is written.
+    """
+    out_dir = Path(args.out_dir)
+    provenance = json.loads((out_dir / "contact_share_provenance.json").read_text())
+    frame_numbers, times_ns, rows = [], [], []
+    with open(out_dir / "contact_share_by_frame.csv", newline="") as handle:
+        for row in csv.DictReader(handle):
+            frame_numbers.append(int(row["frame"]))
+            times_ns.append(None if row["time_ns"] in ("", "None") else float(row["time_ns"]))
+            rows.append([int(row[token]) for token in PAIR_TOKENS])
+    counts_matrix = (onp.asarray(rows, dtype=onp.int64) if rows
+                     else onp.zeros((0, len(PAIR_TOKENS)), dtype=onp.int64))
+    last_counts = {}
+    with open(out_dir / "contact_share_last_frame.csv", newline="") as handle:
+        for row in csv.DictReader(handle):
+            if row["pair"] in PAIR_INDEX:
+                last_counts[row["pair"]] = int(row["count"])
+    if set(last_counts) != set(PAIR_TOKENS):
+        raise SystemExit(f"{out_dir}: contact_share_last_frame.csv lacks pairs "
+                         f"{sorted(set(PAIR_TOKENS) - set(last_counts))}")
+    label = args.label or provenance.get("label") or out_dir.parent.name
+    write_trajectory_figures(out_dir, label, provenance.get("bead_types") or {}, frame_numbers,
+                             times_ns, counts_matrix, last_counts, int(provenance.get("stride") or 1))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--mode", choices=["trajectory", "optimizer-run"], required=True)
+    parser.add_argument("--mode", choices=["trajectory", "optimizer-run", "replot"], required=True)
     parser.add_argument("--topology", type=str, help="[trajectory mode] .tpr or .gro topology path")
     parser.add_argument("--trajectory", type=str, help="[trajectory mode] .xtc or .trr trajectory path")
-    parser.add_argument("--out-dir", type=str, help="[trajectory mode] output directory")
-    parser.add_argument("--label", type=str, default=None, help="[trajectory mode] simulation label for figure titles")
+    parser.add_argument("--out-dir", type=str, help="[trajectory and replot modes] output directory")
+    parser.add_argument("--label", type=str, default=None, help="[trajectory and replot modes] simulation label, used in the legend")
     parser.add_argument("--itp", type=str, default=None, help="Explicit FF_cg.itp override for the bead-type subtitle")
     parser.add_argument("--stride", type=int, default=1, help="[trajectory mode] frame stride (default 1, every frame)")
     parser.add_argument("--run-dir", type=str, help="[optimizer-run mode] the run's output directory")
@@ -969,6 +1005,10 @@ def main():
         if not (args.topology and args.trajectory and args.out_dir):
             parser.error("--mode trajectory requires --topology, --trajectory and --out-dir")
         run_trajectory_mode(args)
+    elif args.mode == "replot":
+        if not args.out_dir:
+            parser.error("--mode replot requires --out-dir")
+        run_replot_mode(args)
     else:
         if not args.run_dir:
             parser.error("--mode optimizer-run requires --run-dir")

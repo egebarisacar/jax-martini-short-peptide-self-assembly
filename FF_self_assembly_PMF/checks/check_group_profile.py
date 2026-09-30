@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Is any single ε multiplier actually pinned down by the dimer curve?
-(important.md Q88, reports/parameter_weighting.pdf.)
 
 The singular values say how many *combinations* the target resolves. This says
 what that means for one group at a time. For each group in turn, its multiplier

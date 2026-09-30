@@ -1,6 +1,7 @@
 from pathlib import Path
 import argparse
 import csv
+import hashlib
 import numpy as onp
 import random
 import time
@@ -295,6 +296,53 @@ def parse_pmf_gamma_boost(spec):
     return out
 
 
+# =====================================================================================
+#  DETERMINISTIC RANDOM-NUMBER SEEDS FOR THE RESAMPLE WINDOWS (added 2026-09-12)
+#
+#  WHAT WAS WRONG. templates/ff_{eq,md}.mdp ship `gen_seed = -1` and set no `ld_seed` at
+#  all, so GROMACS drew BOTH from the system clock: the initial Maxwell-Boltzmann
+#  velocities, and the v-rescale thermostat's own stochastic stream. About 55 windows x
+#  21 resamples = 1150 simulations per training, none of them repeatable. The drawn
+#  velocity seed survives only in grompp's mdout.mdp, and measurement on a finished run
+#  found it present in 24 of 24 windows of the NEWEST reference bank and 0 of 24 in every
+#  earlier one. (The .tpr files are all kept and carry the generated velocities, so a bank
+#  can still be re-run from its own .tpr -- what could not be done is rebuilding a
+#  training from scratch and getting the same trajectories.)
+#
+#  ⭐ THIS CHANGES NO PHYSICS. A seed indexes a pseudo-random stream; every value draws
+#  from the same distribution, so no integer is more correct than another. The project
+#  already settled exactly this point for the held-out tests -- campaigns/campaign_tests.sh
+#  says so in its own header -- and moved them off `gen_seed = -1` for the same reason.
+#  The trainings simply never followed.
+#
+#  ⚑⚑ WHY NOT ONE FIXED SEED FOR EVERY RESAMPLE. That would make successive reference
+#  banks CORRELATED, and the effective-sample-size diagnostic measures within-bank overlap
+#  only -- between-bank correlation would be completely invisible to it while quietly
+#  shrinking the independent sampling the whole training rests on. The iteration label is
+#  therefore part of the key, so every bank draws its own independent stream.
+#
+#  ⚑⚑ WHY NOT Python's built-in hash(). It is SALTED PER PROCESS for str (PYTHONHASHSEED),
+#  so it is not reproducible across runs -- which is the one property this function exists
+#  to provide. blake2b is deterministic everywhere.
+#
+#  ⭐ WHY THE RUN NAME IS DELIBERATELY NOT IN THE KEY. Every unit of the four-shape
+#  campaign trains against the SAME two-molecule system, FFdimer. Leaving the run name out
+#  means that system draws identical velocity streams in every unit, so the dimer half of
+#  the loss is literally the same function in all of them and any difference in the trained
+#  parameters comes from the 80-molecule half alone. ⚑ The synchronisation is exact only at
+#  iteration 0, where every run resamples; later resamples are triggered by each run's own
+#  effective sample size and do not line up.
+#
+#  RANGE. [0, 2147483646], i.e. a non-negative 31-bit integer, so it can never collide with
+#  GROMACS's own -1 sentinel meaning "draw one for me".
+# =====================================================================================
+def derive_mdp_seed(*parts, tag="gen"):
+    """A reproducible replacement for GROMACS's `gen_seed = -1`, from the window's identity."""
+    key = "|".join(str(part) for part in parts) + "|" + str(tag)
+    digest = hashlib.blake2b(key.encode("utf-8"), digest_size=8).digest()
+    return int.from_bytes(digest, "big") % 2147483647
+
+
 def resolve_pmf_gamma(grid_fit, dimer_block, args, system_name):
     """Per-point weights for the PMF residual: gamma_m in L = sum_m gamma_m * huber(r_m).
 
@@ -466,7 +514,7 @@ NONBONDED_FILE_NAME = "martini_v3.0.0.itp"
 # 72/54/36/36 g/mol, normalized to BB=1): pull-group-weights = 1/m_i so
 # GROMACS's mass-weighted COM machinery collapses to a plain geometric
 # centroid (plan_FF_PMF.md SS6.2/SS9(b)). Verified byte-identical to
-# PMF_prework/pstar_beadswap_validation/preflight/stock/windows/w0p60/umb.mdp.
+# PMF_prework/before_the_optimizer/published_bead_swaps/umbrella_windows/stock/windows/w0p60/umb.mdp.
 FF_M3_PULL_WEIGHTS = "1.000000 1.333333 2.000000 2.000000 1.000000 1.333333 2.000000 2.000000"
 
 
@@ -591,7 +639,7 @@ def resolve_pull_weights(peptide_itp_path, matrix_path, label=""):
 # physics (8 concurrent windows: 15.5s/window with bare mpirun -n 1 vs
 # 0.3s/window calling gmx_mpi directly). Kept False (call gmx_mpi directly
 # with -pin off, no mpirun) to match the already-validated
-# PMF_prework/03_dimer_free_energy/run_dimer_pmf.py::mdrun_cmd. A
+# PMF_prework/binding_free_energy/two_molecule_umbrella/run_dimer_pmf.py::mdrun_cmd. A
 # module-level constant so this cannot silently regress back to mpirun.
 MDRUN_USE_MPIRUN_WRAPPER = False
 
@@ -1163,8 +1211,42 @@ def load_selected_reference_data(analysis_topology, trajectory_path, args, pepti
     )
 
 
+def _pull_coordinate_masked_prev_centroid(positions, box_dimensions, mol_a_indices, mol_b_indices, keep,
+                                          group2_pbc_reference_atom):
+    """The restrained coordinate for a non-default pull-coord1-dim (compute_pull_coordinate's dim)."""
+    start_b = 0
+    if group2_pbc_reference_atom is not None:
+        hits = onp.where(onp.asarray(mol_b_indices) == int(group2_pbc_reference_atom) - 1)[0]
+        if hits.size != 1:
+            raise ValueError(
+                f"pull_group2_pbcatom {group2_pbc_reference_atom} is not an atom of pull group 2 in these frames"
+            )
+        start_b = int(hits[0])
+    n_frames = positions.shape[0]
+    r_values = onp.empty(n_frames, dtype=onp.float64)
+    previous_a = previous_b = None
+    for frame_idx in range(n_frames):
+        box = onp.asarray(box_dimensions[frame_idx, :3], dtype=onp.float64)
+        pos = onp.asarray(positions[frame_idx], dtype=onp.float64)
+
+        def centroid(atom_indices, previous, start):
+            atom_positions = pos[atom_indices]
+            reference = atom_positions[start] if previous is None else previous
+            displacement = atom_positions - reference
+            displacement -= box * onp.round(displacement / box)
+            return reference + displacement.mean(axis=0)
+
+        previous_a = centroid(mol_a_indices, previous_a, 0)
+        previous_b = centroid(mol_b_indices, previous_b, start_b)
+        delta = previous_b - previous_a
+        delta -= box * onp.round(delta / box)
+        r_values[frame_idx] = onp.linalg.norm(delta[keep]) / 10.0
+    return r_values
+
+
 def compute_pull_coordinate(positions, box_dimensions, selection_info, group1_n_molecules=1, group2_n_molecules=1,
-                             group1_molecule_indices=None, group2_molecule_indices=None, axis_projection=None):
+                             group1_molecule_indices=None, group2_molecule_indices=None, axis_projection=None,
+                             dim=None, group2_pbc_reference_atom=None):
     """r_i per frame: the geometric-centre (unweighted) distance between the
     two pull groups -- the same quantity GROMACS's pull-group-weights = 1/m_i
     biases (plan_FF_PMF.md SS6.4). Computed from the SAME position
@@ -1206,6 +1288,12 @@ def compute_pull_coordinate(positions, box_dimensions, selection_info, group1_n_
     (the z-axis index) reproduces that exactly; only Phase 11 callers should
     ever pass it. Every existing caller (dimer, 80-mer) omits this argument
     and is therefore completely unaffected.
+
+    dim (2026-09-15, the torus): GROMACS's pull-coord1-dim. None or "Y Y Y" leaves the
+    path above byte-identical. Any other value drops the components flagged N AND unwraps
+    each group against its previous frame's centroid, as pull-pbc-ref-prev-step-com does,
+    starting group 2 from group2_pbc_reference_atom (GROMACS's 1-based pbcatom). The
+    first-atom unwrap put up to 15 % of a torus window's frames on the wrong image.
     """
     peptide_indices = selection_info["peptide_indices"]
     n_molecules_total = group1_n_molecules + group2_n_molecules
@@ -1235,6 +1323,18 @@ def compute_pull_coordinate(positions, box_dimensions, selection_info, group1_n_
         n_group1_atoms = n_atoms_per_molecule * group1_n_molecules
         mol_a_indices = peptide_indices[:n_group1_atoms]
         mol_b_indices = peptide_indices[n_group1_atoms:]
+
+    if dim is not None:
+        dim_flags = str(dim).split()
+        if len(dim_flags) != 3 or any(flag not in ("Y", "N") for flag in dim_flags):
+            raise ValueError(f"dim must be three of Y/N, got {dim!r}")
+        if dim_flags != ["Y", "Y", "Y"]:
+            if axis_projection is not None:
+                raise ValueError("dim and axis_projection cannot both be given")
+            return _pull_coordinate_masked_prev_centroid(
+                positions, box_dimensions, mol_a_indices, mol_b_indices,
+                onp.array([flag == "Y" for flag in dim_flags]), group2_pbc_reference_atom,
+            )
 
     n_frames = positions.shape[0]
     r_values = onp.empty(n_frames, dtype=onp.float64)
@@ -1666,7 +1766,7 @@ def parse_include_filenames(topology_path):
 
 def format_window_name(centre):
     """0.30 -> "w0p30", 1.05 -> "w1p05" -- matches the frozen-bank naming in
-    PMF_prework/pstar_beadswap_validation/preflight/*/windows/_frames/.
+    PMF_prework/before_the_optimizer/published_bead_swaps/umbrella_windows/*/windows/_frames/.
     """
     return "w" + f"{centre:.2f}".replace(".", "p")
 
@@ -1687,6 +1787,40 @@ def load_dimer_reference(reference_path, grid_fit):
         "w_target": jnp.asarray(data["w_target"], dtype=jnp.float64),
         "tolerance": jnp.asarray(data["tolerance_kJ"], dtype=jnp.float64),
     }
+
+
+def resolve_scale_bounds(scale_lo, scale_hi, previous_params_path=None):
+    """The optional hard bounds on every multiplier s_g: (lo, hi, log_lo, log_hi, inherited).
+
+    ⚑ No bound by default since 2026-09-14 (user; important.md Q147). The [0.70, 1.60] box of
+    plan_FF_PMF.md SS5.2 was one published bead set widened by judgment, and it was never
+    re-derived for the nine-group split. None means no bound on that side, and so do
+    --scale-lo 0 and --scale-hi inf. The clip then runs against -inf/+inf, which returns every
+    finite value unchanged, and bounds_hit.txt stays all False.
+
+    A --continue-opt run keeps the bounds it was started with: a flag that is not given takes
+    the value recorded in the run's own log/params.txt. An explicit flag always wins.
+    """
+    inherited = []
+    if previous_params_path is not None and Path(previous_params_path).is_file():
+        recorded = {}
+        for line in Path(previous_params_path).read_text().splitlines():
+            key, sep, value = line.partition(": ")
+            if sep and key in ("scale_lo", "scale_hi"):
+                recorded[key] = value.strip()
+        if scale_lo is None and recorded.get("scale_lo", "None") != "None":
+            scale_lo = float(recorded["scale_lo"])
+            inherited.append("scale_lo")
+        if scale_hi is None and recorded.get("scale_hi", "None") != "None":
+            scale_hi = float(recorded["scale_hi"])
+            inherited.append("scale_hi")
+    scale_lo = None if scale_lo is None else float(scale_lo)
+    scale_hi = None if scale_hi is None else float(scale_hi)
+    log_scale_lo = float(onp.log(scale_lo)) if scale_lo is not None and scale_lo > 0.0 else float("-inf")
+    log_scale_hi = float(onp.log(scale_hi)) if scale_hi is not None and onp.isfinite(scale_hi) else float("inf")
+    if not log_scale_lo < log_scale_hi:
+        raise ValueError(f"--scale-lo {scale_lo} must be below --scale-hi {scale_hi}")
+    return scale_lo, scale_hi, log_scale_lo, log_scale_hi, inherited
 
 
 def load_ff_targets(targets_dir, args):
@@ -1816,7 +1950,9 @@ def load_ff_targets(targets_dir, args):
                 group_name: float(drift_block.get(group_name, drift_cli_defaults[group_name]))
                 for group_name in GROUP_ORDER
             }
-            bounds_block = temp_data.get("Bounds", {"lo": args.get("scale_lo", 0.70), "hi": args.get("scale_hi", 1.60)})
+            # ⚑ Informational only. No code has ever enforced a YAML "Bounds" block: the clip in
+            # run() reads --scale-lo/--scale-hi alone (resolve_scale_bounds). None when neither names one.
+            bounds_block = temp_data.get("Bounds", {"lo": args.get("scale_lo"), "hi": args.get("scale_hi")})
 
             # Per-system window length (Task 3, code_changes.md 2026-08-12):
             # optional Dimer-block overrides, falling back to the CLI's
@@ -1888,10 +2024,18 @@ def load_ff_targets(targets_dir, args):
                     "pull_group2_molecule_indices": dimer_block.get("pull_group2_molecule_indices"),
                     "pull_geometry": dimer_block.get("pull_geometry", "distance"),
                     "pull_vec": dimer_block.get("pull_vec"),
+                    # 2026-09-11, for the torus arm alone. All three defaults reproduce every
+                    # pre-existing target byte-for-byte; see build_pull_block's own note for
+                    # why a ring needs a ring-radius coordinate AND a flat-bottomed axial
+                    # confinement, and for the two measurements that proved each in turn.
+                    "pull_coord1_dim": dimer_block.get("pull_coord1_dim", "Y Y Y"),
+                    "pull_axial_free": dimer_block.get("pull_axial_free"),
+                    "pull_axial_dim": dimer_block.get("pull_axial_dim", "N Y N"),
                     "jacobian": dimer_block.get("jacobian", "radial"),
                 },
                 "Drift": drift_lambda,
-                "Bounds": {"lo": float(bounds_block["lo"]), "hi": float(bounds_block["hi"])},
+                "Bounds": {side: (None if bounds_block.get(side) is None else float(bounds_block[side]))
+                           for side in ("lo", "hi")},
             }
             sim_specs.setdefault(system_name, {})[temperature] = {
                 "template_dir": template_dir,
@@ -2022,6 +2166,16 @@ def run(args):
         obj_dir.mkdir(parents=False, exist_ok=False)
         last_dir.mkdir(parents=False, exist_ok=False)
 
+    # Optional multiplier bounds (resolve_scale_bounds): none unless a flag gives one, and a resumed
+    # run keeps the ones its own log/params.txt recorded. Resolved here, before params.txt is rewritten.
+    scale_lo, scale_hi, log_scale_lo, log_scale_hi, inherited_bounds = resolve_scale_bounds(
+        args["scale_lo"], args["scale_hi"], (log_dir / "params.txt") if continue_opt else None)
+    args["scale_lo"], args["scale_hi"] = scale_lo, scale_hi
+    print(f"multiplier bounds: [{'none' if scale_lo is None else scale_lo}, "
+          f"{'none' if scale_hi is None else scale_hi}]"
+          + (f", kept from this run's own log/params.txt ({', '.join(inherited_bounds)})"
+             if inherited_bounds else ""), flush=True)
+
     loss_path = log_dir / "loss.txt"
     iter_params_path = log_dir / "iter_params.txt"
     resample_times_path = log_dir / "resample_times.txt"
@@ -2132,10 +2286,7 @@ def run(args):
         [0.0 if group_name in freeze_group_names else 1.0 for group_name in GROUP_ORDER],
         dtype=jnp.float64,
     )
-    scale_lo = float(args["scale_lo"])
-    scale_hi = float(args["scale_hi"])
-    log_scale_lo = float(onp.log(scale_lo))
-    log_scale_hi = float(onp.log(scale_hi))
+    # scale_lo, scale_hi, log_scale_lo and log_scale_hi were resolved above, before params.txt.
 
     timing_fieldnames = [
         "iteration_index",
@@ -2592,10 +2743,13 @@ def run(args):
         extra_mdp_lines="",
         geometry="distance",
         vec=None,
+        dim="Y Y Y",
+        axial_free=None,
+        axial_dim="N Y N",
     ):
         # group1/group2 name+weights, pbcatom, and extra_mdp_lines default to
         # the dimer's original molA/molB single-molecule setup byte-for-byte
-        # (no pbcatom line at all, matching phase0_preflight's own
+        # (no pbcatom line at all, matching before_the_optimizer/fork_design_checks's own
         # reference mdp). Phase 8's 80-mer target overrides them
         # (puller/aggregate, expand_pull_weights(79), group2_pbcatom=40 --
         # required for a large multi-molecule pull group's initial PBC
@@ -2623,11 +2777,45 @@ def run(args):
         if group2_pbcatom is not None:
             pbcatom_lines += f"pull-group2-pbcatom        = {group2_pbcatom}\n"
         vec_line = f"pull-coord1-vec            = {vec}\n" if geometry == "direction" else ""
+
+        # ⚑⚑ dim AND axial_free EXIST FOR ONE SHAPE, THE TORUS, and both defaults reproduce
+        # every pre-2026-09-11 target byte-for-byte. Added 2026-09-11, mirroring the block
+        # PMF_prework/05_assembly_free_energy/run_detach_pmf.py already emits, because the
+        # optimizer re-runs its own windows on every resample: a fix that lives only in the
+        # window-building script would give the TARGET a valid coordinate and the TRAINING an
+        # invalid one, and nothing would report the difference.
+        #
+        # WHY A TORUS NEEDS BOTH, measured twice.
+        #   1. "Y Y Y" makes the locus a SPHERE about the aggregate centre, and a ring's centre
+        #      of mass sits in its own empty hole -- so one value of r is satisfied in the dough,
+        #      in the hole water and above the ring alike. 7 of 9 windows had ZERO peptide
+        #      contacts.
+        #   2. "Y N Y" makes the coordinate the ring RADIUS, whose locus is a CYLINDER, and a
+        #      cylinder of the window radius meets the dough over only about 1 nm of axial
+        #      height. The puller went to the bulk water above the hole, and went further the
+        #      longer it ran -- zero contacts again, while the radius stayed on target.
+        # The second coordinate is FLAT-BOTTOMED on purpose: no force at all within axial_free
+        # nm of the ring plane, restoring beyond it, so it confines the puller without biasing
+        # the radial profile being measured. Measured active 8.9 % of the time.
+        if axial_free is None:
+            ncoords, axial_lines = 1, ""
+        else:
+            ncoords = 2
+            axial_lines = (
+                "pull-coord2-type           = flat-bottom\n"
+                "pull-coord2-geometry       = distance\n"
+                "pull-coord2-groups         = 1 2\n"
+                f"pull-coord2-dim            = {axial_dim}\n"
+                "pull-coord2-start          = no\n"
+                f"pull-coord2-init           = {float(axial_free):.4f}\n"
+                "pull-coord2-rate           = 0.000000\n"
+                f"pull-coord2-k              = {k_umb}\n"
+            )
         return (
             extra_mdp_lines +
             "pull                       = yes\n"
             "pull-ngroups               = 2\n"
-            "pull-ncoords               = 1\n"
+            f"pull-ncoords               = {ncoords}\n"
             f"pull-group1-name           = {group1_name}\n"
             f"pull-group1-weights        = {group1_weights}\n"
             f"pull-group2-name           = {group2_name}\n"
@@ -2636,7 +2824,7 @@ def run(args):
             "pull-coord1-type           = umbrella\n"
             f"pull-coord1-geometry       = {geometry}\n"
             "pull-coord1-groups         = 1 2\n"
-            "pull-coord1-dim            = Y Y Y\n"
+            f"pull-coord1-dim            = {dim}\n"
             f"{vec_line}"
             "pull-coord1-start          = no\n"
             f"pull-coord1-init           = {r0:.4f}\n"
@@ -2645,6 +2833,7 @@ def run(args):
             "pull-pbc-ref-prev-step-com = yes\n"
             "pull-nstxout               = SAMPLE_EVERY\n"
             "pull-nstfout               = SAMPLE_EVERY\n"
+            f"{axial_lines}"
         )
 
     def setup_ff_sim(params, system_name, system_temp, iter_dir, prev_basedir):
@@ -2717,6 +2906,9 @@ def run(args):
                 extra_mdp_lines=dimer_target.get("extra_mdp_lines", ""),
                 geometry=dimer_target.get("pull_geometry", "distance"),
                 vec=dimer_target.get("pull_vec"),
+                dim=dimer_target.get("pull_coord1_dim", "Y Y Y"),
+                axial_free=dimer_target.get("pull_axial_free"),
+                axial_dim=dimer_target.get("pull_axial_dim", "N Y N"),
             )
             # Per-system window length (Task 3): dimer_target already carries
             # this system's own n_eq_steps_per_sim/n_steps_per_sim/
@@ -2726,6 +2918,13 @@ def run(args):
             # n_steps_per_sim/sample_every, which would silently couple
             # every system in the run to whichever one the CLI flags happen
             # to describe.
+            # ⚑ THE SEED KEY IS THE WINDOW'S IDENTITY, and the run name is deliberately
+            # absent from it -- see derive_mdp_seed's own note. iter_dir.name is "iterN",
+            # so every reference bank draws its own independent stream.
+            seed_key = (system_name, sim_spec["temperature_label"],
+                        window["name"], iter_dir.name)
+            # ⚑ eq.mdp and md.mdp get DIFFERENT streams. Sharing one would make the
+            # thermostat of the production run replay the equilibration's own noise.
             utils.fill_template(
                 eq_template_fpath,
                 window_dir / "eq.mdp",
@@ -2733,7 +2932,13 @@ def run(args):
                 sample_every=dimer_target["sample_every"],
                 sym_temp=system_temp,
                 pull_block=pull_block,
+                gen_seed=derive_mdp_seed(*seed_key, tag="eq_gen"),
+                ld_seed=derive_mdp_seed(*seed_key, tag="eq_ld"),
             )
+            # ⚑ gen_seed is INERT in md.mdp -- it carries gen_vel = no and the production
+            # grompp reads its velocities from eq.gro -- but it is written anyway, so the
+            # file is still fully specified if anyone ever flips gen_vel. ld_seed is the
+            # one that matters here: v-rescale is stochastic at every step.
             utils.fill_template(
                 prod_template_fpath,
                 window_dir / "md.mdp",
@@ -2741,6 +2946,8 @@ def run(args):
                 sample_every=dimer_target["sample_every"],
                 sym_temp=system_temp,
                 pull_block=pull_block,
+                gen_seed=derive_mdp_seed(*seed_key, tag="md_gen"),
+                ld_seed=derive_mdp_seed(*seed_key, tag="md_ld"),
             )
 
             window_dirs.append(window_dir)
@@ -2818,6 +3025,8 @@ def run(args):
                 group2_n_molecules=pull_group_target.get("pull_group2_n_molecules", 1),
                 group1_molecule_indices=pull_group_target.get("pull_group1_molecule_indices"),
                 group2_molecule_indices=pull_group_target.get("pull_group2_molecule_indices"),
+                dim=pull_group_target.get("pull_coord1_dim"),
+                group2_pbc_reference_atom=pull_group_target.get("pull_group2_pbcatom"),
             ),
             dtype=jnp.float64,
         )
@@ -3752,7 +3961,8 @@ def run(args):
             updates, opt_state = optimizer.update(grads, opt_state, params)
             params = optax.apply_updates(params, updates)
 
-        # Hard bounds s_g in [scale_lo, scale_hi] (plan SS5.2/SS8.2): project
+        # Optional hard bounds s_g in [scale_lo, scale_hi] (plan SS5.2/SS8.2; none by default since
+        # 2026-09-14, when log_scale_lo/hi are -inf/+inf and this clip changes nothing): project
         # after the step and log every group that hit a bound.
         raw_log_scales = params["lj_groups"]["log_scales"]
         clipped_log_scales = jnp.clip(raw_log_scales, log_scale_lo, log_scale_hi)
@@ -4220,8 +4430,14 @@ def get_parser():
             "logged every iteration as a diagnostic."
         ),
     )
-    parser.add_argument("--scale-lo", type=float, default=0.70, help="Hard lower bound on every s_g")
-    parser.add_argument("--scale-hi", type=float, default=1.60, help="Hard upper bound on every s_g")
+    parser.add_argument("--scale-lo", type=float, default=None,
+                        help="Optional hard lower bound on every s_g. Default: none, since 2026-09-14 "
+                             "(it was 0.70; important.md Q147). 0 also means none. A --continue-opt "
+                             "run keeps the value in its own log/params.txt unless this flag is given.")
+    parser.add_argument("--scale-hi", type=float, default=None,
+                        help="Optional hard upper bound on every s_g. Default: none, since 2026-09-14 "
+                             "(it was 1.60; important.md Q147). inf also means none. A --continue-opt "
+                             "run keeps the value in its own log/params.txt unless this flag is given.")
     parser.add_argument(
         "--freeze-groups",
         type=str,

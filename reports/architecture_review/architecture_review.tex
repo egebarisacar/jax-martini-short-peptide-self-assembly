@@ -53,6 +53,12 @@ three parts. Part~I reports a measurement made during the review, from trajector
 disk, which changes the verdict on several parameter sets. Part~II answers the ten questions that
 were asked. Part~III is the requested audit of the existing reports. No simulation was launched, and
 nothing inside the project directories was modified except the new report folder itself.
+
+\textbf{Trimmed on 13 September 2026, at the author's request.} Proposals for later work were
+removed: training-set additions, ranked plans, the week-by-week schedule and recommendations that
+were not taken up. The material on the dimer shoulder and on contact channel against separation was
+removed too, because neither was used. What remains is measurement, the changes that were made, and
+their record.
 \vspace{3pt}}}
 \end{center}
 
@@ -115,7 +121,7 @@ fitted parameter. A hollow tube has water near bulk density in its lumen. A soli
 
 Both quantities are computed by \rn{radial\_architecture.py}, which reuses the clustering and
 unwrapping functions of the repository's own \rn{analyses/pbc\_aware\_shape.py} so that the two stay
-consistent. Appendix~A gives the method in full.
+consistent. Appendix~\ref{sec:method} gives the method in full.
 
 \subsection*{The four quantities, in plain terms}
 \label{sec:defs}
@@ -494,9 +500,7 @@ correctly. \textbf{That is the azimuthal check doing exactly the job it was adde
 worth noting that without it this row would have been read as a second hollow trained set.
 
 \keybox{One out-of-sample confirmation is not validation, and it should not be presented as such.
-What it does establish is that claim 3 was falsifiable and was given a chance to fail. The stronger
-test is the one in the plan: three seeds of the four-parameter run, where the claim predicts core
-water in all three.}
+What it does establish is that claim 3 was falsifiable and was given a chance to fail.}
 
 \section{Three independent confirmations from the published literature}
 
@@ -610,7 +614,7 @@ at the start and an association free energy in solvent has only two levers.
 an interaction-strength-only search space the cheapest way to deliver it is to weaken solvation and
 strengthen the backbone channel. Both of those changes flatten the bilayer. So the training signal
 and the architecture pull in opposite directions, and nothing in the loss notices. That is the
-mechanism behind the whole campaign's outcome, and Section~T3 turns it into a constraint.}
+mechanism behind the whole campaign's outcome.}
 
 %======================================================================
 \part*{Part II. The ten questions}
@@ -621,9 +625,9 @@ mechanism behind the whole campaign's outcome, and Section~T3 turns it into a co
 
 \infobox{\textbf{Answer.} Not on its own. Plain gradient descent, which is what
 \rn{dimer\_80mer-9p-50iter-sgd} used, fits both training curves worse than its Adagrad twin on every
-measure and produced a solid rod. Levenberg-Marquardt is still worth adding, for a different reason:
-it is the only rule tested whose per-group answer is a statement about the data rather than about
-the update rule. Expect it to change where a run lands and not what the objective can see.}
+measure and produced a solid rod. Levenberg-Marquardt was added for a different reason: it is the
+only rule tested whose per-group answer is a statement about the data rather than about the update
+rule.}
 
 \subsection*{What the comparison actually shows}
 
@@ -722,7 +726,6 @@ Adagrad supplies by accident. Three properties recommend it here.
 \begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
 \item It is invariant under linear reparameterisation, so the per-group answer stops depending on
 whether the training variable is the multiplier, its logarithm, or the well depth in thermal units.
-The whole parameter-weighting report exists because that dependence is currently real.
 \item The damping regularises exactly the directions the data does not resolve. In a direction whose
 singular value is near zero the step is bounded by the damping instead of being proportional to the
 noise in that direction, and seven to eight of nine directions are in that state against the
@@ -828,14 +831,13 @@ losses of 2.52 and 0.72. The cause is not the optimizer: \rn{eq.mdp} sets \rn{ge
 use 20~ns windows, five hundred times longer, and this review does not measure the spread there. What
 the smoke test establishes is that the Levenberg-Marquardt path executes correctly, not that it is
 better; \textbf{a fair comparison needs both rules on the same reference bank at production window
-length}, which is one campaign each and is item 1 of the recommended queue.}
+length}.}
 
 \subsection*{Adam}
 
-Worth one run, and cheap. On the frozen bank Adam reaches the lowest loss of any rule tested, 0.3710
-against Adagrad's 0.4548, and holds the sampling marginally higher. It is a per-coordinate rule, so
-it erases the same per-group information Adagrad does. Use it if the goal is the closest fit to the
-two curves. It is not a route to a different architecture.
+On the frozen bank Adam reaches the lowest loss of any rule tested, 0.3710 against Adagrad's 0.4548,
+and holds the sampling marginally higher. It is a per-coordinate rule, so it erases the same
+per-group information Adagrad does.
 
 \subsection*{The part of the question the optimizer cannot answer}
 
@@ -850,7 +852,7 @@ changes how far each parameter moves and never which way.
 \section{T2. Are the current hyperparameters right?}
 
 \infobox{\textbf{Answer.} The learning rates are sound and were each chosen by measurement. The
-effective-sample floor is the one number worth revisiting, and its cost can be bounded: it caused 12
+effective-sample floor is the number that sets the cost: it caused 12
 of the 22 reference rebuilds in the nine-parameter gradient-descent run, which is 24.6~h of that
 run's 45.9~h. It is also inert for every dimer-only run, where it has never once fired.}
 
@@ -885,7 +887,7 @@ separate counter forces a rebuild every \rn{--max-approx-iters} iterations, curr
 gives 10 rebuilds in 50 iterations. The nine-parameter gradient-descent run took 22, so 12 rebuilds
 are attributable to the sampling trigger, at 7388~s each, which is 24.6~h of its 45.9~h total.
 
-Two observations make this worth testing rather than assuming.
+Two observations bear on it.
 
 \begin{itemize}[leftmargin=1.4em,itemsep=2pt]
 \item \textbf{The floor is inert for the dimer.} Both dimer-only nine-parameter runs took exactly 10
@@ -903,9 +905,7 @@ trigger.} \rn{log/n\_effs.txt} is written after the resample decision, at
 iteration that resampled, that value is computed on the fresh bank and reads exactly 1.0000. In the
 nine-parameter gradient-descent run, 22 of 50 logged entries are exactly 1.0000 for both systems.
 The effective sample fraction that actually triggered the rebuild is never written to disk. Any
-analysis of ``how close to the threshold does this run get'' taken from that file is biased upward.
-The fix is one line: capture the pre-resample \rn{n\_effs} before the second gradient call and log
-both.}
+analysis of ``how close to the threshold does this run get'' taken from that file is biased upward.}
 
 \subsection*{The learning rates}
 
@@ -936,9 +936,7 @@ hyperparameters.
 
 \infobox{\textbf{Answer.} The gap is not a missing free-energy curve. Part~I shows that both
 existing targets are measured on objects that have none of the architecture the answer needs, and
-that the architecture is what separates success from failure. The highest-value additions are
-therefore constraints on the composition and the architecture of the condensed phase. Three of them
-cost no new simulation.}
+that the architecture is what separates success from failure.}
 
 \subsection*{The root cause, measured}
 
@@ -961,132 +959,6 @@ tube and a blob. They are an isotropic droplet and a flattened droplet, both sol
 unhydrated. What was measured is that aspect ratio at fixed solidity does not matter, which is a
 weaker statement than the one recorded.
 
-\subsection*{Candidates, ranked}
-
-\begin{table}[htbp]
-\centering
-\small
-\caption{Ranked by information gained per unit cost. Cost is per optimizer iteration unless stated.
-Every candidate listed transfers to other short peptides; the two rejected rows at the bottom do not.}
-\begin{tabular}{p{4.5cm}p{3.5cm}p{3.4cm}p{2.4cm}}
-\toprule
-Candidate & What it constrains & Cost & Verdict \\
-\midrule
-Backbone-to-backbone contact band & composition of the attraction & zero, already computed & \textcolor{good}{do first} \\
-Solvation anchor replacing the drift prior & the model's own calibration & one short calculation per bead, once & \textcolor{good}{do first} \\
-A periodic bilayer slab instead of the droplet & the hydrated wall itself & about the same as now & \textcolor{good}{the real fix} \\
-An anti-target dimer (GGG or GHK) & forbids global stickiness & one extra two-molecule system & strong \\
-Two-temperature two-molecule curve & splits enthalpy from entropy & twice the cheap system & strong \\
-Experiment-anchored target values & removes an inherited bias & zero, changes numbers only & strong \\
-A panel of two-molecule curves & the transferability claim itself & $n$ times the cheap system & the endgame \\
-\midrule
-Tube crystal-growth curve in the loss & shape, in principle & high & \textcolor{bad}{measured empty} \\
-Shape descriptors in the loss & morphology & high & \textcolor{bad}{closed} \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection*{1. The backbone-to-backbone contact band}
-
-This is the strongest single addition and it is nearly free. The quantity is the fraction of
-intermolecular peptide-peptide contacts that are backbone to backbone, at a 0.65~nm cutoff. It is
-already computed every iteration inside \rn{loss\_fn} by \rn{compute\_contact\_share\_series}, and it
-carries weight zero by an assertion.
-
-Four properties make it usable where a shape target is not. It has no bead-size artifact, because
-the Lennard-Jones size parameter for that pair is 0.470~nm in every force field being compared. It
-is a framewise equilibrium observable of the same biased windows the loss already uses, so it
-inherits the two-molecule curve's own equilibration evidence. It is the observable most directly
-conjugate to the trained parameters, since the quantity conjugate to an interaction strength between
-two bead pools is the number of contacts between those pools. And Part~I shows it predicts the
-architecture, at a correlation of $-0.794$ with the core water fraction across nineteen systems,
-with a clean separation at 9\% that has since been confirmed once out of sample.
-
-Implement it as a one-sided penalty, zero inside 6.9 to 7.3\% and quadratic outside. A band rather
-than a point, because the band is what five independent reference force fields actually span.
-
-\warnbox{State the limitation with the result. This quantity does not separate a tube from a
-shapeless aggregate on its own: Martini~2.1-C sits inside the band at 6.95\% and builds a blob. It
-separates dissolved from sensibly aggregated from over-condensed, and Part~I now adds that above
-about 9\% the aggregate loses its hydrated core entirely. That makes it a necessary condition and a
-guardrail, in the same role aggregation propensity already holds.}
-
-\subsection*{2. A solvation anchor instead of the drift prior}
-
-Every bead type in Martini~3 was assigned by matching free energies of transfer between solvent
-pairs, with reported mean absolute errors of 1.8~kJ/mol for hexadecane to water, 1.8 for octanol to
-water and 2.2 for chloroform to water. That is the calibration the whole model rests on, and it is
-what transferability means in this force field.
-
-The optimizer moves the ring-to-water and backbone-to-water strengths by 10 to 23\% with nothing in
-the loss that notices. Those two groups are precisely the ones the transfer free energies fix. So
-the model is being decalibrated in the one direction where Martini's own validation exists, and the
-only thing resisting it is a quadratic penalty toward the number 1.000.
-
-The published analogue is direct. A coarse-grained protein force field was optimized against
-hydration free energy gradients implemented as a ForceBalance target, chosen precisely because the
-gradient can be evaluated without a full free-energy calculation at every step. The result improved
-the correlation with experimental hydration free energies from $R^2 = 0.104$ to $R^2 = 0.985$. The
-same paper reports that its charged side-chain parameters had to be rejected for overfitting despite
-regularisation, which is worth noting here because the group this optimizer moves most,
-backbone-to-water, is the charged one.
-
-\subsection*{3. Replace the droplet with a periodic bilayer slab}
-
-This is the change that addresses the root cause, and it costs about what the current target costs.
-
-The object to detach a molecule from should have the architecture you want the model to build. A
-closed tube cannot be made with 80 molecules. A flat bilayer can, because it has no curvature and no
-ends. From the measured density of the condensed phase, about 540~\AA$^3$ per molecule, a patch
-periodic in $x$ and $y$ with a wall 20~\AA{} thick and an area of $6 \times 6$~nm needs about 133
-molecules. That is the same order as the present 80 and it removes three problems at once: the shape
-choice disappears, the finite-size curvature of a droplet disappears, and the quantity becomes a
-transfer free energy from a condensed phase into water, which has an experimental counterpart in the
-saturation concentration for any peptide.
-
-The pull coordinate stays exactly what it is now, a distance along the slab normal, so the umbrella
-machinery, the estimator and the analysis need no change.
-
-\subsection*{4. An anti-target, and why it is the transferability lever}
-
-The project's own rules already require GGG and GHK to stay soluble, and the phase that would have
-tested it was removed from the plan and never run. One two-molecule curve for a non-assembling
-peptide is the cheapest system in the design, and it constrains a different combination of groups:
-GGG has no side chain, so its curve responds to backbone-to-water and backbone-to-backbone only.
-
-It needs no precise target either. A one-sided constraint is enough, that the well stays below some
-depth. That sidesteps the question of where an anti-target number would come from, and it directly
-forbids the failure mode the source paper names for Martini~2.1, which over-orders KFD into a fibre
-where experiment finds a disordered aggregate.
-
-\subsection*{5. Two temperatures}
-
-Running the two-molecule curve at two temperatures separates the enthalpy of association from the
-entropy. Matching a free energy at one temperature is a weaker constraint than matching its
-temperature dependence, and coarse-grained models are known to reproduce the free energy while
-getting the split wrong; that is the standard statement of the representability problem, and it
-arises because the effective potential is a potential of mean force and therefore depends on the
-thermodynamic state point. The cost is a factor of two on the cheapest system. Real diphenylalanine
-nanotubes melt, so this also creates the one route to a temperature-dependent validation that is not
-available today.
-
-\subsection*{6. Change where the target numbers come from}
-
-This costs nothing. Martini~2.1-E binds 1.9~kJ/mol more strongly than the experimental saturation
-concentration implies: the measured critical concentration of 2.43~mM gives $-15.2$~kJ/mol, against
-$-17.1$ for that force field and $-6.5$ for stock Martini~3. Training toward Martini~2.1-E therefore
-builds in a known excess, and the source paper states plainly that this force field succeeds on
-diphenylalanine and fails on KFD for the same reason. The 80-molecule target is the one that can be
-re-anchored, because a detachment free energy from a condensed phase is the same class of quantity
-as a transfer free energy from solution.
-
-\subsection*{What to reject, and why the rejection is measured}
-
-A third free-energy curve on a different aggregate shape carries almost no shape information, for
-the reason given at the start of this section: the two shapes that were compared are both solid
-droplets. Extending that comparison to a genuinely hollow seed against a genuinely solid one is the
-experiment that would settle it, and Part~I now provides both structures.
-
 \section{T4. How do you tell a real result from a lucky one?}
 
 \infobox{\textbf{Answer.} Replicate the held-out test, not the training. The training is the
@@ -1107,7 +979,7 @@ Source & Evidence in this project & Replicates needed \\
 \midrule
 Held-out morphology at fixed parameters & peak tube fraction spans 0.02 to 0.55 across the tests with no clean parameter correlate; one run registered a tube in 59 of 1001 frames and none survived to the end & 3 to 5 seeds \\
 Training landing point at fixed settings & two displaced starting points landed 0.030 apart in a range of 0.9, which is 3.3\% & 2, already done \\
-Reference-build scatter within one run & five stock builds of the same two-molecule curve gave depths of 0.021 to 0.867~kJ/mol, mean $0.524 \pm 0.351$, and the second virial coefficient changed sign across them & measured, quote it \\
+Reference-build scatter within one run & five stock builds of the same two-molecule curve gave depths of 0.021 to 0.867~kJ/mol, mean $0.524 \pm 0.351$ & measured, quote it \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1121,8 +993,7 @@ At 120~mg/mL the same force field gave three vesicles, three tubes and four bila
 gave ten vesicles and no tubes.
 
 Two consequences follow. The held-out test is being run at the concentration where the outcome is
-nearest to a coin flip, and moving it to about 384~mM would raise a genuine tube-former's hit rate
-without changing anything else. And a single run at 271~mM cannot distinguish a parameter set that
+nearest to a coin flip. And a single run at 271~mM cannot distinguish a parameter set that
 makes tubes a fifth of the time from one that never does.
 
 \subsection*{A confound in the peak-tube-fraction comparison, and its correction}
@@ -1161,24 +1032,6 @@ One further caution about this classifier. Stock Martini~3, which never aggregat
 in 770 of its 1001 frames, because the minimum tube size is 50 beads, which is 0.78\% of an
 800-molecule system. Counting frames that contain any tube is not a usable statistic at this scale.
 
-\subsection*{The protocol I would adopt}
-
-\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
-\item \textbf{Three seeds per parameter set, minimum.} Same box, same concentration, same length,
-different velocity seed. Report the morphology as a count. The all-atom study of nanotube chirality
-in the literature used 32 realisations for exactly this reason; three is the affordable floor.
-\item \textbf{Score a ranking, not a value.} A shared bias cancels in an ordering and not in a
-number. That argument holds only if every candidate is at the same stage of its own assembly when
-the score is read, so check it: score at many times and require the ordering to hold. Part~I does
-this for four systems and the ordering holds at 18 of 19 sampled times on the corrected measurement.
-\item \textbf{Use held-out targets, not held-out frames.} The tube crystal-growth curve was a
-genuine held-out coordinate and the optimized set overshot its own training reference by 5.4~kJ/mol
-on it. That is the correct shape of a generalisation test.
-\item \textbf{Quote the reference-build scatter with every number.} One protocol build of the
-two-molecule curve carries $\pm 0.351$~kJ/mol on the depth. Any comparison finer than that is
-comparing noise.
-\end{enumerate}
-
 \subsection*{Applied to the two runs this review looked at hardest}
 
 The nine-parameter gradient-descent run is a non-converged snapshot: its gradient norm at iteration
@@ -1191,11 +1044,12 @@ called a result.
 
 \section{T5. The restraint, and what shape to seed}
 
-\infobox{\textbf{Answer.} Take $k = 250$~kJ/mol/nm$^2$ rather than the scan's recommended 50. The
-scan measures how far the aggregate moves and not how long it takes to get there, and its own
-figures show 20 to 50~ns of relaxation while a production window equilibrates for 5~ns. On the
-shape: the seed should be replaced rather than re-chosen, because Part~I shows both existing seeds
-are solid droplets.}
+\infobox{\textbf{Answer.} The restraint scan measures how far the aggregate moves and not how long
+it takes to get there, and its own figures show 20 to 50~ns of relaxation while a production window
+equilibrates for 5~ns. On the shape, Part~I shows both existing seeds are solid droplets.
+\textbf{The restraint the four-shape targets were finally built at, $k = 125$~kJ/mol/nm$^2$, was
+chosen later from a separate screen} (\rn{PMF\_prework/window\_restrain\_4\_shapes/}), not from
+this section.}
 
 \subsection*{What a lighter restraint buys, and what it costs}
 
@@ -1223,9 +1077,9 @@ $k$ (kJ/mol/nm$^2$) & Backbone RMSD & Asphericity & Radial spread & Reading \\
 \midrule
 1000 & 0.69~\AA & $-0.02$ & 5.64~\AA & current, essentially rigid \\
 500  & 0.91~\AA & $-0.02$ & 5.66~\AA & rigid \\
-\textbf{250} & \textbf{1.30~\AA} & $\mathbf{-0.05}$ & \textbf{5.69~\AA} & \textbf{recommended} \\
+250  & 1.30~\AA & $-0.05$ & 5.69~\AA & backbone moves $1.9\times$ as far as at 1000 \\
 100  & 1.96~\AA & $-0.01$ & 5.87~\AA & still inside the band \\
-50   & 2.80~\AA & $-0.04$ & 5.93~\AA & the scan's own recommendation \\
+50   & 2.80~\AA & $-0.04$ & 5.93~\AA & the scan's own choice \\
 25   & 3.88~\AA & $-0.03$ & 6.17~\AA & window spread widens \\
 10   & 6.22~\AA & $-0.11$ & 6.69~\AA & a clear step up \\
 5    & 9.04~\AA & $-0.19$ & 7.18~\AA & a different structure \\
@@ -1244,32 +1098,6 @@ inside the one many-body system that was supposed to be immune to it.
 
 At $k = 250$ the backbone motion is 1.9 times the production value, the shape stays inside the tight
 band, and the relaxation is small enough to complete inside the existing equilibration.
-
-\keybox{\textbf{Pick it by the right criterion.} The reason to loosen the restraint is to make the
-observable carry more information about the parameters, and that is measurable and has never been
-measured. Compute the sensitivity matrix at each restraint strength from the scan's own 27 stored
-window trajectories and compare the singular-value spectra. Choose the value that resolves the most
-independent directions while keeping the shape inside the band. This needs no new simulation and it
-turns a judgement call into a measurement. Whichever value is chosen, re-measure the Martini~2.1-E
-target curve at the same restraint before training against it.}
-
-\subsection*{What shape to seed}
-
-Not a hollow sphere, not a solid sphere, and not a carved tube fragment. The measurement in Part~I
-shows why the question as posed has no good answer: an 80-molecule fragment of a tube is not a tube.
-It is a compact droplet with an asphericity of $+0.014$ and no lumen, and the blob seed beside it
-differs only in aspect ratio.
-
-The recommendation is the periodic bilayer slab of Section~T3. It has the architecture, it has no
-ends and no curvature, it needs about 133 molecules for a $6 \times 6$~nm patch, and the quantity it
-yields is a transfer free energy with an experimental counterpart. It also answers the molecule-count
-worry directly: a transfer free energy from a condensed phase converges with system size far faster
-than a shape does, because it is a surface property rather than a property of the whole object.
-
-If rebuilding the target is not affordable, the cheaper version is to keep the 80-molecule droplet,
-stop describing it as a tube, target it at the experiment-anchored value, and add the contact-share
-band so that the composition of the condensed phase is constrained even though its architecture is
-not.
 
 \section{T6. The layered tube}
 
@@ -1323,13 +1151,9 @@ distinguishes an acceptable layering from an artifact is whether the layers encl
 whether the contact composition sits in the band the aggregating force fields agree on. This run
 fails both tests by the widest margin measured.
 
-\subsection*{What to take from it for future training}
+\subsection*{A frozen aggregate}
 
-The contact-channel constraint of Section~T3 is the direct lesson, because the layering and the
-12.77\% backbone share are the same observation seen two ways, and one of them is already a number
-the optimizer could be held to.
-
-A second, cheaper diagnostic is molecular exchange. An equilibrium aggregate loses and gains
+An equilibrium aggregate loses and gains
 molecules and has a fuzzy surface. The project already has the number that detects the opposite: the
 nine-parameter Adagrad run's apparent diffusion coefficient is 0.0267~nm$^2$/ns against
 Martini~2.1-E's 0.4849, eighteen times slower and the lowest of twenty systems, and its mean squared
@@ -1409,7 +1233,7 @@ That is consistent with the independent finding on record that the correlation b
 prior weight and how far it actually moved is $+0.083$. The prior is not what holds the parameters
 together, and it was not what produced the near-equal movement pattern.
 
-The allocation is the part worth changing.
+Where the penalty falls is the informative part.
 
 \begin{table}[htbp]
 \centering
@@ -1440,72 +1264,33 @@ the three ring-to-ring groups, whose value is fixed at exactly 1.000 for every l
 assignment because the interaction strength is identical across the whole relevant bead family,
 carry 7\% of the penalty between them and drifted to 1.032, 1.094 and 1.157.
 
-\subsection*{What to do}
-
-\keybox{Two changes, and they combine. First, stop asking the prior to discover something written in
-the interaction matrix. For any substitution that keeps the ring beads in the Small size class,
-ring-to-ring, the inner-ring-to-water group and water-to-water are exactly 1.000, for a reason
-readable off two lines of the shipped parameter file. Freeze them. That removes three of ten free
-parameters with a justification checkable in seconds. Second, replace what remains with the
-solvation anchor of Section~T3. A prior centred on 1.000 says ``prefer the old number''. A prior
-centred on the transfer free energy says ``prefer a model that still reproduces the experiment
-Martini was fitted to''.}
-
 A note on the functional form. A squared penalty has zero gradient at zero, so it can never hold a
 parameter at exactly 1.000 against a non-zero data gradient, and measurements on record confirm that
 nine of nine groups move at every prior strength from 0.001 to 2.1. An absolute-value penalty with a
 proximal step can hold groups at exactly 1.000, and when tested it held the wrong ones, because it
 zeroes the columns that buy the least fit and those are precisely the two ring-to-backbone channels
-the physics needs most. Explicit freezing is the better instrument than either.
+the physics needs most.
 
 \section{T8. Should all-atom simulations set the targets?}
 
-\infobox{\textbf{Answer.} Not for targets, and yes for one specific arbitration. There is no
-all-atom nanotube grown from solution to match, and the two all-atom two-molecule references
-disagree by a factor of 8.6, with one disagreeing with itself by 2.9~kJ/mol between its text and its
-own figure caption. The use that pays is a contact-channel decomposition mapped onto the bead
-layout, because that gives a composition target that does not come from Martini~2.1.}
+\infobox{\textbf{Answer.} There is no all-atom nanotube grown from solution to match, and the two
+all-atom two-molecule references disagree by a factor of 8.6, with one disagreeing with itself by
+2.9~kJ/mol between its text and its own figure caption.}
 
-\subsection*{The three uses that pay}
+The all-atom literature classifies pair geometries as head to tail, antiparallel stacked, parallel
+stacked, T-shaped and edge to edge, and reports that the populations shift between dispersed systems
+and the nanotube. Martini~3 has no aromaticity and no directional hydrogen bond, so a bead pair
+cannot make a T-shaped stack at all.
 
-\textbf{1. Contact-channel composition, mapped.} Run one all-atom simulation of diphenylalanine at
-high concentration, map it onto the Martini bead layout, and compute the same six-channel contact
-share the project already computes for every coarse-grained system. That produces a target for the
-composition of the attraction that owes nothing to Martini~2.1, and it speaks directly to the
-systematic finding that every trained set is depleted in the outer-ring-to-backbone channel and
-enriched in backbone-to-backbone. Cost: 50 to 100 molecules for 200 to 500~ns, one system.
-
-\textbf{2. The architecture of the condensed phase.} Part~I's measurement can be applied unchanged
-to an all-atom slab or a hydrated crystal fragment, giving the wall thickness, the layer order and
-the water occupancy that the coarse-grained model should reproduce. That is a direct target for the
-periodic-slab design of Section~T3 and it needs no new analysis code.
-
-\textbf{3. The orientation distribution at contact.} The all-atom literature classifies pair
-geometries as head to tail, antiparallel stacked, parallel stacked, T-shaped and edge to edge, and
-reports that the populations shift between dispersed systems and the nanotube. Use it as a
-limit-setting diagnostic rather than a target, because Martini~3 has no aromaticity and no
-directional hydrogen bond, so a bead pair cannot make a T-shaped stack at all. The honest output is
-a statement of what the coarse-grained model cannot express, which is a thesis result in itself.
-
-The fourth possible use, bottom-up matching of bonded distributions, stays closed while bonded
-parameters and bead sizes are frozen by decision.
-
-\subsection*{Which force field}
-
-For a crystal or aggregate reference, ff14ipq: the all-atom study of diphenylalanine aggregation
-compared it against ff14SB specifically for this molecule and chose it for the lower deviation from
-the crystal's nuclear magnetic resonance structure. For general peptide behaviour in water,
-CHARMM36m with the CHARMM-modified TIP3P water, which is what the unused reference setups in this
-repository were already built for. State the caveat either way: an all-atom force field is itself a
-model, and the two available references for this molecule disagree by a factor of 8.6 on the
-dimerisation free energy. Use all-atom to arbitrate between mechanisms, not to certify a number.
+The all-atom study of diphenylalanine aggregation compared ff14ipq against ff14SB specifically for
+this molecule, and chose ff14ipq for its lower deviation from the crystal's nuclear magnetic
+resonance structure.
 
 \section{T9. Two months left}
 
 \infobox{\textbf{Answer.} You are closer than it feels, and the reason is in Part~I. You have a
 trained Martini~3 parameter set that reproduces the reference architecture, a measurement that shows
-why the others fail, and a cheap quantity that predicts the difference. The plan below finishes that
-story rather than starting a new one.}
+why the others fail, and a cheap quantity that predicts the difference.}
 
 \subsection*{What is already a result}
 
@@ -1534,64 +1319,10 @@ group-instances in 20 runs, no exceptions.
 \end{enumerate}
 
 Together these make a methodological contribution about differentiable force-field optimization that
-does not depend on producing a nanotube. The claim to write is not that continuous optimization
-beats a discrete bead screen. It is that a differentiable optimizer can match its targets exactly and
+does not depend on producing a nanotube. The claim these support is not that continuous
+optimization beats a discrete bead screen. It is that a differentiable optimizer can match its targets exactly and
 still fail, that the failure is an architectural one with a measurable cause, and that the cause is
 visible in a quantity the optimizer already computes and ignores.
-
-\subsection*{The eight weeks}
-
-\begin{table}[htbp]
-\centering
-\small
-\caption{A plan sized to the calendar. Everything in the first two weeks is analysis of data already
-on disk, or one short training run.}
-\begin{tabular}{p{1.7cm}p{7.2cm}p{6.2cm}}
-\toprule
-When & What & Why it earns the time \\
-\midrule
-Week 1 & Three seeds of the held-out test for the four-parameter set; wire \rn{pbc\_aware\_shape.py} and the core-water measurement into \rn{analyze\_800ff\_test.sh} & turns the strongest result in the project from one trajectory into a replicated one \\
-Week 1 & Sensitivity spectra from the restraint scan's stored trajectories, at each restraint strength & turns the restraint choice into a measurement \\
-Week 2 & Re-score every existing test for core water and re-check the peak-tube table at matched sampling & one consistent architecture column for the whole thesis \\
-Weeks 3--4 & One training run: contact-share band in the loss, ring-to-ring and inner-ring-to-water frozen at 1.000, backbone-to-backbone frozen, four to five free parameters & tests the mechanism Part~I identifies, at the parameter count the data supports \\
-Week 5 & Its held-out test, three seeds & same standard as week 1 \\
-Weeks 6--8 & Writing, with the transferability panel as the closing chapter if time allows & a thesis is written, not run \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection*{The chemistry idea}
-
-The chemistry answer to ``why can this model not build the right object'' is in the papers on your
-disk, and it is not about interaction strengths.
-
-The order in a diphenylalanine nanotube comes from a directional hydrogen bond between the charged
-termini, six per helical turn, with a distinct bond linking one layer to the next. Martini~3
-represents each backbone as one spherical bead with a point charge and no direction. No assignment
-of interaction strengths can make an isotropic bead prefer one angle over another. The model can be
-made to aggregate as strongly as you like, and the object it builds will be packed by shape and
-charge rather than by hydrogen bonds.
-
-The published fix for the same problem in a neighbouring system is instructive. MA(R/S)TINI~3 added
-two virtual sites to the backbone bead, one standing for the carbonyl acceptor and one for the amide
-donor, interacting only with each other, and tuned their size from 3.4 to 2.8~\AA{} and their
-strength from 2.99 to 4.5~kJ/mol against a dimerisation free energy from umbrella sampling. That is
-the same target you already use, applied to a model with one more degree of freedom.
-
-I am not recommending you build that in eight weeks. I am recommending you state it, because it
-converts the negative half of your result from ``the optimizer did not find the answer'' into ``the
-answer is outside the search space, and here is the measurement that shows the boundary''. Three of
-the four published tube-forming bead sets need a 20.6\% change in a size parameter the optimizer
-cannot touch, and the one set that is reachable by interaction strengths alone reaches a well depth
-of $3.697 \pm 0.214$~kJ/mol against a target of 7.2418. Those two numbers bound the search space
-from outside.
-
-\subsection*{One thing to stop doing}
-
-Stop adding parameters. Ten groups against the two-molecule curve gave a condition number of 2786,
-the worst in the project, and bought no better fit for 50\% more reference rebuilds and 1.65 times
-the wall time. Part~I adds a structural version of the same warning: every run with nine or ten
-trained groups is solid, and the only trained set with the reference architecture has four.
 
 \section{T10. Working setup}
 
@@ -1739,11 +1470,10 @@ read from.
 \item \textbf{Every architecture number is one trajectory.} The measurements in Part~I are ten
 frames of one 1.25~$\mu$s run per system. The frames within a run are correlated, so the quoted
 standard deviations describe the spread within the sampling window and not the run-to-run
-uncertainty. Section~T4 is about exactly this and the recommendation there is the fix.
+uncertainty. Section~T4 is about exactly this.
 \item \textbf{The four-parameter set's architecture is not proof that its parameters cause it.}
 Thirteen trained sets is an observational sample, not an experiment. The relationship in
-Figure~\ref{fig:contact} is a correlation with a mechanism attached, and the falsifiable prediction
-is stated in Section~T9's plan.
+Figure~\ref{fig:contact} is a correlation with a mechanism attached.
 \item \textbf{That set was trained with a since-fixed defect.} Its intermolecular contact filter fell
 back to per-residue identifiers, which was corrected for runs launched from 14~August~2026 onward.
 Its parameters are a valid force field and its held-out test is unaffected, but the route that
@@ -1770,28 +1500,6 @@ crystal-growth number changes.
 
 \textbf{1.1.3 Are the rank numbers right?} Yes, re-checked against an independent geometric
 criterion. Section~\ref{sec:verify}.
-
-\textbf{1.2 Should you run a four-parameter joint campaign with gradient descent and with
-Levenberg-Marquardt?} \emph{Not as the next thing.} The reasoning that four parameters look better
-than nine is sound and Part~I supports it, but three cheaper questions come first, and one of them
-could change the answer.
-
-\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
-\item The four-parameter result is \textbf{one trajectory}. Before spending compute on variants of
-it, spend it on three seeds of the run you already have. If the hollow aggregate is a one-in-three
-outcome, every campaign built on it is built on sand, and three tests cost less than one training.
-\item The comparison is confounded. The four-parameter run is not only smaller; it also ran for 200
-iterations rather than 50, used the older sampling settings, and predates the group that the nine
-carry. Reproducing it with a different update rule changes two things at once.
-\item What Part~I actually identifies is not a parameter \emph{count} but a parameter \emph{region}:
-low backbone-to-backbone contact share and a backbone that stays more hydrophilic than the rings. A
-four-parameter run reaches that region by not having the lever that leaves it. Constraining the
-lever directly is the sharper experiment, and it is item 5 of the plan.
-\end{itemize}
-
-If you do run one, run it with Adagrad first, because the two gradient-descent runs are the two that
-built lamellar stacks and neither converged. Levenberg-Marquardt is now available and is the more
-interesting second run, for the reasons in Section~T1.
 
 \textbf{1.2.1 What is the aggregate axis, and are the ones you found right?} It is the direction of
 the largest eigenvalue of the gyration tensor of the unwrapped largest cluster, that is, the
@@ -1831,14 +1539,6 @@ automatically, and both are written so that a failure cannot abort the five orig
 two to four minutes per 1001-frame trajectory for the pair, against roughly an hour for the descriptor
 suite that precedes them. You do not need to store corrected trajectories; nothing is rewritten and
 the original \rn{md.xtc} is read unchanged.}
-
-\textbf{1.7 What should you aim for, hollowness or elongation?} Both, and in that order. Hollowness
-is the property that distinguishes the reference from every failed trained set, it is the property
-the experimental object has, and it is now measurable without a threshold. Elongation without
-hollowness is a solid rod, which is what the most elongated run in the project turns out to be. The
-practical target is the reference's own pair of values: core water near $0.9\times$ bulk with
-asphericity above 0.5. \textbf{No system in this project has both.} Aim first for the architecture,
-because a hydrated bilayer wall can be rolled into a tube, and a solid rod cannot be hollowed out.
 
 \textbf{1.8 How can you tell the beads are facing the right way without opening PyMOL?} Three numbers
 already computed, all in \rn{aggregate\_architecture.py}'s output.
@@ -1901,8 +1601,7 @@ first and is slowed first. That is the finding: the rule inverts the loss's own 
 
 \section{On T2, hyperparameters}
 
-\textbf{3.1 The effective-sample floor stays at 0.90.} Understood, and the recommendation is
-withdrawn as a recommendation. The measurement stays on record because it sizes what the choice
+\textbf{3.1 The effective-sample floor stays at 0.90.} Understood. The measurement stays on record because it sizes what the choice
 costs, and because it is the reason the dimer-only runs and the joint runs behave so differently:
 the floor never fires for a two-molecule system.
 
@@ -1928,27 +1627,21 @@ the same problem from the other side by dividing by the curvature.
 \section{On T3, the training set}
 
 \textbf{4.1 The backbone-to-backbone band is diphenylalanine-specific and therefore not
-transferable.} Half agreed, and the objection improves the proposal.
+transferable.} Half agreed.
 
 The \emph{number} 6.9 to 7.3\% is specific to this molecule. It was measured on diphenylalanine and
 there is no reason another peptide's band sits there. What is not molecule-specific is the
-\emph{quantity and its role}: the fraction of intermolecular contacts made by the backbone, used as a
-band rather than a point, is defined for any peptide, and the mechanism behind it, that too much
-backbone-to-backbone attraction removes the amphiphilic contrast that builds a hydrated wall, is a
-statement about surfactants rather than about diphenylalanine.
+\emph{quantity}: the fraction of intermolecular contacts made by the backbone is defined for any
+peptide, and the mechanism behind it, that too much backbone-to-backbone attraction removes the
+amphiphilic contrast that builds a hydrated wall, is a statement about surfactants rather than about
+diphenylalanine.
 
-\infobox{\textbf{The transferable form of the proposal.} Do not carry the number across peptides.
-Carry the recipe: for each peptide, measure the backbone contact share of a force field known to
-build the right morphology for it, and constrain the optimizer to that band. For diphenylalanine you
-already have five such force fields and they agree to 0.13 percentage points. For a new peptide the
-reference costs one 800-molecule simulation. \textbf{And there is a second, genuinely
-peptide-independent version}: rather than a contact share, constrain the \emph{ratio} of
-backbone-to-water to ring-to-water interaction strength, $\varepsilon(\mathrm{BB},\mathrm{W}) /
-\varepsilon(\mathrm{ring},\mathrm{W})$, which is the condition for the backbone to remain the
-hydrophilic end of the molecule. It is computable from the parameters alone, before any simulation.}
-
-The ratio was checked across all fourteen trained sets with a finite aggregate, and the result is
-weaker than a clean separation but useful in one direction.
+A peptide-independent quantity was also checked: the \emph{ratio} of backbone-to-water to
+ring-to-water interaction strength, $\varepsilon(\mathrm{BB},\mathrm{W}) /
+\varepsilon(\mathrm{ring},\mathrm{W})$. It is the condition for the backbone to remain the
+hydrophilic end of the molecule, and it is computable from the parameters alone, before any
+simulation. It was checked across all fourteen trained sets with a finite aggregate, and the result
+is weaker than a clean separation but useful in one direction.
 
 \begin{table}[htbp]
 \centering
@@ -1984,18 +1677,14 @@ water, with no exception, so \textbf{losing the amphiphilic contrast is sufficie
 aggregate}. Keeping it is \emph{not} sufficient to produce a hydrated one: three sets above 1 are
 also completely solid. And the useful signal is not really the sign but the size, because only
 \rn{dimer\_80mer-4p-200iter-adagrad} is meaningfully above 1 at 1.194 while eight of the others sit
-between 1.000 and 1.019, that is, they have kept the contrast only nominally.
-\textbf{So use it as a bound, not as a target}: it is a cheap way to stop the optimizer walking into
-a region where the architecture is impossible, and it does not by itself steer it into the region
-where the architecture happens.}
+between 1.000 and 1.019, that is, they have kept the contrast only nominally.}
 
 \textbf{4.2 The two claims, proved.}
 
 \emph{Claim one: the water groups move by a lot and nothing in the loss objects.} The movement is
 read from the runs' own final multipliers: across the seven joint and dimer-only campaigns examined,
 the three water groups end between 0.766 and 0.939, that is, they move by \textbf{6.1 to 23.4
-per cent}. (Section~T3's earlier ``10 to 23 per cent'' was measured on a smaller set and is corrected
-here.) That nothing objects is a statement about what the loss contains, and the loss contains
+per cent}. (An earlier version of this report gave ``10 to 23 per cent'', measured on a smaller set.) That nothing objects is a statement about what the loss contains, and the loss contains
 exactly two things: the curve residual and the drift prior. There is no observable in it that
 measures hydration. The prior is the only thing resisting, and Part~II Section~T7 measures its
 contribution at 0.1 to 2.8 per cent of each group's gradient. To be precise about the mechanism: the
@@ -2037,55 +1726,10 @@ Martini 3's own calibration error on those free energies is 1.8 to 2.2~kJ/mol. \
 proof: the optimizer is not adjusting a free number, it is moving the beads along the axis the model
 was fitted on, and nothing in the loss records the cost.}
 
-\textbf{4.3 The periodic bilayer slab.}
-
-\emph{4.3.1 What is wrong with it.} Four things, stated plainly. It is a \textbf{new target and a new
-reference measurement}: the Martini 2.1-E curve would have to be re-measured on the same slab, which
-is 24 windows once. A slab has \textbf{no curvature at all}, so it constrains how strongly a molecule
-binds to a wall and says nothing about how tightly that wall wants to bend, which is precisely the
-quantity that separates a tube from a lamellar stack. It \textbf{fixes the architecture by
-construction} rather than testing it, so it can no longer fail in the informative way the present
-droplet does. And a periodic slab \textbf{cannot break up}: it is held together by its own periodic
-images, so a parameter set that would dissolve it is not penalised.
-
-\emph{4.3.2 Why periodic, and why not two parallel slabs?} Periodic in the two in-plane directions
-means the sheet has no edges. An edge is a high-energy line where molecules are exposed differently
-from the interior, and for a patch of only about a hundred molecules the edge holds a large fraction
-of them, so the measurement would be dominated by edge behaviour rather than by the wall. Two
-parallel slabs are a different object: they add a second interface and a slab-slab separation, which
-is another slow coordinate to equilibrate and another thing to choose. One periodic slab is the
-minimal object with a wall and no other degrees of freedom.
-
-\emph{4.3.3 Does a bilayer slab mean exactly zero curvature?} Yes, by construction, and that is both
-its advantage and its limitation. It removes the finite-size curvature of a droplet, where every
-molecule sits on a surface whose curvature is set by how many molecules you happened to use rather
-than by the physics. It replaces it with a defined zero. If you want curvature in the target you need
-a different object, and the honest options are a larger droplet or a genuine tube, both of which cost
-more molecules.
-
-\emph{4.3.4 The transfer free energy and the saturation concentration.} A saturation concentration is
-the concentration at which a peptide in solution is in equilibrium with its own condensed phase.
-Thermodynamically that equilibrium says the free energy of a molecule in solution equals its free
-energy in the aggregate, and the free energy of moving one molecule from the condensed phase into
-water is then $\Delta G = RT\ln(c_{\mathrm{sat}}/1\,\mathrm{M})$. For diphenylalanine the measured
-critical concentration of 2.43~mM gives $-15.2$~kJ/mol at 303~K. \textbf{Pulling one molecule off a
-slab into water measures that same quantity}, so the target value can come from an experiment rather
-than from another force field. Every peptide has a solubility, so every peptide has such a number.
-
-\textbf{4.4 Two temperatures, when everything else is at 303~K.} It is not a problem, and the reason
-is that the second temperature is a \emph{separate} measurement rather than a change to the existing
-one. The 303~K curve stays exactly as it is. A second system at, say, 323~K adds its own windows and
-its own target curve, and the loss gains one more profile, in the same way the 80-molecule curve was
-added alongside the two-molecule one. Nothing about the 303~K prediction changes. What you gain is
-that the difference between the two curves is the entropy of association, which no single-temperature
-target constrains at all. The cost is one more system of the cheap kind. The one caution: the target
-at the second temperature has to be measured under the same protocol at that temperature, so it is
-two campaigns, not one.
-
 \textbf{4.5 The target values.}
 
 \emph{4.5.1 What ``binds 1.9~kJ/mol more strongly'' means.} What binds is one diphenylalanine molecule
-to the condensed phase of its own kind, which is the same quantity as 4.3.4. Converting each
+to the condensed phase of its own kind, which is what a saturation concentration measures. Converting each
 saturation concentration with $\Delta G = RT\ln(c_{\mathrm{sat}}/1\,\mathrm{M})$ at $RT =
 2.5193$~kJ/mol: the experimental 2.43~mM gives $-15.2$~kJ/mol; this project's own measured
 $c_{\mathrm{sat}} \leq 1.14$~mM for Martini 2.1-E gives $-17.1$~kJ/mol; stock Martini 3's
@@ -2094,25 +1738,7 @@ reference force field holds its molecules together somewhat too strongly, by abo
 one unit of thermal energy. Stock Martini 3 is wrong in the same currency by 8.7~kJ/mol in the other
 direction.
 
-\emph{4.5.2 You cannot change the target blindly, and you should not.} Agreed. The recommendation is
-not to substitute a number, it is to \textbf{report both}: keep training against the Martini 2.1-E
-curve, and state alongside every result how far that curve itself sits from the experimental anchor.
-That costs nothing, it is honest, and it makes a run that lands slightly short of the target
-interpretable rather than simply worse. If you later want a target that is not a force field, the
-80-molecule detachment curve is the one to re-anchor, because it is the one whose quantity has an
-experimental counterpart.
-
 \section{On T5, the restraint and the seed}
-
-\textbf{5.1 Would a hollow sphere or a bilayer slab change the recommendation?} Yes, and in a
-specific direction. The restraint recommendation of $k = 250$~kJ/mol/nm$^2$ is set by how fast the
-present object relaxes, and the present object is a solid droplet held rigid. A seed with a genuine
-architecture changes what the restraint is for. On a hollow object the restraint has a second job: a
-lumen is a mechanically fragile feature, and stock Martini 3 will collapse it if the wall is free to
-move. So a hollow seed argues for a \emph{stiffer} restraint than a solid one at the same relaxation
-time, or for restraining only the wall's radial position and leaving the tangential motion free. On a
-periodic slab the argument reverses again, because the slab is held by its own periodic images and
-needs less restraint than either.
 
 \textbf{5.2 Could $k = 1000$ be a reason the backbones came out too sticky?} \emph{It is a plausible
 contributor and it is not the main one, and both halves of that are measurable.} The mechanism you
@@ -2123,26 +1749,7 @@ the backbone channel. But two observations argue it is not the main driver. The 
 which have no restraint anywhere, reach backbone-to-backbone shares of 10.4 to 12.6\%, as high as the
 joint runs, so the excess appears without any restraint at all. And the direction of the backbone
 move is fixed by the starting point rather than by the restraint, as the 117-instance sign census
-shows. \textbf{The clean test costs no new simulation}: recompute the sensitivity of the loss to the
-backbone groups at two restraint strengths using the 27 stored trajectories of the restraint scan. If
-the backbone sensitivity falls sharply as the restraint loosens, the restraint was inflating it.
-
-\textbf{5.3 What test decides between a hollow sphere, a slab and the current droplet?} Run all three
-as \emph{measurements}, not as trainings, which is affordable because each is one iteration.
-
-\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
-\item Build the three seeds at matched molecule count and equilibrate each under the production
-restraint.
-\item For each, run a single-iteration reference build, exactly as the smoke tests do, and compute
-the sensitivity matrix of the detachment curve to the nine groups.
-\item Compare three numbers per seed: how many independent parameter directions the curve resolves,
-the condition number, and whether the architecture survives the equilibration, which
-\rn{aggregate\_architecture.py} now reports directly.
-\end{enumerate}
-
-The seed to keep is the one that resolves the most directions while keeping its architecture. That is
-a measurement rather than a judgement, it uses machinery that already exists, and it costs three
-single-iteration runs.
+shows.
 
 \section{On T6, the layered tube}
 
@@ -2227,15 +1834,9 @@ backbone-to-water, which all three published tube-forming sets move, and essenti
 ring-to-backbone groups, which they move most. \textbf{The prior is spending its budget resisting the
 moves the physics wants and ignoring the ones it does not.}
 
-\textbf{7.3 The case for freezing, with the evidence, and one correction to it.}
+\textbf{7.3 Which groups no bead reassignment can move.}
 
-\warnbox{\textbf{Correction to Part~II.} Section~T7 recommended freezing \rn{S\_ring\_S\_ring},
-\rn{S\_ring\_water} and \rn{water\_water}. Checking each against the shipped interaction file shows
-that \rn{S\_ring\_water} \textbf{does not belong on that list}: it takes six different values across
-the Small apolar beads. The correct third group is \rn{T\_ring\_T\_ring}. The corrected
-recommendation is \rn{S\_ring\_S\_ring}, \rn{T\_ring\_T\_ring} and \rn{water\_water}.}
-
-The argument is that a group whose value is the same for every bead a phenyl ring could be assigned
+A group whose value is the same for every bead a phenyl ring could be assigned
 is not a free parameter: no Martini 3 model can express any value except 1.000 for it, so a trained
 value there is not reportable as a bead assignment and cannot transfer. Read from
 \rn{martini\_v3.0.0.itp}:
@@ -2269,13 +1870,7 @@ from TC1 to TC5, so at fixed bead size those two groups are immovable and only t
 member of each family, SC6 and TC6, differs at all. Water-to-water is immovable because only one
 water bead type is instantiated. Inner-ring-to-water is \emph{not} immovable: it spans 0.789 to 1.256
 across the Small family, and the three published tube-forming sets happen to hold it at 1.000 only
-because all three use SC3 or SC4 in that slot. Freezing the three immovable groups removes three of
-ten free parameters with a justification that can be checked in a text file, and it improves the
-conditioning of a problem the two-molecule curve can only support about four parameters of.}
-
-The tension is worth stating rather than hiding: freezing to the published pattern makes the
-optimizer reproduce the bead-swap family, which gives up part of what a continuous optimizer offers
-over the discrete screen it was built to replace. That is a thesis decision and not a measurement.
+because all three use SC3 or SC4 in that slot.}
 
 \section{On T8, the all-atom question}
 
@@ -2316,7 +1911,7 @@ Bystrov \emph{et al.}, \emph{Nanomaterials} 2023 & all-atom & Uses a ``molecular
 \end{tabular}
 \end{table}
 
-The consequence stands and is worth putting in the thesis: the coarse-grained models are not
+The consequence stands: the coarse-grained models are not
 reproducing an all-atom result, they are reproducing an experimental one, and there is no atomistic
 trajectory of the assembly pathway to validate against.
 
@@ -2366,9 +1961,6 @@ Levenberg-Marquardt section, the literature confirmations, and the corrections l
 Listed together because a reader of the 26~August version needs them.
 
 \begin{enumerate}[leftmargin=1.5em,itemsep=3pt]
-\item \textbf{The freezing recommendation named the wrong third group.} It said
-\rn{S\_ring\_water}; that group takes six different values across the Small apolar beads and is
-therefore movable. The correct third group is \rn{T\_ring\_T\_ring}. Section~7.3 above.
 \item \textbf{The water-group movement range was too narrow.} Reported as ``10 to 23 per cent'',
 measured across all seven campaigns as \textbf{6.1 to 23.4 per cent}.
 \item \textbf{The contact-share correlation needed its exclusion rule stated.} $-0.807$ is over the
@@ -2393,8 +1985,8 @@ gradient-descent run decays and the Adagrad one does --- but the numbers were wr
 \item \textbf{The amphiphilic-ratio claim was too strong.} Section~4.1 first said the ratio
 $\varepsilon(\mathrm{BB,W})/\varepsilon(\mathrm{ring,W})$ separates the hollow set from the solid
 ones. Measured across all fourteen trained sets with a finite aggregate it is \textbf{one-sided}: all
-six below 1.000 are completely solid, but three of the eight above 1.000 are solid too. It is a bound
-worth imposing, not a target, and the corrected table is given in Section~4.1.
+six below 1.000 are completely solid, but three of the eight above 1.000 are solid too. The corrected
+table is given in Section~4.1.
 \end{enumerate}
 
 %======================================================================
@@ -2636,69 +2228,6 @@ so a match to an all-atom distribution would be a coincidence of packing rather 
 The parallel fraction also fails as an architecture predictor: its correlation with core water is
 $+0.022$ over 19 systems.}
 
-\section{The shoulder: what it is, and whether it can be reached}
-
-\begin{figure}[htbp]
-\centering
-\includegraphics[width=0.86\textwidth]{figures/shoulder_explained.png}
-\caption{What a shoulder is and how 8.5~\AA{} was located. Upper: the target curve, with the well at
-6.0~\AA{} and the shoulder at 8.5~\AA. Lower: its slope. \textbf{A shoulder is a local minimum of the
-\emph{slope}, not of the curve} --- a place where the climb out of the well slackens and then steepens
-again. Here the slope falls to 0.780~kJ/mol/nm between 0.983 and 0.825 either side. Reading the
-global slope minimum instead would land in the decaying tail at 12.5~\AA{} and mean nothing.}
-\label{fig:shoulder}
-\end{figure}
-
-Anderson et al.\ assign the shoulder to \emph{one} terminus--terminus contact and the well to
-\emph{two}, so the ratio between them measures how much the second contact is worth.
-
-\begin{table}[htbp]
-\centering
-\small
-\caption{Shoulder against well. A ratio is dimensionless, so it survives the eight-fold disagreement
-between the two all-atom references that makes the absolute depth unusable.}
-\begin{tabular}{lrrrr}
-\toprule
-& well & shoulder & ratio & second contact worth \\
-\midrule
-Martini 2.1-E target & 7.08 @ 6.0~\AA & 4.54 @ 8.5~\AA & \textbf{0.641} & 1.54$\times$ the first \\
-Anderson et al.\ 2018 & 29.29 @ 6.25~\AA & 5.02 @ 9.75~\AA & \textbf{0.171} & 5.83$\times$ the first \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\warnbox{\textbf{The current loss cannot see the shoulder.} Measured at the runs' own landing points,
-the well region (4.5--7.0~\AA, 6 of 21 points, a 28.6\% fair share) absorbs \textbf{68--94\%} of the
-Huber residual, while the shoulder region (7.5--10.5~\AA, 7 points, 33.3\% fair share) gets
-\textbf{4.9--15.4\%}. This is not a weighting bug --- $\gamma$ is uniform --- it is that the errors
-concentrate where the curve is steep. And $\gamma$ is \emph{hardcoded} at \rn{opt\_wet\_m3.py:1763};
-the \rn{gamma:} key already present in every target file is read and ignored. Making it effective is
-about six lines and is the prerequisite for weighting the shoulder.}
-
-\begin{figure}[htbp]
-\centering
-\includegraphics[width=0.80\textwidth]{figures/shoulder_reachability.png}
-\caption{Every logged potential-of-mean-force curve in the project, 1588 of them across 23 runs, each
-one the model's answer at a different point in the grouped-$\varepsilon$ space. Reading them costs
-nothing because every optimizer iteration already writes its own $w(r)$.}
-\label{fig:reach}
-\end{figure}
-
-\keybox{\textbf{The all-atom ratio is reachable, and an earlier version of this report guessed
-otherwise.} It suggested a non-directional bead model might be structurally incapable of that
-cooperativity. Measured: the achieved range is \textbf{0.103 to 0.981}, \textbf{21 of 1588 curves
-reach 0.171 or below}, and \textbf{10 of those also have a well depth inside the 5.50--7.24~kJ/mol
-success band}. The cleanest cluster is \rn{dimer\_80mer-4p-200iter-adagrad} iterations 161--167, at
-ratio 0.136--0.145 and depth 6.13--7.03~kJ/mol --- \textbf{the hollow run passed straight through it}.}
-
-\warnbox{\textbf{But it is not the same feature, and that changes the design.} Those low-ratio curves
-place the shoulder at \textbf{11.5--12.5~\AA}, against 8.5~\AA{} in the target and 9.75~\AA{} in the
-paper. They reach the ratio with a longer-ranged feature. \textbf{A shoulder target must therefore
-constrain the position as well as the ratio, or it will be satisfied by the wrong thing.}
-Optimization trajectories are also a biased sample of the parameter space: they follow gradients of
-the current loss. A ratio absent here would be evidence it is hard to reach, not proof it is
-impossible.}
-
 \section{Why the decomposition shows tens of kJ/mol and the target is seven}
 
 A reasonable objection: the decomposition figure reaches 40~kJ/mol while the whole free-energy well is
@@ -2801,12 +2330,12 @@ being several times shallower than an atomistic one is expected, not an error.
 to this project differ \textbf{8.6-fold}: 29.29~kJ/mol here against 3.4~kJ/mol for CHARMM36. The
 CHARMM36 figure is not a simulation this project owns --- it is a well depth \emph{read off a
 colleague's figure}, quoted at $\pm2$~kJ/mol on a value of 3.4, and the underlying data never arrived.
-There is no CHARMM36 curve, so its shoulder cannot be read now or later.
+There is no CHARMM36 curve.
 This is why \rn{important.md} Q34.5 already forbids anchoring an absolute dimer target on the
-literature, and why the shoulder \emph{ratio} is the more robust thing to aim at.}
+literature.}
 
 %======================================================================
-\part*{Part VI. What a Martini model can express, and three corrections}
+\part*{Part VI. What a Martini model can express, and two corrections}
 \addcontentsline{toc}{section}{Part VI. What the model can express}
 %======================================================================
 
@@ -2848,11 +2377,9 @@ group & rungs & reachable & trained & \\
 \end{tabular}
 \end{table}
 
-\keybox{\textbf{The four groups that stay inside their reachable range are exactly the four
-worth training: ring-to-backbone twice and ring-to-water twice.} The five that leave it are
-exactly the ones to constrain. This replaces the earlier freezing argument with a sharper
-and more general one: \textbf{bound every group to its own reachable range}, and every
-trained value becomes reportable as a bead assignment.}
+\keybox{\textbf{The four groups that stay inside their reachable range are ring-to-backbone twice
+and ring-to-water twice.} The other five leave it. Part~VIII withdraws the reading of this as a
+rule and keeps it as a yardstick for how large a change is.}
 
 \warnbox{\textbf{Two corrections to earlier parts of this report.} The claim that
 ring-to-ring self interaction has \emph{one} rung was wrong: it has \textbf{two}, because
@@ -2866,91 +2393,15 @@ diagonal only. \rn{backbone\_backbone} is the exception: its two beads are disti
 particles carrying $+1$ and $-1$, and Martini~3 ships \rn{Q5p}/\rn{Q5n} precisely so they
 can differ.}
 
-\keybox{\textbf{Where to constrain the backbone, answered exactly.} Every multiplier a bead
+\keybox{\textbf{The edge for the backbone, read exactly.} Every multiplier a bead
 assignment can give \rn{backbone\_backbone} is \textbf{at or below 1.000} --- \rn{Q5} is
 already the strongest charged pairing Martini~3 offers. Every run trains it \emph{above}
-1.000, to as much as 1.216. \textbf{So the bound is $\le 1.000$, and it is not a
-judgement call: it is the edge of what the model can express.}}
-
-\section{Re-weighting the shoulder will not redirect the optimizer to the backbone}
-
-It would be natural to hope that weighting the shoulder region shifts the optimizer from
-the ring channel to the backbone channel, since Anderson et al.\ assign the shoulder to a
-terminus--terminus contact. \rn{analyses/contacts\_vs\_separation.py} tests that directly by
-counting contacts by type in each umbrella window.
-
-\begin{figure}[htbp]
-\centering
-\includegraphics[width=\textwidth]{figures/contacts_vs_separation.png}
-\caption{Contact shares against dimer separation for stock Martini~3. Dotted lines are the
-shares expected from bead counts alone: a molecule is 2 backbone, 2 inner-ring and 4
-outer-ring beads, so a random intermolecular pair gives 6.2\% backbone--backbone and 25\%
-outer--outer.}
-\label{fig:cvs}
-\end{figure}
-
-\warnbox{\textbf{The hope is not supported.} Averaged over the well (4.5--7.0~\AA) the
-backbone--backbone share is 3.53\% and the outer-ring share 34.65\%; over the shoulder
-(7.5--10.5~\AA) they are 4.07\% and 40.62\%. \textbf{The ring channel dominates at every
-separation, and grows more dominant with distance, not less.} Against the random baseline
-the backbone is under-represented everywhere (0.26 to 1.27$\times$, typically 0.6) and the
-outer ring over-represented everywhere (1.2 to 2.1$\times$).
-So $\gamma$ re-weighting changes \emph{which part of the curve shape} is fitted, which is
-worth having. It does \textbf{not} change which interaction channel the optimizer pushes
-on. The lever for the channel is a direct bound on the groups, not a weight on the curve.}
-
-\section{The shoulder position is uncertain; the ratio is not}
-
-Bootstrapping the target's own per-point error, 4000 resamples:
-
-\begin{table}[htbp]
-\centering
-\small
-\caption{Median and 95\% interval under the target's own bootstrap error.}
-\begin{tabular}{lll}
-\toprule
-& median [95\% interval] & \\
-\midrule
-well depth & 7.210 [6.716, 7.774] kJ/mol & tight \\
-well position & 6.000 [5.500, 6.500]~\AA & tight \\
-\textbf{shoulder position} & \textbf{8.000 [6.500, 9.500]~\AA} & \textcolor{bad}{loose} \\
-\textbf{shoulder/well ratio} & \textbf{0.722 [0.527, 0.924]} & usable \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\keybox{\textbf{A shoulder exists in 99.9\% of resamples, but 8.5~\AA{} is good only to about
-$\pm1.5$~\AA{}} --- earlier parts of this report quote it more precisely than the data
-supports. \textbf{The ratio is a different matter}: not one of the 4000 resamples reaches
-Anderson's 0.171, against an interval of [0.527, 0.924]. The claim that the Martini dimer
-is far less cooperative than the atomistic one is therefore safe, and the claim that its
-shoulder sits at 8.5~\AA{} is not. \textbf{Train the ratio; constrain the position only
-loosely, to a window such as 7--10~\AA.}}
-
-\section{$\gamma$ is now a training parameter}
-
-\rn{--pmf-gamma-boost LO:HI:FACTOR} multiplies the per-point weight of every fit point in
-$[LO, HI]$ (nanometres) by \rn{FACTOR} and renormalises, and the \rn{gamma:} key in a target
-file now accepts a full list. Absent both, the weights are uniform and
-\textbf{byte-identical} to every run before 28~August, verified by array comparison. The
-diff removes one line and replaces it in place.
-
-\begin{table}[htbp]
-\centering
-\small
-\caption{Effect of \rn{--pmf-gamma-boost 0.75:1.05:3} on where the residual weight sits.}
-\begin{tabular}{lrr}
-\toprule
-region & uniform & boosted \\
-\midrule
-well, 4.5--7.0~\AA & 28.6\% & 17.1\% \\
-shoulder, 7.5--10.5~\AA & 33.3\% & \textbf{60.0\%} \\
-\bottomrule
-\end{tabular}
-\end{table}
+1.000, to as much as 1.216. \textbf{So $\le 1.000$ is not a judgement call: it is the edge of
+what the model can express.}}
 
 \appendix
 \section{The first replicate seed: composition reproduces, morphology does not}
+\label{sec:replicate}
 
 \rn{dimer\_80mer-9p-50iter-sgd} was re-tested at 800 molecules with a second velocity seed,
 identical parameters and identical starting structure. \rn{eq.mdp} supplies
@@ -3001,54 +2452,7 @@ percolation, to a 0.267 change in asphericity and to a 55 per cent change in len
 structure. Ring separation moved by 0.0013~\AA{} between these two seeds because the bead types are
 identical, which is what it measures.
 
-\part*{Part VII. The channel across every simulation, target geometry, and replicas}
-
-\section{The contact channel, measured on all 34 simulations}
-
-Part V measured the contact channel on one set of stock-Martini-3 umbrella windows. That
-measurement has now been repeated on every simulation this project can reach --- its own
-held-out tests, the six-force-field panel and the external EvalMARTINI3 runs --- with a new
-tool, \rn{analyses/channel\_vs\_distance.py}. It classifies every inter-molecular bead pair
-into the six site pairs and bins it by its actual distance, so it needs no umbrella
-coordinate and runs on an assembled trajectory.
-
-\keybox{\textbf{The random baseline is derived from the bead counts, not typed in.} For the
-8-bead mapping it comes out at 6.25\% for backbone/backbone and 25.00\% for outer-ring/outer-ring,
-matching the hand calculation exactly. Each channel's share also returns to its own baseline
-by about 10~\AA, as it must once the pairs are uncorrelated --- two checks the figure passes
-that were predictable from outside the code.}
-
-\begin{figure}[htbp]
-\centering
-\includegraphics[width=\textwidth]{figures/channel_vs_distance_all.png}
-\caption{Channel share divided by that channel's own random baseline, in the two regions the
-dimer curve is read at, over 34 simulations. Left: outer ring with outer ring. Right:
-backbone with backbone.}
-\label{fig:channelall}
-\end{figure}
-
-\begin{table}[htbp]
-\centering
-\small
-\caption{Channel enrichment over random, 34 simulations.}
-\begin{tabular}{lrr}
-\toprule
-& well, 4.5--7.0~\AA & shoulder, 7.5--10.5~\AA \\
-\midrule
-outer ring over-represented & \textbf{34 / 34} (1.07--1.52$\times$) & returns to about 1.0 \\
-backbone under-represented & \textbf{33 / 34} (0.61--1.03$\times$) & only 11 / 34 (0.73--1.09$\times$) \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\keybox{\textbf{The conclusion of Part V survives, with one refinement.} The ring channel is
-over-represented at the well in every single simulation measured, and the backbone is
-under-represented at the well in 33 of 34. \textbf{So no re-weighting of the free-energy curve
-can hand the optimizer a backbone-dominated well: there is no distance at which the backbone
-dominates.} The refinement is that the backbone does gain with distance, rising from
-0.61--1.03$\times$ random at the well to 0.73--1.09$\times$ at the shoulder --- the direction
-Anderson et al.\ predict. It reaches parity with random and stops there; it never overtakes
-the ring channel.}
+\part*{Part VII. Target geometry and replicas}
 
 \section{Why 80 molecules cannot be a vesicle, and what the target size really controls}
 
@@ -3082,8 +2486,9 @@ closed shell at that radius would need about 180 peptides, and it has 80 --- \te
 cent of what a shell requires}. The molecules cannot form a wall, so they fill the middle.
 \textbf{The target's morphology is set by its size.}}
 
-\warnbox{\textbf{This compounds the tube-size result.} Section~44 measured that the 80-mer is
-equivalent to 42 molecules per nm, below the 46--83 of every genuinely elongated system. The
+\warnbox{\textbf{This compounds the tube-size result.} A separate measurement,
+\rn{analyses/tube\_cross\_section.py}, found the 80-mer equivalent to 42 molecules per nm, below the
+46--83 of every genuinely elongated system. The
 vesicle arithmetic says the same target is also below the threshold for a closed shell.
 \textbf{Both of the morphologies FF actually forms are out of reach at 80 molecules}, so the
 only structure that target can represent is the one it currently shows.}
@@ -3111,13 +2516,13 @@ anyone.
 \keybox{\textbf{The number of replicas is what matters, and the source paper for this
 project's own bead swaps already sets the standard: four independent simulations per
 condition}, with the error quoted as the standard deviation over $\sqrt{n-1}$. Guo et al.\
-used ten per concentration. This project's first replicate (Section~43) found percolation
+used ten per concentration. This project's first replicate (Appendix~\ref{sec:replicate}) found percolation
 flipping and asphericity moving 0.267 between two seeds of one parameter set, so three
 replicas is the minimum that gives a spread at all, and it is the right change to make.}
 
-\section{Why the trained groups should be bounded: the evidence in one place}
+\section{The case for bounding the trained groups}
 
-The recommendation to bound each group is not a preference. It rests on three measurements.
+The case rested on three measurements. Part~VIII withdraws the first of them as a rule.
 
 \begin{table}[htbp]
 \centering
@@ -3156,14 +2561,6 @@ enforces by failing.
 charged pairing Martini~3 offers. Every run trains it \emph{above}, to 1.216. The bound
 $\le 1.000$ is the edge of the model, not a judgement about chemistry.
 \end{enumerate}
-
-\keybox{\textbf{The recommendation is to bound every group to its own reachable range, not to
-freeze groups.} Freezing was the earlier and cruder version. Bounding leaves the four
-groups that already behave --- the two ring--backbone and two ring--water groups --- entirely
-free, and it makes every trained value reportable as a bead assignment. \textbf{Note which
-four those are: exactly the groups whose trained values already sit inside their ladders.}
-The optimizer is well behaved wherever the model gives it room, and leaves the model wherever
-it does not.}
 
 \part*{Part VIII. What the parameter-count ladder really varies}
 
@@ -3226,7 +2623,7 @@ share to 1.5--1.8 times the reference value; holding it at 1.000 lands nearest t
 9-parameter \rn{sgd} runs are the worst at 12.60 and 12.77\%.}
 
 \warnbox{\textbf{This comparison is legitimate at $n=1$, and the replicate study is what makes
-it so.} Section~43 measured contact shares reproducing to \textbf{0.5 percentage points}
+it so.} Appendix~\ref{sec:replicate} measured contact shares reproducing to \textbf{0.5 percentage points}
 between two velocity seeds of one parameter set, while morphology flipped category. The
 8p--9p gap here is \textbf{2.3--4.8 points}, five to ten times that seed noise.
 \textbf{Composition can be compared at $n=1$; morphology cannot.}}
@@ -3325,16 +2722,15 @@ agrees to 0.002~\AA{} (5.7221 against 5.7215, and 5.7111 against 5.7131). Aggreg
 agrees to 0.24. Five of the six contact channels agree within about one point. \textbf{Splitting
 the rings by bead size changes the parameterisation much more than it changes the result.}
 \textbf{And this is $n=1$.} Contact shares reproduce to 0.5 percentage points per channel
-(Section~43), so summed over six channels the dimer-only gap of 0.82 is inside replicate noise
-and only the dimer$+$80-mer gap of 1.70 is likely outside it. The seeded campaign is what would
-settle it.}
+(Appendix~\ref{sec:replicate}), so summed over six channels the dimer-only gap of 0.82 is inside replicate noise
+and only the dimer$+$80-mer gap of 1.70 is likely outside it.}
 
 \keybox{\textbf{Recommendation: the 4-parameter arm is not needed.} The 8-parameter arm matches
 or beats it on every held-out measure, reaches that result in a quarter of the iterations, and
 the only thing that clearly separates any of these runs is whether \rn{backbone\_backbone} is
 trained --- which both arms already answer the same way.}
 
-\section{Seeded replicates, and which machine should run them}
+\section{Seeded replicates}
 
 Every held-out test so far used \rn{gen\_seed = -1}, which GROMACS resolves from the clock and
 records nowhere a later reader can find. \rn{campaigns/campaign\_tests.sh} fixes the seed
@@ -3342,13 +2738,8 @@ explicitly and runs three replicates per training, in \rn{test\_seed1/2/3}, writ
 \rn{SEED\_PROVENANCE.txt}. \rn{eq.mdp} is the only stage with \rn{gen\_vel = yes}, so that one
 integer fully determines the trajectory.
 
-\keybox{\textbf{On a second machine, move the tests, not the trainings.} A training never
-touches a GPU --- \rn{opt\_wet\_m3.py} runs at \rn{--ray-num-gpus 0} and is CPU-bound --- so
-faster cards buy it nothing. A held-out test is entirely GPU-bound, and there are 57 of them at
-about 6.4~h each. \textbf{The tests are the only part of this project a second machine
-actually shortens.} Each unit is self-contained, so the list can be split by name.}
-
 \section{Method for the new measurements}
+\label{sec:method}
 
 All quantities in Part~I were computed from trajectory files already on disk. No simulation was run.
 The machine was checked before use, with a one-minute load average of 23 of 64 cores and two
@@ -3390,6 +2781,96 @@ $\lambda_g\theta_g/L$, which follows from $L=\sqrt{L_{\mathrm{pmf}}+L_{\mathrm{d
 computable from \rn{log/iter\_params.txt}, \rn{log/loss.txt} and the scheme's own weights.
 Recomputing the total drift penalty this way reproduces \rn{log/drift\_loss.txt} to three decimal
 places, which is the check that the reconstruction is right.
+
+\section{Why the free-energy curves carry a $+2k_{\mathrm B}T\ln r$ term}
+
+Every free-energy curve in this project is reported after adding $2k_{\mathrm B}T\ln r$ to what the
+estimator returns. This section records what that term is, what it changes, and what the literature
+does, because the choice is invisible in the figures for the deep curves and decisive for the
+shallow ones.
+
+\textbf{What the term is.} The measured coordinate is a scalar separation $r$, but the molecules
+live in three dimensions, and the number of configurations at separation $r$ grows with the surface
+of a sphere, $4\pi r^{2}$. That $r^{2}$ is the Jacobian determinant of the transformation from
+Cartesian to spherical coordinates. Writing $P(r)$ for the distribution of the scalar and $w(r)$ for
+the interaction free energy,
+\[
+P(r)\;\propto\;r^{2}\exp\!\big[-w(r)/k_{\mathrm B}T\big],
+\qquad
+-k_{\mathrm B}T\ln P(r)\;=\;w(r)-2k_{\mathrm B}T\ln r .
+\]
+Two molecules that do not interact at all have a flat $w(r)$ and a
+$-k_{\mathrm B}T\ln P(r)$ that falls forever: they are found far apart not because they repel but
+because there is more room out there. At 303~K, $2k_{\mathrm B}T = 5.04$~kJ/mol, and across the
+1.70--4.50~nm fit range the term spans $2k_{\mathrm B}T[\ln 4.50-\ln 1.80] = 4.62$~kJ/mol.
+
+\textbf{Why our estimator needs it.} \rn{observables/pmf.py::local\_mean\_force} implements the
+K\"astner--Thiel umbrella-integration formula, $k_{\mathrm B}T(r-\mu_i)/\sigma_i^{2}-k(r-r_i)$,
+which estimates the free-energy derivative from the \emph{distribution} of the coordinate in each
+window. It therefore returns $-k_{\mathrm B}T\ln P(r)$, with the volume term inside, and
+$+2k_{\mathrm B}T\ln r$ is required to recover $w(r)$. Both forms are stored, as \rn{w\_raw} and
+\rn{w\_jac} in every \rn{pmf\_<label>.npz}.
+
+\textbf{What it changes, measured on the eight production arms.} For a deep well the correction
+moves the depth and leaves the position alone. For a shallow one it decides whether there is a well
+at all.
+
+\begin{center}
+\begin{tabular}{llrrrr}
+\toprule
+Shape & Force field & \multicolumn{2}{c}{$-k_{\mathrm B}T\ln P(r)$} & \multicolumn{2}{c}{$w(r)$} \\
+      &             & $r_{\min}$ & depth & $r_{\min}$ & depth \\
+      &             & (nm) & (kJ/mol) & (nm) & (kJ/mol) \\
+\midrule
+sphere    & Martini 2.1-E & 1.919 & 19.27 & 1.919 & 23.33 \\
+vesicle   & Martini 2.1-E & 2.090 & 19.42 & 2.090 & 23.06 \\
+bidisc    & Martini 2.1-E & 3.003 & 12.07 & 3.003 & 13.87 \\
+torus     & Martini 2.1-E & 2.720 & 19.16 & 2.720 & 21.47 \\
+vesicle   & Martini 3     & 2.127 &  1.06 & 2.127 &  4.61 \\
+bidisc    & Martini 3     & 2.796 &  2.08 & 2.796 &  4.25 \\
+torus     & Martini 3     & 2.655 &  2.00 & 2.489 &  4.51 \\
+\textbf{sphere} & \textbf{Martini 3} & \textbf{4.600} & \textbf{0.66} & \textbf{2.330} & \textbf{1.84} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The last row is the one that matters. Uncorrected, the sphere in Martini~3 has its global minimum at
+4.600~nm, the outer edge of the trusted range: the curve says the molecule prefers to be as far away
+as possible, which is to say there is no binding. Corrected, it has a 1.84~kJ/mol well at 2.330~nm.
+The weaker the interaction, the more the volume term dominates, and Martini~3's sphere is the
+weakest of the eight at 1.84~kJ/mol.
+
+\textbf{The convention has a name, and both are in use.} The adaptive-biasing-force tutorial of
+Comer, H\'enin and Chipot distinguishes a \emph{probabilistic} convention,
+$\Delta G=-k_{\mathrm B}T\ln P(\xi)$, from a \emph{classical} convention defined through the radial
+distribution function, and gives the conversion as adding $2k_{\mathrm B}T\ln d$. It also records the
+symptom seen here: the classical convention plateaus at large separation where the probabilistic one
+decreases monotonically. Everything this project reports is in the classical convention.
+
+\textbf{Two precedents on this exact molecule.} Jeon, Mills and Shell (\emph{J.~Phys.\ Chem.\ B}
+\textbf{117}, 3935, 2013) compute the diphenylalanine dimerisation free energy from $g(r)$ and state
+that ``the ideal (i.e., noninteracting) part of the free energy, $-k_{\mathrm B}T\ln 4\pi r^{2}$, is
+subtracted from the curves shown'' -- the same term, the same molecule, and the same name for it
+that this section uses. They report a broad minimum near 6~\AA. Anderson, Lake and McCullagh
+(\emph{J.~Phys.\ Chem.\ B} \textbf{122}, 12331, 2018) add no such term, and their curve nevertheless
+has a global well at 6.25~\AA{} inside a 3--17.5~\AA{} range, which a probabilistic curve cannot
+have. They are in the classical convention too: they integrate the measured physical mean force,
+which returns $w(r)$ directly.
+
+\textbf{A correction to this repository's own comment.} \rn{observables/pmf.py} offers
+\rn{jacobian="none"} for a directional pull off a flat growth face, where the accessible solid angle
+does not grow as $r^{2}$, and that reasoning is sound. Its parenthetical support, that Anderson
+\emph{et al.} ``apply no such term either'', is true but does not carry the argument: they omit the
+term because their estimator does not contain it, not because a centre-to-centre separation does not
+need one. The comment has been amended.
+
+\textbf{What is still open.} Both literature precedents are \emph{dimers}, two free molecules, where
+$4\pi r^{2}$ is exact. Detaching a monomer from an 80-molecule aggregate is not that case: the
+aggregate blocks part of the sphere, so $r^{2}$ overstates the volume element, most severely at
+small $r$. A search of the literature found no treatment of the restricted-solid-angle case for
+aggregate-monomer detachment, and no measurement of it was attempted here. It affects the size of
+the correction in the inner windows, not whether a correction belongs there. The two-disc arm is
+where this matters most, because its own centre lies in the channel water rather than in material.
 
 \section{Sources outside this repository}
 

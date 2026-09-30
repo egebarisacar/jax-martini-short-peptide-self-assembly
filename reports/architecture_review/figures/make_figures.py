@@ -163,7 +163,7 @@ def arrays(p):
     t = Path(p).read_text()
     return [np.array([float(v) for v in re.split(r"[,\s]+", b.strip()) if v])
             for b in re.findall(r"Array\(\[(.*?)\], dtype", t, flags=re.S)]
-run = FOUT / "dimer_80mer/dimer_80mer-9p-50iter-sgd/log"
+run = FOUT / "dimer_80mer/carved_droplet/dimer_80mer-9p-50iter-sgd/log"
 grads = arrays(run/"grads.txt"); pars = arrays(run/"iter_params.txt")
 loss = [float(x) for x in (run/"loss.txt").read_text().split()]
 n = min(len(grads), len(pars), len(loss))

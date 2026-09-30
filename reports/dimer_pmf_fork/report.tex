@@ -99,12 +99,17 @@ of computer time:
 measurement cannot describe a many-molecule structure. It is step one of four, and each step is
 checked before the next begins.
 
+\textbf{Trimmed on 13 September 2026, at the author's request.} Proposals for later work that were
+not taken up were removed: the list of open questions, a conditional plan for narrowing the success
+band, and a warning about optimising at 800 molecules. The staged design and the step-by-step roadmap
+were kept, because the campaigns that followed were built on them.
+
 \newpage
 \section{Where we were}
 
 \subsection{How the current optimiser works}
 
-\resultfig{../../phase0\_preflight/figures/F1_old_loop.png}{1.0}
+\resultfig{../../PMF\_prework/before\_the\_optimizer/fork\_design\_checks/figures/F1_old_loop.png}{1.0}
 {The current optimisation loop. The blue boxes are the machinery that works well and is being kept.
 The red boxes are where the August measurements found problems.}
 
@@ -134,7 +139,7 @@ simulation'' is retired.
 \textbf{Three: the dimer free energy separates the force fields cleanly.} This is the measurement
 this whole document builds on.
 
-\resultfig{../../phase0\_preflight/figures/F11_campaign.png}{1.0}
+\resultfig{../../PMF\_prework/before\_the\_optimizer/fork\_design\_checks/figures/F11_campaign.png}{1.0}
 {The August dimer measurement: 39 spring-held windows per force field, 150~nanoseconds each,
 0.30 to 2.20~nm. \textbf{Left:} the free energy of two FF molecules as a function of how far apart
 they are. Zero means ``no interaction''. A dip means the molecules prefer to be together.
@@ -159,7 +164,7 @@ Two details from that figure matter later:
 
 \subsection{What a ``window'' is}
 
-\resultfig{../../phase0\_preflight/figures/F3_umbrella_concept.png}{1.0}
+\resultfig{../../PMF\_prework/before\_the\_optimizer/fork\_design\_checks/figures/F3_umbrella_concept.png}{1.0}
 {\textbf{Left:} one window is one short simulation of two FF molecules with a spring holding them at
 a chosen distance. \textbf{Right:} in each window you measure how hard the spring had to pull. That
 tells you the slope of the free-energy curve at that distance. Stitch 31 slopes together and you
@@ -172,7 +177,7 @@ the new one you force them to every separation and simply measure the cost.
 
 \subsection{The new loop}
 
-\resultfig{../../phase0\_preflight/figures/F2_new_loop.png}{1.0}
+\resultfig{../../PMF\_prework/before\_the\_optimizer/fork\_design\_checks/figures/F2_new_loop.png}{1.0}
 {The new loop. Box 5 -- the actual optimisation mathematics -- is unchanged code. Boxes 1, 2, 3, 4
 and 6 change.}
 
@@ -184,7 +189,7 @@ as it is, one window at a time. No new approximation is introduced anywhere.
 
 \subsection{Cost}
 
-\resultfig{../../phase0\_preflight/figures/F10_cost.png}{0.62}
+\resultfig{../../PMF\_prework/before\_the\_optimizer/fork\_design\_checks/figures/F10_cost.png}{0.62}
 {Time to regenerate the reference data once. The vertical axis is logarithmic. This is roughly a
 factor of 50 to 300, and it changes what is possible: repeat runs, error bars from run-to-run
 scatter, and starting-condition checks all become affordable. The August campaign's honest limitation
@@ -253,7 +258,7 @@ The standard tool for turning spring-held windows into a free-energy curve is ca
 integration) that can be. Before trusting it, it was tested against the standard tool on the same
 data.
 
-\resultfig{../../phase0\_preflight/figures/F5_estimator_check.png}{1.0}
+\resultfig{../../PMF\_prework/before\_the\_optimizer/fork\_design\_checks/figures/F5_estimator_check.png}{1.0}
 {\textbf{Left:} the same 39 Martini~3 windows analysed two completely different ways. \textbf{Right:}
 the difference between them, against the 1~kJ/mol protocol uncertainty. Average difference
 0.22~kJ/mol, worst case 0.52~kJ/mol.}
@@ -298,7 +303,7 @@ read: \texttt{SC3/TC3-Q3} is a \emph{marginal} tube-former, so the depth it defi
 \textbf{floor} on what nanotube formation costs, not a value to aim at. The paper's best set is
 permanently outside this work's reach, and that is stated rather than quietly omitted.
 
-\resultfig{../../phase0\_preflight/preflight\_dimer\_pmf.png}{0.92}
+\resultfig{../../PMF\_prework/before\_the\_optimizer/fork\_design\_checks/preflight\_dimer\_pmf.png}{0.92}
 {Four force fields on the same axes. Blue and green both build nanotubes and both have a deep valley
 near 0.6~nm. Red and orange do not build nanotubes and barely have a valley at all. The shaded
 horizontal band marks where the tube-builders sit.}
@@ -432,7 +437,7 @@ strengths?'' Two things have to be true for that to be useful:
 
 The two panels below answer exactly these two questions.
 
-\resultfig{../../phase0\_preflight/figures/F6_sensitivity.png}{1.0}
+\resultfig{../../PMF\_prework/before\_the\_optimizer/fork\_design\_checks/figures/F6_sensitivity.png}{1.0}
 {\textbf{Left -- does it show up?} How far the free-energy curve moves when one interaction family is
 changed by 10\,\% or 30\,\%. The dashed line is the 1~kJ/mol measurement uncertainty.
 \textbf{Right -- what does it cost?} The fraction of snapshots still carrying useful weight after that
@@ -599,7 +604,7 @@ ever learn \emph{the combination} of A and B -- never the two separately. The di
 number, not two. \textbf{This check asks: how many genuinely independent numbers can our dial -- the
 free-energy curve -- tell us about our four knobs?}
 
-\resultfig{../../phase0\_preflight/figures/F7_identifiability.png}{1.0}
+\resultfig{../../PMF\_prework/before\_the\_optimizer/fork\_design\_checks/figures/F7_identifiability.png}{1.0}
 {\textbf{(a)} How each family changes the free-energy curve. \textbf{(b) The problem, demonstrated
 rather than argued}: two genuinely different parameter sets -- ring-to-ring turned up by 24\,\% with
 nothing else touched, and ring-to-backbone turned up by 49\,\% with nothing else touched -- produce
@@ -681,7 +686,7 @@ are the same}: 0.2690 for Martini~2.1-E against 0.2712 for stock Martini~3. Ther
 Worse, a loss term aiming at 0.269 would \emph{penalise} the direction the physics wants, because the
 tube-forming parameter set sits at 0.327.}
 
-\resultfig{../../phase0\_preflight/figures/F15_contact_share.png}{1.0}
+\resultfig{../../PMF\_prework/before\_the\_optimizer/fork\_design\_checks/figures/F15_contact_share.png}{1.0}
 {The second measurement, taken directly from the same simulations. \textbf{Left:} what fraction of the
 contacts between the two molecules are of each type. \textbf{Right:} the ring-to-backbone share alone
 -- Martini~2.1-E and stock Martini~3 are indistinguishable. Cross-check that the quantity is computed
@@ -746,7 +751,7 @@ red bars: \emph{no} pair of families is comfortably determined by the curve alon
 scores 52 -- and three or four families is hopeless. That is precisely why the fork trains two and
 states openly that even their split comes from a deliberate preference rather than from the data.
 
-\resultfig{../../phase0\_preflight/figures/F8_subsets.png}{0.95}
+\resultfig{../../PMF\_prework/before\_the\_optimizer/fork\_design\_checks/figures/F8_subsets.png}{0.95}
 {Every possible choice of which interaction families to train, sorted by how well determined the
 result would be. The horizontal axis is a standard measure of how badly conditioned a fitting problem
 is -- lower is better, and anything to the right of the dashed line means at least one trained
@@ -774,7 +779,7 @@ discarded plus 20~nanoseconds measured per window, run three times -- for stock 
 Martini~3 with the interaction-strength multipliers applied, and for Martini~2.1-E. Bead types are
 stock Martini~3 throughout; only the interaction strengths differ.
 
-\resultfig{../../phase0\_preflight/figures/F13_pstar.png}{1.0}
+\resultfig{../../PMF\_prework/before\_the\_optimizer/fork\_design\_checks/figures/F13_pstar.png}{1.0}
 {Direct simulation under the protocol the new fork will use. All three force fields get identical
 treatment, so the comparison is clean. \textbf{Right:} the shaded band is the success criterion
 established in check two.}
@@ -783,7 +788,7 @@ established in check two.}
 
 \keybox{\input{pstar_key.tex}\unskip}
 
-\resultfig{../../phase0\_preflight/figures/F14_windows.png}{1.0}
+\resultfig{../../PMF\_prework/before\_the\_optimizer/fork\_design\_checks/figures/F14_windows.png}{1.0}
 {Sampling quality, checked rather than assumed. \textbf{Left:} how far the spring was stretched in
 each window -- this quantity, multiplied by the spring stiffness, \emph{is} the slope of the
 free-energy curve. Where the two force fields differ, the curves differ. \textbf{Right:} the width of
@@ -796,7 +801,7 @@ properly with none wasted.}
 
 \subsection{What the parameters are}
 
-\resultfig{../../phase0\_preflight/figures/F4_molecule_groups.png}{1.0}
+\resultfig{../../PMF\_prework/before\_the\_optimizer/fork\_design\_checks/figures/F4_molecule_groups.png}{1.0}
 {One FF molecule is eight coarse-grained beads: two charged backbone beads and six side-chain beads
 making up the two phenyl rings. Two molecules can touch in three ways. The optimiser does not change
 individual interaction strengths -- it multiplies whole families of them by one number. Today three
@@ -854,7 +859,7 @@ Three consequences follow, and all three are visible in the measurements:
       makes the \emph{whole molecule} stick in a definite arrangement.
 \end{enumerate}
 
-\resultfig{../../phase0\_preflight/figures/F16_physical_meaning.png}{1.0}
+\resultfig{../../PMF\_prework/before\_the\_optimizer/fork\_design\_checks/figures/F16_physical_meaning.png}{1.0}
 {The same idea in pictures. Note that in the published fix the change is not invented -- swapping the
 backbone bead from Q5 to Q3, which is what Sasselli \& Coluzza did by hand, \emph{increases} the
 tabulated ring-to-backbone strength from 1.740 to 2.424, a factor of 1.39. We are doing continuously
@@ -972,7 +977,7 @@ costs about 30~minutes.
 
 \subsection{How tightly to fit}
 
-\resultfig{../../phase0\_preflight/figures/F9_tolerance.png}{0.78}
+\resultfig{../../PMF\_prework/before\_the\_optimizer/fork\_design\_checks/figures/F9_tolerance.png}{0.78}
 {Three candidate limits on how tightly the curve should be fitted, at each of the 21 comparison
 points. The protocol uncertainty of 1.0~kJ/mol is always the largest, at every single point.}
 
@@ -1178,7 +1183,7 @@ visited because the springs force it, not because the system chooses to.
 as a function of the two trained numbers, and it can be answered by simply computing it. A 25 by 25
 scan was run:
 
-\resultfig{../../phase0\_preflight/figures/F18_landscape.png}{1.0}
+\resultfig{../../PMF\_prework/before\_the\_optimizer/fork\_design\_checks/figures/F18_landscape.png}{1.0}
 {\textbf{(a)} The loss over the two trained families. Smooth diagonal contours: one valley running
 from lower-right to upper-left. \textbf{(b)} The same square, showing where re-weighting is still
 trustworthy and where the target depth band lies. Star: the best point found in this box. Orange
@@ -1209,12 +1214,7 @@ direction, which is a milder and, importantly, a \emph{visible} problem.}
 
 \subsection{The honest position}
 
-Martini~3's second virial coefficient for two FF molecules is \emph{positive} ($+0.38$~nm$^3$, against
-$-16.9$ for Martini~2.1-E). In plain terms: in Martini~3, two FF molecules in water repel each other
-on balance. That is a necessary condition for assembly that the model currently fails, and no amount
-of many-body physics rescues it.
-
-So: fixing the pair free energy is \textbf{necessary but not sufficient}. It is the right first step
+Fixing the pair free energy is \textbf{necessary but not sufficient}. It is the right first step
 because it is the cheapest well-posed thing to fix, because the measurement demonstrably separates
 force fields that build tubes from ones that do not, and because everything built for it carries
 directly into the next step.
@@ -1222,7 +1222,7 @@ directly into the next step.
 \newpage
 \section{Where this fits}
 
-\resultfig{../../phase0\_preflight/figures/F12_roadmap.png}{1.0}
+\resultfig{../../PMF\_prework/before\_the\_optimizer/fork\_design\_checks/figures/F12_roadmap.png}{1.0}
 {The plan, one step at a time. Each step is checked before the next begins.}
 
 \subsection{Step three: the cheapest system in which ``does it build tubes?'' can honestly be asked}
@@ -1268,23 +1268,16 @@ system & box & total beads & cost \\
 free scientific choice; only the box size costs anything.}
 \end{table}
 
-\keybox{\textbf{Recommendation: 800 molecules in a 17.0~nm box (270~mM), with 600 molecules (203~mM)
-as a second point.} 800 is what the paper documents as tube-forming at this box size for both force
-fields; 600 is its own floor for reporting a Martini~3 tube fraction at all; both sit inside the
-100--400~mM working range it identifies. Both cost \textbf{one third} of the 1200-molecule box --
+\keybox{\textbf{Recommendation, adopted for every held-out test: 800 molecules in a 17.0~nm box
+(270~mM).} 800 is what the paper documents as tube-forming at this box size for both force fields, and
+it sits inside the 100--400~mM working range the paper identifies. It costs \textbf{one third} of the
+1200-molecule box --
 about 5.7~hours per 1.25~microsecond replica on one graphics card, so the four independent replicas
 the paper uses to compute a tube fraction fit on the four cards at once.
 \\[4pt]
 \textbf{Do not go below 600, and do not shrink the box below 17~nm even at matched concentration.}
 The paper measured that 12.5~nm fails.}
 
-\warnbox{\textbf{One warning about optimising at this scale.} If step three shows a gap and the
-temptation arises to optimise directly on the 800-molecule system, note that \emph{aggregation
-propensity must not be the target} -- that is exactly the endpoint-of-a-drifting-trajectory quantity
-this whole document exists to move away from. Use an equilibrium quantity instead: the saturation
-concentration and transfer free energy (measured in August to converge in 200~ns where the cluster
-fraction does not), or the biased assembly free energy along an intermolecular coordination number,
-which is the same kind of object as the dimer curve and so needs no new loss machinery.}
 
 Step two is deliberately designed to need no new code. The cost of pulling one molecule off an
 80-molecule aggregate was already measured in August (16.30~kJ/mol at matched separation, with an
@@ -1296,7 +1289,7 @@ Step three is the real test, and it is genuinely held out: the shape descriptors
 what is being fitted, so comparing the optimised force field's nanotube fingerprint against the
 Martini~2.1-E reference is an honest prediction, not a circular check.
 
-\section{Decisions taken, and what is still open}
+\section{Decisions taken}
 
 \subsection{Decided}
 
@@ -1316,36 +1309,6 @@ Martini~2.1-E reference is an honest prediction, not a circular check.
       Martini~2.1's pairwise binding risks importing that flaw along with the useful behaviour. The
       band is how we take what is useful from Martini~2.1 without adopting its known failure.
 
-      \emph{Where inside the band should we stop? We cannot decide that yet, and we should not
-      pretend otherwise.} Nothing measured so far distinguishes 4.5 from 6.5~kJ/mol -- both are
-      ``bound'', both are between the two reference points. The information that would decide it does
-      not exist at the two-molecule level; it only appears once many molecules are involved. So the
-      honest plan is to \textbf{treat the position inside the band as an output of the next two
-      steps, not an input to this one}:
-
-      \begin{itemize}[leftmargin=1.4em,itemsep=2pt]
-      \item \textbf{Stage one produces a curve, not a point.} Rather than picking one answer, record
-            the whole trajectory of the optimisation: at every round, the depth reached and the two
-            interaction strengths that produced it. That gives a family of candidate parameter sets
-            spread across the band -- one at 4.0, one at 5.0, one at 6.0, and so on -- all of which
-            fit the two-molecule measurement within its tolerance. Save them; the run already logs
-            everything needed.
-      \item \textbf{Step two narrows it.} The many-molecule measurement (pulling one molecule off an
-            80-molecule aggregate, which Martini~2.1-E does at 20.5~kJ/mol) is sensitive to the
-            \emph{split} between the two families, which the dimer is not. Scoring the saved
-            candidates against it -- no re-optimisation needed, just one measurement each -- should
-            eliminate most of the band.
-      \item \textbf{Step three decides it.} The 1200-molecule run under each surviving candidate,
-            scored against the nanotube fingerprint. That is the actual question, and it is the only
-            thing that can answer ``how deep is deep enough''.
-      \end{itemize}
-
-      \textbf{So the band is deliberately wide at this stage, and it is meant to narrow from the
-      outside in.} If it turns out that only 6.5--7.2 builds tubes, we will have learned something
-      real about how much pairwise binding a nanotube needs -- which is itself a publishable
-      statement, and one nobody has measured. If a set at 4.0 already builds tubes, we will have shown
-      that Martini~2.1's stickiness is not necessary. Either way the band shrinks by measurement, not
-      by assumption.
 \item Success criterion: valley depth in the band \textbf{5.5 to 7.2~kJ/mol} -- both ends measured
       directly under one protocol, the lower being the published tube-builder and the upper being
       Martini~2.1-E -- with the curve shape matched inside the tolerance. Not an exact match to
@@ -1391,32 +1354,18 @@ Martini~2.1-E reference is an honest prediction, not a circular check.
       driven below 1~kJ/mol. We deliberately do not. Fitting below the level at which the quantity is
       defined would mean tuning the force field to compensate for our own analysis choices rather
       than for physics. The floor is a guard against that, not just against statistical noise.
-      \\[3pt]
-      If a future measurement narrows the spread -- for example by running the target several times
-      and averaging -- the tolerance should be narrowed with it. It is a measured number, not a
-      preference, and it lives in one field of the configuration file.
-\item The contact balance is \textbf{computed and logged every round but carries no weight} at this
-      stage. It moves into the loss at step two, where it is measured to be informative.
+\item The contact balance is \textbf{computed and logged every round but carries no weight}.
 \item The optimisation algorithm, reweighting mathematics, parallelisation and file layout are
       unchanged.
 \end{enumerate}
 
-\subsection{Still open}
-
-\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
-\item Whether to accept the three simulation-setting deviations (recommended) or keep the source
-      papers' settings exactly and re-measure the target under those instead. Either works; the first
-      keeps continuity with all existing dimer measurements.
-\item Compute budget sign-off for the main campaign: roughly 20--25~hours spread over about 60 rounds,
-      using processors rather than graphics cards -- see the next section for why.
-\end{enumerate}
 
 \subsection{Processors or graphics cards? Measured for both system sizes}
 
 This was raised as a question, so it was measured rather than argued -- on the two cards that were
 free at the time, and for \emph{both} of the system sizes this project cares about.
 
-\resultfig{../../phase0\_preflight/figures/F17_gpu.png}{1.0}
+\resultfig{../../PMF\_prework/before\_the\_optimizer/fork\_design\_checks/figures/F17_gpu.png}{1.0}
 {All six numbers measured on this machine on 9 August 2026; nothing here is an estimate.
 \textbf{(a)} One dimer window on its own. \textbf{(b)} All 31 windows together -- what a round of the
 new fork actually has to finish. \textbf{(c)} A single 400-molecule box, for comparison.}
@@ -1549,7 +1498,6 @@ Quantity & Martini 2.1-E & Martini 2.1-C & Martini 3 \\
 \quad depth of the valley (kJ/mol) & $6.59 \pm 0.28$ & $6.51 \pm 0.28$ & $0.41 \pm 0.08$ \\
 \addlinespace
 \multicolumn{4}{l}{\emph{Other equilibrium measurements}} \\
-\quad second virial coefficient (nm$^3$) & $-16.90$ & $-15.82$ & $+0.38$ \\
 \quad saturation concentration (mM) & $\le 1.14$ & $\le 1.71$ & $\ge 77.4$ \\
 \quad cost to pull one molecule off an 80-mer (kJ/mol) & $20.47 \pm 0.21$ & -- & $4.18 \pm 0.13$ \\
 \quad ring-to-backbone contact share (matched aggregate) & 0.1926 & -- & 0.1461 \\

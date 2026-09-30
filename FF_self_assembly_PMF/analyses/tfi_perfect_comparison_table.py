@@ -178,6 +178,18 @@ def write_figure(rows, thresholds, path):
 
 
 def main():
+    # ⛔ SUPERSEDED 2026-08-23 by descriptor_last_frame_tables.py, which emits this
+    # page as tfi_last_frame_comparison_table.{csv,png} with identical columns and
+    # actively deletes this script's old output. Left executable it would now also
+    # be WRONG: it still reads <run>/test, while every cross-run table has read the
+    # three SEEDED held-out tests since 2026-09-07. Refuse rather than write a table
+    # that silently disagrees with its five siblings.
+    raise SystemExit(
+        "tfi_perfect_comparison_table.py is superseded by descriptor_last_frame_tables.py.\n"
+        "Run that instead; it writes tfi_last_frame_comparison_table.{csv,png} with the\n"
+        "same seven columns, averaged over each run's three seeded held-out tests.")
+
+def _unused_main():
     rows, dropped = collect()
     thresholds = threshold_text(rows)
     print(f"{len(rows)} row(s): 6 reference + {len(rows) - 6} optimizer test(s)")

@@ -112,13 +112,24 @@ def main():
     cli = ap.parse_args()
 
     rows = []
-    for folder in ("dimer_only", "dimer_80mer", "prework_and_smoke_test"):
-        base = OUTPUT / folder
+    # ⚑ TWO DIFFERENT DEPTHS, since 2026-09-11. The two training families now hold one
+    # subfolder per 80-molecule target shape, with the runs inside those;
+    # prework_and_smoke_test/ is still flat. The walk below accepts either, and a
+    # directory counts as a run only when it carries log/params.txt. The `folder`
+    # column records the path relative to output/, so a shape is readable off the row.
+    for family in ("dimer_only", "dimer_80mer", "prework_and_smoke_test"):
+        base = OUTPUT / family
         if not base.is_dir():
             continue
-        for run in sorted(base.iterdir()):
-            if not (run / "log/params.txt").exists():
-                continue
+        candidates = []
+        for entry in sorted(p for p in base.iterdir() if p.is_dir()):
+            if (entry / "log/params.txt").exists():
+                candidates.append(entry)
+            else:
+                candidates.extend(sorted(p for p in entry.iterdir()
+                                         if p.is_dir() and (p / "log/params.txt").exists()))
+        for run in candidates:
+            folder = str(run.parent.relative_to(OUTPUT))
             prm = read_params(run)
             scales = last_scales(run) or {}
             trained = sorted(k for k, v in scales.items() if abs(float(v) - 1.0) > 1e-9)

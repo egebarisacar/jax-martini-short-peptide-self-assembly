@@ -1,0 +1,18 @@
+{
+  "label": "m21E_1600_1.25us",
+  "cutoff_A": 7.0,
+  "last_n_frames": 10,
+  "n_ring_pairs": 94851,
+  "mean_centroid_distance_A": 6.065036241678545,
+  "mean_angle_deg": 51.146427675239124,
+  "parallel_lt30_frac": 0.23011881793549885,
+  "tilted_30_60_frac": 0.3681985429779338,
+  "tshaped_gt60_frac": 0.4016826390865674,
+  "isotropic_reference": {
+    "parallel_lt30": 0.134,
+    "tilted_30_60": 0.366,
+    "tshaped_gt60": 0.5,
+    "note": "fractions for randomly oriented planes, where the angle between normals has density sin(theta): 1-cos30, cos30-cos60, cos60-cos90"
+  },
+  "caveat": "Martini 3 ring beads are uncharged and non-directional, so this is packing geometry, not pi-pi electrostatics"
+}

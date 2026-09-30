@@ -155,6 +155,12 @@ original file. Part~\ref{part:superseded} states plainly which of the thirty are
 for their historical record than for their live recommendations; none is proposed for deletion here,
 because that is the user's decision, not this report's.
 
+\textbf{Trimmed on 13 September 2026, at the author's request.} Proposals for later work were
+removed: two unbuilt routes for breaking the lockstep, the v2 report's proposed parameter expansion,
+its bonded and atomistic recommendations, its peptide-by-peptide strategy, its six-stage roadmap and
+the final recommendation of the two strategy reports. The one mention of a dimer shoulder was removed
+as well. What remains is the record of what was measured, built and decided.
+
 % ============================================================================
 \section{The Engine: JAX-Martini}
 \label{part:engine}
@@ -569,8 +575,8 @@ structures cannot simply be under-sized copies of the final motif.
 Anderson, Lake \& McCullagh screened several atomistic force fields against quantum-chemistry dimer
 interaction energies before selecting ff14ipq with explicit TIP3P water for production work, on the
 grounds that the earliest association event is sensitive enough to the reference model that model
-choice itself matters. Their dimer potential-of-mean-force (PMF) calculation shows a shallow shoulder
-and a deeper minimum, both corresponding to head-tail, charge-complementary terminus contacts rather
+choice itself matters. Their dimer potential-of-mean-force (PMF) calculation shows a minimum that
+corresponds to head-tail, charge-complementary terminus contacts rather
 than to a mature, packed aromatic arrangement. Decomposing the free energy confirms this structurally:
 the attractive part of the dimer PMF is dominated by solute--solute electrostatics, solute--solute
 Lennard-Jones is not the early driver, and solvent--solute electrostatics actively opposes dimer
@@ -1338,8 +1344,7 @@ actually optimizes). The one criterion that fails, hollowness, also fails for th
 tube reference itself, for the same documented reason (\S\ref{part:descriptors}): this is a known tool
 limitation at FF's bead spacing, not a structural failure specific to this run.
 
-\subsection{Why a shape loss breaks the lockstep: the covariance argument, and two further routes not
-yet built}
+\subsection{Why a shape loss breaks the lockstep: the covariance argument}
 \label{sec:lockstep-mechanisms}
 
 The strategy report does not leave the lockstep-breaking result of \S\ref{part:strategy} as an
@@ -1361,29 +1366,6 @@ different, the two gradients separate, and the two water scales diverge, exactly
 Table~\ref{tab:aptfi-run}'s divergence row. No reparameterization of the trainable space is required
 for this first mechanism; the shape objective alone supplies the missing distinguishing information.
 
-Two further mechanisms are proposed in the same report but were not built by the date of its own
-9~July~2026 report, and are not implemented in any fork as of the sources consolidated here. Both
-remain open, concrete next steps, not settled results, and are recorded here so a reader
-deciding whether to reopen this line of work does not have to re-derive them.
-
-\textbf{Decouple the confounded group directly.} Split \texttt{backbone\_water} into
-\texttt{charged\_termini\_water} and \texttt{neutral\_backbone\_water}, the same split the v2 strategy
-report proposes independently for chemistry reasons (\S\ref{part:targets}). For FF alone this isolates
-the terminus-hydration knob that must stay high to keep a hollow wall open; the two proposals are
-complementary rather than duplicated, because the covariance mechanism above makes the \emph{objective}
-able to distinguish the two knobs, while this split makes the \emph{parameter space itself} carry the
-distinction explicitly, which starts to matter once longer peptides make ``terminus'' and ``internal
-backbone'' genuinely different beads.
-
-\textbf{Reparameterize as an explicit magnitude and direction.} Rewrite the three log-scales as one
-overall stickiness magnitude $m \geq 0$ and a direction $d$ on the unit simplex, so that shape is
-carried entirely by $d$ and overall cohesion entirely by $m$. Sweeping $d$ at fixed $m$ would map the
-morphology landscape directly, answering with a figure whether different interaction \emph{ratios}
-really do produce different shapes, independent of how sticky the system is overall. The report
-proposes a companion diagnostic script for exactly this sweep and an inequality regularizer that keeps
-the termini scale from dropping low enough to close the lumen. Because this reparameterization is a
-genuine change of coordinates, not a new physical assumption, it would also work as a
-publishable diagnostic in its own right, independent of whether it changes the fork's headline result.
 
 \subsection{The three forks compared, and a risk register for reading any future run}
 
@@ -1475,8 +1457,7 @@ out of strict date order, because they are broader and more exploratory: they su
 short-peptide panel and propose a role-based parameter and target taxonomy that Part~\ref{part:strategy}
 then tested, quantitatively, against real trajectory data for the one case (FF, the tube contrast pair)
 the project has actually built. Reading Part~\ref{part:strategy} first shows what the project measured
-and built; reading this part second supplies the wider roadmap that work sits inside, most of which
-remains unexecuted for any peptide beyond FF.
+and built; reading this part second supplies the wider survey that work sits inside.
 \end{notebox}
 
 \subsection{The May target-research note: a literature-first survey}
@@ -1574,7 +1555,7 @@ mapping theory, and force-field methodology (VOTCA, relative-entropy training, m
 recorded in the note itself as background, not directly actionable, and is not restated here in
 the same detail, matching the note's own priority ranking.
 
-\subsection{The May v2 strategy report: codebase, theory, and a full-panel roadmap}
+\subsection{The May v2 strategy report: codebase and theory}
 
 The second, larger source is a full-length strategy report combining a codebase audit, a synthesis of
 four source papers (the Martini~3 assessment paper, the two all-atom FF papers of
@@ -1614,9 +1595,7 @@ is proposed as a way to distinguish compact, planar, and elongated aggregates wi
 exact morphology template; this is a different normalization from TFI's own asphericity
 (\S\ref{part:descriptors}) but the same underlying idea, computed one descriptor generation earlier.
 
-Table~\ref{tab:taxonomy} restates the report's own taxonomy of target classes by physical scale, the
-organizing structure behind every peptide-specific recommendation in
-\S\ref{sec:panel-strategy} below.
+Table~\ref{tab:taxonomy} restates the report's own taxonomy of target classes by physical scale.
 
 \begin{center}
 \footnotesize
@@ -1645,80 +1624,6 @@ chemistry-sensitive packing metric, and one anti-target layer before it can clai
 resolution instead of collapsing onto one overused scalar.}
 \label{tab:taxonomy}
 
-\subsubsection{The proposed non-bonded parameter expansion}
-
-The report's most consequential single recommendation is that the FF fork's three trainable groups
-(\texttt{aromatic\_ff\_ff}, \texttt{aromatic\_water}, \texttt{backbone\_water}) are structurally
-confounded once the panel extends beyond FF, because one scale factor is being asked to represent more
-than one distinct physical ambiguity at once: \texttt{backbone\_water} conflates charged-terminus
-hydration with neutral mid-backbone hydration, which only differ once a peptide is longer than a
-dipeptide, and the FF-style aromatic bead mask misses the extra aromatic and heteroatom-bearing beads
-Trp- and Tyr-containing peptides carry. Its proposed fix is a staged, role-based expansion to nine named
-groups defined by chemical function rather than by peptide identity: \texttt{aromatic\_aromatic},
-\texttt{aromatic\_water}, \texttt{charged\_termini\_water}, \texttt{neutral\_backbone\_water},
-\texttt{charged\_sidechain\_water}, \texttt{heteroatom\_water}, \texttt{aromatic\_charged},
-\texttt{aromatic\_aliphatic}, and \texttt{aliphatic\_water}, released in four chemistry-staged
-tranches as the panel widens from FF to W/Y-rich dipeptides, to charged tripeptides, to the aliphatic
-and Pro-containing cases.
-
-\begin{notebox}
-\textbf{Two different ``nine groups.''} A reader who encounters both this report's nine role-based
-groups and \texttt{FF\_self\_assembly\_PMF/}'s later nine trainable groups (\texttt{split\_5to9p},
-built 16~August 2026, well after these two sources and outside their date range) should not conflate
-them: they are nine groups of a different kind. This report's nine are a proposed \emph{chemical-role}
-split, intended to widen as the peptide panel widens beyond FF. The PMF fork's actual nine are a
-\emph{bead-size} split of FF's own three ring-facing groups into their Small and Tiny halves, built to
-resolve one identifiability question inside FF alone (\texttt{important.md} Q42), and applied to no
-peptide beyond FF. The role-based expansion this report proposes has not been built for any peptide.
-\end{notebox}
-
-\subsubsection{Bonded parameters and atomistic reference data}
-
-On both remaining questions, the report reaches the same position \texttt{important.md} later records
-as locked decisions (Q1--Q2, Q13); it is stated here in its own reasoning, not restated as settled
-fact. Bonded parameters should stay fixed for the first campaign across most of the panel, because
-top-down morphology losses are local-geometry-blind: many different bonded parameter combinations can
-produce similar high-level assembly statistics, so opening bonded degrees of freedom before the
-non-bonded chemistry is well represented adds an extra, poorly constrained compensation channel rather
-than trustworthy new resolution. FF and PFF (proline-containing) are named as the two justified early
-exceptions, and only once non-bonded rebalancing has already been tried and a residual failure still
-points specifically at local packing registry, aromatic planarity, or backbone spacing. Atomistic
-reference data are not required to start a top-down-only first campaign. DiffTRe only needs a
-differentiable energy model, sampled reference states, framewise observables, and target values, none
-of which must come from atomistic simulation. The report instead recommends a phased introduction: no
-atomistic terms in the first campaign's loss, a minimal atomistic validation set for a handful of
-anchor peptides once the first non-bonded pass shows gains, and atomistic regularizers only if and when
-bonded refinement is opened. Table~\ref{tab:aa-roles} restates the report's own four-role framework for
-when and how atomistic data should enter the project at all, because ``do you need atomistic data'' is
-the wrong question on its own: atomistic data answer different scientific questions depending on which
-role they play, and the right question is which ambiguity a given atomistic dataset would remove.
-
-\begin{center}
-\small
-\begin{tabular}{L{2.4cm}L{4.4cm}L{4.4cm}L{2.7cm}}
-\toprule
-\textbf{role} & \textbf{scientific question answered} & \textbf{best data type} & \textbf{when to use
-it}\\
-\midrule
-no-atomistic bootstrapping & can peptide-aware grouped non-bonded corrections already repair the main
-Martini~3 failure modes? & top-down peptide observables only & first campaign\\
-atomistic as validation & did the optimizer fix the right mechanism, not just find a sticky
-basin? & dimer PMFs, pair RDFs, orientation ensembles & after the first successful top-down gains\\
-atomistic as a weak regularizer & can local geometry be restrained while opening bonded parameters? &
-monomer bond-angle distributions, selected dimer contact geometry & only for targeted bonded
-refinement\\
-atomistic in the main loss & can a small anchor subset be refined against both top-down and bottom-up
-information at once? & carefully curated monomer, dimer, and small-oligomer references & late-stage
-refinement only\\
-\bottomrule
-\end{tabular}
-\end{center}
-\captionof{table}{The four roles atomistic reference data can play (v2 report, Table~7), making explicit
-that a dimer PMF is not a substitute for a mature-aggregate atomistic simulation and a monomer
-bond-angle distribution is not a substitute for an assembly target: each role removes a different
-ambiguity, so the useful question is always ``which ambiguity, with which minimal dataset,'' never a
-blanket yes or no.}
-\label{tab:aa-roles}
 
 The report is equally explicit about how an apparently successful optimization run can still be
 scientifically wrong, naming five distinct kinds of degeneracy any peptide target designer should watch
@@ -1732,137 +1637,6 @@ morphology class; and \emph{chemistry aliasing}, where even a physically meaning
 the optimizer if several distinct mechanisms are fused into one grouped non-bonded scale. It is the same
 aliasing that Part~\ref{part:strategy} later measures directly as the water-scale lockstep.
 
-\subsubsection{The full-panel strategy, condensed into one table}
-\label{sec:panel-strategy}
-
-The v2 report devotes four separate tables to the assessment paper's full seventeen-peptide panel,
-split by chemical class (aromatic zwitterionic dipeptides, aliphatic-aromatic dipeptides, anionic
-aromatic amphiphiles, cationic aromatic tripeptides, negative controls and coassemblies), and
-Part~\ref{part:strategy}'s later report adds one further table of the same kind specifically for the
-subparameters that mislead per peptide. Because the same peptide-by-peptide information appears across
-both sources, it is merged here into the single master table below, which states, per peptide or
-peptide class, its experimentally reported morphology, the Martini~3 failure mode the assessment paper
-attributes to it, which observables are genuinely positive signals for it, which of those same
-observables would actively mislead if applied to that peptide, and which non-bonded parameter family
-the first training pass on that peptide should emphasize.
-
-\begin{center}
-\footnotesize
-\begin{tabular}{L{1.5cm}L{2.0cm}L{2.9cm}L{3.1cm}L{3.1cm}L{2.3cm}}
-\toprule
-\textbf{peptide(s)} & \textbf{exp.\ morphology} & \textbf{M3 failure mode} & \textbf{positive signals} &
-\textbf{signals that mislead} & \textbf{group emphasis}\\
-\midrule
-FF, FW & tube / vesicle & too soluble; wrong aromatic packing & asphericity$\uparrow$, VFI
-sphericity$\downarrow$, radial-std.\ band, hollow-soft & fibrillar order parameter (unreliable for
-radial tubes); SFI (fires on tubes too) & aromatic--aromatic $\uparrow$; termini kept \emph{wet}\\
-WF, WW & amorphous aggregate & W/termini overshoot risk after rescue & ADI extent, burial; \emph{low}
-asphericity is the correct target & asphericity$\uparrow$/TFI/FFI (would force the wrong order) &
-heteroaromatic(W)--water; avoid over-ordering\\
-IF & fibre (paper's own fix fails here) & aromatic-only rescue is not enough; Ile drive missing & FFI
-shape ratio 1, asphericity & aromatic-only tuning (masks, does not fix, the missing aliphatic drive) &
-aromatic--aliphatic, aliphatic--water\\
-DFF & aggregate & charge--aromatic balance keeps it too soluble & ADI, SFI/curvature balance,
-charge-contact & TFI (not a tube) & charged-side-chain--aromatic balance\\
-FFD & fibre / ribbon & wrong dimensionality, not only weak aggregation & FFI shape ratio 1, SFI
-(ribbon), shape ratio 2 (lath) & hollow-core signal (not hollow) & charge--aromatic dimensionality\\
-FFF & solid / crystal-like & aggregates, but chooses the wrong ordered class & ADI extent, \emph{low}
-hollow occupancy, packing RDF peaks & TFI hollow$\uparrow$ (solid, not hollow) & aromatic--aromatic;
-order, not cavity\\
-KFF, KYF, KYW, KYY & fibre & needs aromatic cohesion without over-solvating charge & FFI shape ratio 1,
-fibrillar order (axial), asphericity, charge-contact & TFI hollow; VFI sphericity (fibre $\neq$ ball) &
-aromatic--charged, charged-side-chain--water, (Tyr/Trp) heteroatom--water\\
-GGG, pure GHK & solution & n/a (must stay soluble) & AP $\approx 1$ (anti-target), low ADI & any
-positive morphology term & none (solubility control)\\
-\bottomrule
-\end{tabular}
-\end{center}
-\captionof{table}{Merged peptide-by-peptide strategy, combining the v2 report's four class-specific
-tables (\S6.8) and the later strategy report's molecule-by-molecule reasoning (\S15) into one table so
-each peptide's guidance appears once. WF/WW is the sharpest illustration of the underlying principle:
-the same asphericity signal that is a positive target for FF is an active anti-target for WF/WW, because
-no subparameter is universally good. Its correct sign is set by the target morphology, never by the
-subparameter's identity alone.}
-\label{tab:panel-strategy}
-
-\subsubsection{The six-stage roadmap, and how the codebase would need to change to run it}
-
-The v2 report does not stop at recommending targets; it lays out a six-stage experimental design,
-restated in Table~\ref{tab:roadmap}, in which each stage carries an explicit scientific question, a
-limited parameter release, a fixed metric bundle, and a pass gate, so that model complexity only grows
-once the previous stage has actually earned it.
-
-\begin{center}
-\footnotesize
-\begin{tabular}{C{0.6cm}L{3.3cm}L{3.1cm}L{4.0cm}}
-\toprule
-\textbf{stage} & \textbf{main question} & \textbf{parameter freedom} & \textbf{pass gate}\\
-\midrule
-0 & what does baseline Martini~3 get wrong for each peptide class and state point? & none & metrics are
-reproducible enough to be trusted as optimization targets\\
-1 & which observables are stable enough to admit into the training loss? & none & only robust
-observables graduate to training; fragile ones stay validation-only\\
-2 & can an FF-centred non-bonded release repair the canonical failure mode without control leakage? &
-aromatic-hydrocarbon, aromatic-water, charged-termini-water & FF improves on extent, morphology, and
-packing simultaneously while controls stay sane\\
-3 & do peptide-aware chemistry groups transfer beyond FF? & add heteroaromatic-water,
-aromatic-charged, charged-sidechain-water & gains exceed replicate noise and do not create FF-centric
-overfitting\\
-4 & are residual failures now local enough to justify atomistic anchors or selective bonded review? &
-same as Stage~3, plus optional atomistic validation terms & a small number of residual hypotheses
-remain and are mechanistically specific\\
-5 & is selective bonded refinement needed for a narrow subset such as FF or PFF? & one peptide-local
-bonded family at a time & bonded opening improves the target peptide without damaging transfer or
-controls\\
-\bottomrule
-\end{tabular}
-\end{center}
-\captionof{table}{The v2 report's six-stage roadmap (Table~8, condensed to four of its six columns for
-space; the ``core metrics and audits'' column, largely restated already in \S\ref{part:targets}'s
-running text, is omitted here). \S\ref{part:superseded} records that this roadmap has not been executed
-beyond Stage~0/1-level work on FF alone; every later fork has stayed on FF, and the panel expansion
-this table anticipates has not started.}
-\label{tab:roadmap}
-
-Implementing this roadmap, the report argues, does not require rewriting the existing driver: the
-codebase already separates target loading, simulation staging, trajectory analysis, frame reweighting,
-loss computation, and optimizer update cleanly enough that the roadmap can be layered on top. Its
-concrete first tranche of code changes, in priority order, is to normalize every descriptor output to a
-peptide-count fraction before it enters any loss; add cheap, in-repository common observables (largest-
-cluster fraction, cluster dispersion, burial, anisotropy) so they do not require the full external
-descriptor pipeline on every reference refresh; replace the FF-specific aromatic-bead selection with a
-topology-derived, role-based mask so Trp- and Tyr-bearing peptides are visible to the optimizer without
-new code per peptide; extend the YAML target schema so each target can declare its normalization,
-schedule, component identity, loss weight, and whether it is a guardrail, a primary driver, or a
-validation-only metric; and run the full descriptor suite on a coarser cadence than every inner
-iteration, once per resample or checkpoint rather than every approximate gradient step. The report's
-own proposed loss shape formalizes this as a three-tier sum,
-\begin{equation}
-  L = \sum_{k \in \text{primary}} \lambda_k\,\phi_k(\hat O_k - O_k^\star) \;+\;
-      \sum_{m \in \text{guardrail}} \lambda_m\,\phi_m(\hat O_m - O_m^\star) \;+\;
-      \lambda_{\text{AA}} R_{\text{AA}} + \lambda_{\text{drift}} R_{\text{drift}},
-\end{equation}
-with the primary layer driving mechanism, the guardrail layer preventing pathological compensation, an
-atomistic regularizer $R_{\text{AA}}$ that only enters once atomistic anchors are justified, and a
-drift regularizer $R_{\text{drift}}$ that penalizes moving too far from the parent Martini-3
-parameterization. The \texttt{FF\_self\_assembly\_AP\_TFI} fork's own loss (\S\ref{sec:aptfi-design})
-realizes the primary-plus-guardrail half of this shape directly, three years of code evolution later;
-its curriculum gate is a specific, working instance of the ``schedule'' field this section proposes in
-the abstract, built about six weeks after this roadmap was written.
-
-\subsection{Final recommendation of the two reports}
-
-Both sources converge on the same six-point position, restated here once instead of in each source's
-own words twice: keep the DiffTRe engine and its reweighting logic unchanged; replace the single AP
-scalar with a layered stack built from an extent term, a morphology term, and a chemistry-specific
-root-cause term, never trained on any one of these alone; expand the trainable non-bonded space from
-FF's three groups to a staged, role-based family as the panel widens; keep bonded parameters fixed for
-most peptides in the first campaign, opening them only for FF and PFF once non-bonded rebalancing has
-already been tried; treat atomistic reference data as a later validation and regularization layer, not
-a first-campaign prerequisite; and advance the peptide panel in a chemically staged order, FF first,
-then W-rich dipeptides, then one charge--aromatic tripeptide, then the full charged/heteroaromatic
-tripeptide set, then the aliphatic and proline cases, with GGG and GHK carried as negative controls
-throughout every stage, and coassemblies only once the single-peptide panel is stable.
 
 % ============================================================================
 \section{What Is Superseded and What Still Stands}
@@ -1916,7 +1690,7 @@ The nine role-based non-bonded groups proposed in the v2 strategy report
 \supersededtag &
 Not built. \texttt{FF\_self\_assembly\_PMF/}'s actual nine trainable groups (16~August 2026) are a
 bead-\emph{size} split of FF's three ring groups, applied to FF alone. It is a different kind of split for
-a different purpose; see the note in \S\ref{part:targets}.\\[4pt]
+a different purpose.\\[4pt]
 A production \texttt{FF\_self\_assembly\_AP\_TFI} run at 1200-FF or 1600-FF scale (planned at the close
 of \S\ref{part:strategy}) &
 \supersededtag &
@@ -1946,10 +1720,6 @@ Atomistic reference data are not required to start; a phased introduction is rec
 \standstag &
 Still not in any fork's main loss. \texttt{AA\_ref\_sim/} holds run-ready all-atom reference inputs at
 the paper's Step-0 state point; nothing has been run there (\texttt{rules.md} R4.1).\\[4pt]
-The chemically staged multi-peptide panel expansion order (Part~\ref{part:targets}) &
-\standstag\ (not started) &
-Only FF has been worked on, across every fork built so far. The recommended order remains the plan of
-record for whenever the panel widens.\\[4pt]
 Reaction-field electrostatics is the standard, low-GPU-memory Martini choice (Part~\ref{part:pme}) &
 \standstag &
 Every simulation setup across every fork still uses reaction field; it is the direct, structural reason

@@ -3,7 +3,7 @@
 
 Generate window w0p60's md.mdp with the fork's own template machinery
 (utils.fill_template + opt_wet_m3's pull-block construction) and diff it
-against PMF_prework/pstar_beadswap_validation/preflight/stock/windows/w0p60/umb.mdp. Every
+against PMF_prework/before_the_optimizer/published_bead_swaps/umbrella_windows/stock/windows/w0p60/umb.mdp. Every
 physics-relevant line must match exactly. Only nsteps, nstxout-compressed,
 pull-coord1-init, gen_vel/gen_seed may differ (plan's own list).
 
@@ -20,7 +20,7 @@ sys.path.insert(0, str(FORK))
 import utils
 import opt_wet_m3 as m
 
-REFERENCE_MDP = REPO / "PMF_prework" / "pstar_beadswap_validation" / "preflight" / "stock" / "windows" / "w0p60" / "umb.mdp"
+REFERENCE_MDP = REPO / "PMF_prework" / "before_the_optimizer" / "published_bead_swaps" / "umbrella_windows" / "stock" / "windows" / "w0p60" / "umb.mdp"
 
 # Physics-relevant keys that MUST match exactly (plan's own list of what may
 # differ is the complement: nsteps, nstxout-compressed, pull-coord1-init,
@@ -36,7 +36,11 @@ MUST_MATCH_KEYS = [
     "pull-coord1-type", "pull-coord1-geometry", "pull-coord1-groups", "pull-coord1-dim",
     "pull-coord1-start", "pull-coord1-rate", "pull-coord1-k", "pull-pbc-ref-prev-step-com",
 ]
-MAY_DIFFER_KEYS = {"nsteps", "nstxout-compressed", "pull-coord1-init", "gen_vel", "gen_seed",
+# ⚑ ld_seed/ld-seed added 2026-09-12. opt_wet_m3.py now writes BOTH random-number
+# seeds into every window mdp (derive_mdp_seed), so a generated file carries an
+# ld_seed line the reference protocol does not have. A seed indexes a stream and
+# changes no physics, so it belongs here beside gen_seed rather than in MUST_MATCH.
+MAY_DIFFER_KEYS = {"nsteps", "nstxout-compressed", "pull-coord1-init", "gen_vel", "gen_seed", "ld_seed", "ld-seed",
                     "nstxout", "nstvout", "nstfout", "nstlog", "nstenergy", "pull-nstxout", "pull-nstfout"}
 
 

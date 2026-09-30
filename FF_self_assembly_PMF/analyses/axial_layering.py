@@ -93,10 +93,10 @@ def measure(topology, trajectory, label, last_frames=10):
 if __name__ == "__main__":
     B = Path("/ds/students/go34rit_ege_baris_acar/Thesis/jax-martini/FF_self_assembly_PMF/output")
     targets = [
-        ("dimer_80mer-9p-50iter-sgd  [control]", B / "dimer_80mer/dimer_80mer-9p-50iter-sgd/test"),
+        ("dimer_80mer-9p-50iter-sgd  [control]", B / "dimer_80mer/carved_droplet/dimer_80mer-9p-50iter-sgd/test"),
         ("run5_martini21E            [control]", B / "sixff_panel_800mol/run5_martini21E"),
-        ("dimer_80mer-8p-50iter-adagrad  [NEW]", B / "dimer_80mer/dimer_80mer-8p-50iter-adagrad/test"),
-        ("dimer_80mer-10p-50iter-adagrad [NEW]", B / "dimer_80mer/dimer_80mer-10p-50iter-adagrad/test"),
+        ("dimer_80mer-8p-50iter-adagrad  [NEW]", B / "dimer_80mer/carved_droplet/dimer_80mer-8p-50iter-adagrad/test"),
+        ("dimer_80mer-10p-50iter-adagrad [NEW]", B / "dimer_80mer/carved_droplet/dimer_80mer-10p-50iter-adagrad/test"),
     ]
     res = {}
     for label, d in targets:

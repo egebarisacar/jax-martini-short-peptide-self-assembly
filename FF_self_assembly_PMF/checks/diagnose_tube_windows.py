@@ -7,7 +7,12 @@ directory -- Phase 11's original (broken) windows today, Phase 14's fixed
 windows later.
 
     python3 diagnose_tube_windows.py targets/ff_tube_303K/phase14_v3_valid/windows/stockm3
-    python3 diagnose_tube_windows.py targets/ff_tube_303K/phase11_v1_invalid/windows/stockm3
+
+⚑ The second example used to be phase11_v1_invalid/windows/stockm3. That build's
+  simulation data was DELETED on 2026-09-12 (2.6 GB; the pulled molecule slid around the
+  outside of the tube, so the windows were never usable). Only its
+  phase11_v1_invalid/analysis/ and logs/ survive, as the record of why. phase14_v3_valid
+  is the one valid build.
 
 D1  2-D free energy surface, (height z, lateral distance). The umbrella
     bias acts on height only (pull-coord1-dim = N N Y), so the conditional

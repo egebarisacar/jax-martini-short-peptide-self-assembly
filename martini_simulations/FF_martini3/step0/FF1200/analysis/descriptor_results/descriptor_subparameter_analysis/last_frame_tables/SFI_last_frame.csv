@@ -1,0 +1,4 @@
+descriptor,subparameter,value_mean,value_std,threshold_op,threshold_value,unit,pass,n_frames,largest_size_mean,largest_size_std
+SFI,sheet_size,5.4,0.4898979485566356,>=,5.0,peptides,✓,10,5.4,0.4898979485566356
+SFI,planarity_rmsd,2.2694160893411195,0.732114405400152,<,0.9,Å,—,10,5.4,0.4898979485566356
+SFI,curvature_rmsd,inf,,<,2.0,Å,—,10,5.4,0.4898979485566356

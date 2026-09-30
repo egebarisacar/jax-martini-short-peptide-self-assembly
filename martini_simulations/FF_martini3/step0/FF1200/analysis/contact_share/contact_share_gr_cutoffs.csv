@@ -1,0 +1,8 @@
+pair,words,cutoff_A,count,share_percent
+SC1_SC1,inner ring / inner ring,7.75,2898,11.0010
+SC1_SC23,inner ring / outer ring,5.75,4930,18.7146
+SC23_SC23,outer ring / outer ring,6.05,9186,34.8707
+SC1_BB,inner ring / backbone,8.15,4567,17.3367
+SC23_BB,outer ring / backbone,6.35,3732,14.1670
+BB_BB,backbone / backbone,6.75,1030,3.9100
+TOTAL,,,26343,100.0000

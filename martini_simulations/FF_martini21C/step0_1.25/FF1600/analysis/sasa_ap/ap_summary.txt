@@ -1,0 +1,26 @@
+Simulation: m21C_1600_1.25us
+SASA / aggregation-propensity (AP) summary
+============================================
+gmx sasa sampling interval: 25000 ps (51 frames analysed)
+Trajectory span: 0.0 - 1250000.0 ps
+
+SASA(first frame)         : 6888.2160 nm^2
+SASA(last frame)          : 1900.4270 nm^2
+SASA(last 5 frames, mean): 1925.7956 nm^2
+
+AP raw  = SASA(first) / SASA(last)              = 3.6246
+AP tail = SASA(first) / mean(SASA, last 5)     = 3.5768
+
+Reference bands, from Sasselli & Coluzza 2024 (JCTC 20, 224-238) Screening
+Step 2's own phase diagram (Fig. 2/3), NOT a proven AP boundary -- their own
+data overlaps across these bands (solid/non-tube sets start at AP 2.5; their
+combined tube-compatible class, including bilayers/vesicles, reaches AP~4,
+and their h-bead variants reach AP~5 while still tube-compatible). 3.3-3.8 is
+only where the subset that specifically formed genuine tubes clustered:
+  AP ~ 1.0            -> no aggregation (stock Martini 3's own failure mode)
+  AP in [3.3, 3.8]    -> where Sasselli & Coluzza's actual tubes clustered
+  AP > ~4.0            -> 'often' (their word) solid/non-hollow in their screen;
+                          this project's own runs (n=8, all AP 4.36-5.00) have
+                          all been TFI-hollow failures too, but none of this
+                          project's own optimized parameter sets has yet landed
+                          below AP 4.0, so that boundary is untested here.

@@ -42,8 +42,8 @@ sys.path.insert(0, str(FORK))
 
 import opt_wet_m3 as m
 
-FROZEN_BANK = REPO / "phase0_preflight" / "pstar" / "stock" / "windows" / "_frames" / "w0p60.gro"
-PEPTIDE_ITP = REPO / "phase0_preflight" / "pstar" / "stock" / "build" / "FF_cg.itp"
+FROZEN_BANK = REPO / "before_the_optimizer/fork_design_checks" / "pstar" / "stock" / "windows" / "_frames" / "w0p60.gro"
+PEPTIDE_ITP = REPO / "before_the_optimizer/fork_design_checks" / "pstar" / "stock" / "build" / "FF_cg.itp"
 
 
 def brute_force_group_energy(

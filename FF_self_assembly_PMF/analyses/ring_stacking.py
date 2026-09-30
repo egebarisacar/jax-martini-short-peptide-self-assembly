@@ -127,8 +127,8 @@ def main(argv=None):
 
     fig, axes = plt.subplots(1, 2, figsize=(10.0, 3.5))
     axes[0].hist(dists, bins=40, color="#1B6CA8")
+    # No titles on either panel or above them (user, 2026-09-13); the axis labels say what each is.
     axes[0].set_xlabel("ring centroid separation (Å)"); axes[0].set_ylabel("pairs")
-    axes[0].set_title("How close the rings sit")
     th = np.linspace(0, 90, 200)
     axes[1].hist(angles, bins=45, density=True, color="#C1443C", label="measured")
     # Two randomly oriented planes give an angle-between-normals density of sin(theta)
@@ -138,9 +138,7 @@ def main(argv=None):
     axes[1].plot(th, np.sin(np.radians(th)) * np.pi / 180.0,
                  color="0.35", lw=1.3, ls="--", label="random orientation, sin θ")
     axes[1].set_xlabel("angle between ring normals (°)"); axes[1].set_ylabel("density")
-    axes[1].set_title("Parallel (0°) ... T-shaped (90°)")
     axes[1].legend(frameon=False)
-    fig.suptitle(cli.label or Path(cli.out_dir).name, fontsize=10)
     fig.savefig(out / "ring_stacking.png"); plt.close(fig)
 
     lbl = cli.label or Path(cli.out_dir).name

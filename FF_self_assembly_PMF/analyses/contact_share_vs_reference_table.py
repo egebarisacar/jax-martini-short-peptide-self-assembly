@@ -34,10 +34,26 @@ the number the share table cannot show.
 
 WHICH RUNS. Same discovery and same exclusions as nb_params_table_all_runs.py
 (phase22/phase24 still running, phase4*/phase5* smoke tests, sixff_panel_800mol not
-an optimization, plus anything under 10 logged iterations; water_freeze_check moved
+an optimization, plus anything under 10 logged iterations; unbiased_simulations/coarse_grained_water moved
 out of output/ into PMF_prework/ on 2026-08-24 so it no longer needs an exclusion),
 intersected with "has a finished held-out test carrying a contact-share analysis".
 Every optimizer run dropped for want of a test is printed, never dropped silently.
+
+⭐ EACH RUN ROW IS NOW THE MEAN OVER ITS THREE SEEDED HELD-OUT TESTS (2026-09-07).
+Until then a row was one simulation, `<run>/test`. Every training that has held-out
+tests now has four, and the three seeded ones -- test_seed1/2/3, with gen_seed fixed
+to 1, 2 and 3 -- are the reproducible ones. `test/` is excluded from the rows and
+from the mean alike, because its gen_seed is -1: GROMACS draws it from the clock and
+records it nowhere, so a mean containing it could never be reproduced. (User's
+decision, 2026-09-07; the run-directory rule lives in nb_params_table_all_runs.py as
+SEED_TESTS / seed_test_dirs().)
+
+WHAT THAT CHANGES IN THE OUTPUT. Each cell prints `mean ± sd` over n = 3 seeds, and
+the CSV gains an `n_seeds` column plus one `<pair>_sd` column per site pair. The
+colour rule is unchanged and is applied to the MEAN. A companion CSV,
+contact_share_vs_reference_<kind>_per_seed.csv, carries every individual seed so
+nothing is hidden behind an average. The six reference rows are single simulations,
+so they carry n_seeds = 1 and no spread, and their cells print one number.
 """
 from __future__ import annotations
 
@@ -97,21 +113,50 @@ def read_last_frame(analysis_dir):
     return {"pct": pct, "cnt": cnt, "total": total}
 
 
+def single(data):
+    """One simulation dressed as a one-replicate mean, so rows are uniform."""
+    return {"pct": data["pct"], "cnt": data["cnt"], "total": data["total"],
+            "pct_sd": {p: 0.0 for p in PAIRS}, "cnt_sd": {p: 0.0 for p in PAIRS},
+            "total_sd": 0.0, "n_seeds": 1, "per_seed": []}
+
+
+def average(per_seed):
+    """Mean and sample spread over a run's seeded held-out tests.
+
+    per_seed is [(seed_name, data), ...] in seed order. Counts are averaged as
+    floats and rounded only when printed: every system is 800 molecules in a
+    16.45-16.52 nm box, so the counts are directly comparable and their mean is
+    meaningful, but it is not itself an integer.
+    """
+    pct, pct_sd, cnt, cnt_sd = {}, {}, {}, {}
+    for p in PAIRS:
+        pct[p], pct_sd[p], n = drv.mean_sd([d["pct"][p] for _, d in per_seed])
+        cnt[p], cnt_sd[p], _ = drv.mean_sd([d["cnt"][p] for _, d in per_seed])
+    total, total_sd, n = drv.mean_sd([d["total"] for _, d in per_seed])
+    return {"pct": pct, "pct_sd": pct_sd, "cnt": cnt, "cnt_sd": cnt_sd,
+            "total": total, "total_sd": total_sd, "n_seeds": n, "per_seed": per_seed}
+
+
 def collect():
     rows, dropped = [], []
     for d, label, beads, kind in REFERENCE_ROWS:
         data = read_last_frame(d / "analysis")
         if data is None:
             raise FileNotFoundError(f"reference row {label}: no contact-share analysis under {d}")
-        rows.append({"label": label, "beads": beads, "kind": kind, **data})
+        rows.append({"label": label, "beads": beads, "kind": kind, **single(data)})
 
     runs, _ = drv.discover_runs()
     for run in runs:
-        data = read_last_frame(run / "test" / "analysis")
-        if data is None:
+        per_seed = []
+        for test in drv.seed_test_dirs(run):
+            data = read_last_frame(test / "analysis")
+            if data is not None:
+                per_seed.append((test.name, data))
+        if not per_seed:
             dropped.append(run.name)
             continue
-        rows.append({"label": run.name, "beads": "SC4/TC5-Q5", "kind": "run", **data})
+        rows.append({"label": run.name, "beads": "SC4/TC5-Q5", "kind": "run",
+                     **average(per_seed)})
     return rows, dropped
 
 
@@ -127,30 +172,62 @@ def colour(value, ref):
 
 
 def write_csv(rows, key, path, with_total):
-    cols = ["row", "bead_set"] + PAIRS + (["TOTAL_contacts"] if with_total else [])
+    sd_key = key + "_sd"
+    cols = (["row", "bead_set", "n_seeds"] + PAIRS
+            + [f"{p}_sd" for p in PAIRS]
+            + (["TOTAL_contacts", "TOTAL_contacts_sd"] if with_total else []))
     ref = next(r for r in rows if r["label"].startswith("Martini 2.1-E"))[key]
     with open(path, "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(cols + [f"colour_{p}" for p in PAIRS])
         for r in rows:
-            vals = [r[key][p] for p in PAIRS]
+            vals = [r[key][p] for p in PAIRS] + [r[sd_key][p] for p in PAIRS]
             if r["kind"] == "stock" or r["kind"] == "reference" and r["label"].startswith("Martini 2.1-E"):
                 cols_col = ["" for _ in PAIRS]
             else:
                 cols_col = [{GREEN: "green", RED: "red", ORANGE: "orange"}[colour(r[key][p], ref[p])]
                             for p in PAIRS]
-            w.writerow([r["label"], r["beads"]] + vals
-                       + ([r["total"]] if with_total else []) + cols_col)
+            w.writerow([r["label"], r["beads"], r["n_seeds"]] + vals
+                       + ([r["total"], r["total_sd"]] if with_total else []) + cols_col)
     return path
 
 
+def write_per_seed_csv(rows, key, path, with_total):
+    """Every individual seeded test, so no number is only visible as an average."""
+    with open(path, "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["row", "bead_set", "seed_test"] + PAIRS
+                   + (["TOTAL_contacts"] if with_total else []))
+        for r in rows:
+            if not r["per_seed"]:                       # a single-simulation reference row
+                w.writerow([r["label"], r["beads"], "(single simulation)"]
+                           + [r[key][p] for p in PAIRS]
+                           + ([r["total"]] if with_total else []))
+                continue
+            for seed_name, data in r["per_seed"]:
+                w.writerow([r["label"], r["beads"], seed_name]
+                           + [data[key][p] for p in PAIRS]
+                           + ([data["total"]] if with_total else []))
+    return path
+
+
+def cell_text(value, sd, n, fmt):
+    """`mean` for a single simulation, `mean ± sd` where seeds were averaged."""
+    if n <= 1:
+        return fmt(value)
+    return f"{fmt(value)}\n$\\pm$ {fmt(sd)}"
+
+
 def write_figure(rows, key, path, with_total, title, subtitle, fmt):
+    sd_key = key + "_sd"
     ref = next(r for r in rows if r["label"].startswith("Martini 2.1-E"))[key]
     headers = ["row", "bead set"] + HEADERS + (["TOTAL\ncontacts"] if with_total else [])
     cells, cellbg, labelbg = [], [], []
     for r in rows:
-        vals = [fmt(r[key][p]) for p in PAIRS]
-        cells.append([r["label"], r["beads"]] + vals + ([f"{r['total']:,}"] if with_total else []))
+        n = r["n_seeds"]
+        vals = [cell_text(r[key][p], r[sd_key][p], n, fmt) for p in PAIRS]
+        total_cell = [cell_text(r["total"], r["total_sd"], n, lambda v: f"{v:,.0f}")]
+        cells.append([r["label"], r["beads"]] + vals + (total_cell if with_total else []))
         if r["label"].startswith("Martini 2.1-E"):
             bg = [REF_BG] * len(PAIRS)              # the reference itself
         elif r["kind"] == "stock":
@@ -171,8 +248,8 @@ def write_figure(rows, key, path, with_total, title, subtitle, fmt):
                        else WHITE)
 
     n_rows = len(cells)
-    table_h = 1.0 + 0.38 * n_rows
-    legend_h = 0.95                      # the colour key, the only thing below the table
+    table_h = 1.0 + 0.50 * n_rows          # two-line cells: mean over ± spread
+    legend_h = 1.25                      # the colour key plus the replicate note
     fig_h = table_h + legend_h
 
     label_w, bead_w = 0.26, 0.085
@@ -213,6 +290,8 @@ LEGEND_ENTRIES = [
     (RED,    "more than 10 % below Martini 2.1-E"),
     (ORANGE, "more than 10 % above Martini 2.1-E"),
     (REF_BG, "not scored (Martini 2.1-E is the reference; stock Martini 3 is the failure baseline)"),
+    (None,   "optimizer rows are the mean $\\pm$ standard deviation over that run's THREE seeded "
+             "held-out tests (gen_seed 1, 2, 3); the six reference rows are one simulation each"),
 ]
 
 
@@ -225,7 +304,9 @@ def draw_legend(fig, legend_f):
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
     x, y, sw, sh = 0.012, 0.62, 0.016, 0.20
-    for i, (colour_hex, text) in enumerate(LEGEND_ENTRIES):
+    swatches = [e for e in LEGEND_ENTRIES if e[0] is not None]
+    notes = [e for e in LEGEND_ENTRIES if e[0] is None]
+    for i, (colour_hex, text) in enumerate(swatches):
         row, col = divmod(i, 2)
         cx = x + col * 0.46
         cy = y - row * 0.42
@@ -234,19 +315,32 @@ def draw_legend(fig, legend_f):
                                    transform=ax.transAxes, clip_on=False))
         ax.text(cx + sw + 0.008, cy + sh / 2, text, fontsize=9.5,
                 va="center", ha="left", transform=ax.transAxes)
+    # A note carries no swatch: it explains what the +- in every optimizer cell is.
+    for j, (_, text) in enumerate(notes):
+        ax.text(x, y - (len(swatches) + 1) // 2 * 0.42 - 0.16 - j * 0.30, text,
+                fontsize=9.5, va="center", ha="left", transform=ax.transAxes)
 
 
 def main():
     rows, dropped = collect()
     if not any(r["label"].startswith("Martini 2.1-E") for r in rows):
         raise AssertionError("Martini 2.1-E reference row is missing")
-    print(f"{len(rows)} row(s): 6 reference + {len(rows) - 6} optimizer run(s)")
+    n_seeded = sum(len(r["per_seed"]) for r in rows)
+    print(f"{len(rows)} row(s): 6 reference + {len(rows) - 6} optimizer run(s), "
+          f"averaged over {n_seeded} seeded held-out test(s)")
+    odd = [(r["label"], r["n_seeds"]) for r in rows if r["kind"] == "run" and r["n_seeds"] != 3]
+    if odd:
+        print("  runs NOT averaged over exactly 3 seeds:")
+        for label, n in odd:
+            print(f"    -  {label}: n = {n}")
     if dropped:
         print("optimizer runs with no held-out contact-share analysis, dropped:")
         for name in dropped:
             print(f"  -  {name}")
 
     write_csv(rows, "pct", drv.FIGURES_DIR / "contact_share_vs_reference_percent.csv", False)
+    write_per_seed_csv(rows, "pct",
+                       drv.FIGURES_DIR / "contact_share_vs_reference_percent_per_seed.csv", False)
     write_figure(
         rows, "pct", drv.FIGURES_DIR / "contact_share_vs_reference_percent.png", False,
         "Held-out 800-molecule contact share by site pair, last frame, scored against Martini 2.1-E",
@@ -255,15 +349,18 @@ def main():
         lambda v: f"{v:.2f}",
     )
     write_csv(rows, "cnt", drv.FIGURES_DIR / "contact_share_vs_reference_counts.csv", True)
+    write_per_seed_csv(rows, "cnt",
+                       drv.FIGURES_DIR / "contact_share_vs_reference_counts_per_seed.csv", True)
     write_figure(
         rows, "cnt", drv.FIGURES_DIR / "contact_share_vs_reference_counts.png", True,
         "Held-out 800-molecule contact COUNT by site pair, last frame, scored against Martini 2.1-E",
         "RAW CONTACT COUNTS in the last frame, same rows and same colour rule as the per-cent table. Counts "
         "need no normalisation: every system is 800 FF molecules in a 16.45-16.52 nm cubic box.",
-        lambda v: f"{v:,}",
+        lambda v: f"{v:,.0f}",
     )
     for name in ("percent", "counts"):
-        print(f"wrote output/all_simulations_figures/contact_share_vs_reference_{name}.csv / .png")
+        print(f"wrote output/all_simulations_figures/contact_share_vs_reference_{name}"
+              f".csv / .png / _per_seed.csv")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,3 @@
+descriptor,subparameter,value_mean,value_std,threshold_op,threshold_value,unit,pass,n_frames,largest_size_mean,largest_size_std
+ADI,largest_cluster_size,5042.1,116.53879182486834,>=,50,beads,✓,10,5042.1,116.53879182486834
+ADI,adaptive_cutoff,6.09,0.0,,,Å,—,10,5042.1,116.53879182486834

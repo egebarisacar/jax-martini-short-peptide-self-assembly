@@ -1,0 +1,7 @@
+descriptor,subparameter,value_mean,value_std,threshold_op,threshold_value,unit,pass,n_frames,largest_size_mean,largest_size_std
+TFI,radial_std,4.560624363621037,0.805735889789604,<,12.0,Å,✓,10,107.5,26.837473800639284
+TFI,angular_uniformity,0.13381338334844636,0.07351883454592929,>,0.04,,✓,10,107.5,26.837473800639284
+TFI,tube_segment_ratio,1.0,0.0,>=,0.5,,✓,10,107.5,26.837473800639284
+TFI,asphericity,0.41157968879999995,0.3319187173456559,>,0.5,,✗,10,107.5,26.837473800639284
+TFI,eigenvalue_ratio,0.1388455795,0.07345338839540816,<,0.3,,✓,10,107.5,26.837473800639284
+TFI,hollow,0.0,0.0,>,0.5,fraction,✗,10,107.5,26.837473800639284

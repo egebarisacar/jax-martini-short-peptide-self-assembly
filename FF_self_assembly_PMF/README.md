@@ -6,8 +6,8 @@
 > free-energy profile, and once its trainable space grew a second, 9-group scheme alongside the
 > original — see "The nine-group split scheme" section below. Design authority: the plan itself
 > (Part One = Phases 1-12, Part Two = Phases 13-14), plus
-> [FINDINGS-2026-08-08-dimer-pmf-preflight.md](../phase0_preflight/FINDINGS-2026-08-08-dimer-pmf-preflight.md),
-> [PMF_prework/RESULTS.md](../PMF_prework/RESULTS.md) (Task A, Task R),
+> [FINDINGS-2026-08-08-dimer-pmf-preflight.md](../before_the_optimizer/fork_design_checks/FINDINGS-2026-08-08-dimer-pmf-preflight.md),
+> [PMF_prework/written_record/RESULTS.md](../PMF_prework/written_record/RESULTS.md) (Task A, Task R),
 > [FINDINGS-2026-08-01-m21-vs-m3-reachability.md](../PMF_prework/FINDINGS-2026-08-01-m21-vs-m3-reachability.md).
 > See the repo-root [context.md](../context.md) and [important.md](../important.md) for how this
 > fork fits the thesis as a whole. The sections below describing the original dimer-only fork are
@@ -16,13 +16,20 @@
 
 ## Output layout, run naming, and where things live (rewritten 2026-08-26)
 
-Every training writes to `output/dimer_only/<run-name>/` (loss = dimer PMF curve alone) or
-`output/dimer_80mer/<run-name>/` (loss also includes the 80-mer detachment curve) — rule R4.3c in
+Every training writes to `output/dimer_only/<shape>/<run-name>/` (loss = dimer PMF curve alone) or
+`output/dimer_80mer/<shape>/<run-name>/` (loss also includes the 80-mer detachment curve), where
+`<shape>` names the 80-molecule target the loss was trained against. ⚑ It exists only under
+`dimer_80mer/`; `dimer_only/` is flat, because that name already says the loss carries no
+80-molecule curve —
+`carved_droplet` for the droplet carved from an assembled Martini 2.1-E tube, and `sphere`,
+`vesicle`, `bidisc`, `torus` or `combined` for the four-shape campaign. That extra level was added
+2026-09-11. Rule R4.3c in
 `../rules.md`. Run names follow `<systems>-<parameters>-<iterations>[-qualifier]-<optimizer>` (rule
 R4.3b, rewritten the same day — see `../PHASE_MAP.md` for the full old→new rename table and every
 special case). Inside each run: `log/` (metadata + time series), `obj/` (checkpoints),
 `ref_traj/iter<N>/` (the reference frames each iteration reweighted), `analysis/overview/`
-(cross-iteration tables/figures), `analysis/iterations/iter<N>/` (per-iteration analyses — moved out
+(cross-iteration tables/figures; every contact-share figure, CSV and provenance file in its
+`contact_share/` subfolder since 2026-09-13), `analysis/iterations/iter<N>/` (per-iteration analyses — moved out
 of flat `analysis/iter<N>/` 2026-08-24, see `update.md` cont. 8/10), and `test/` where a run has a
 held-out 800-FF test.
 
@@ -33,6 +40,19 @@ training's own `analysis/`, `log/`, `obj/`, `ref_traj/` never move here even if 
 is short-lived — those four subfolders always stay inside the training's own run directory.
 **`output/all_simulations_figures/`** holds every analysis that compares *across* multiple trainings
 or their held-out tests — anything cross-run goes here, never in `prework_and_smoke_test/`.
+
+> **⭐ WHICH HELD-OUT TESTS A CROSS-RUN FIGURE READS** (user's decision, 2026-09-07). One row per
+> training, averaged over **`test_seed1`, `test_seed2` and `test_seed3` only**. `test/` is excluded
+> from the rows and from the averages alike, because its `gen_seed` is `-1`: GROMACS draws it from
+> the clock and records it nowhere, so a mean containing it could never be reproduced. The rule is
+> defined once, in `analyses/nb_params_table_all_runs.py` (`SEED_TESTS`, `seed_test_dirs()`,
+> `mean_sd()`), which every generator imports as `drv`. A run row prints `mean ± sd` over n = 3; a
+> reference force field is one simulation and prints a single number. The descriptor tables count
+> the verdict rather than averaging it — `k/3 pass`, amber where the seeds disagree.
+>
+> ⚠ **`RUN_ORDER` in that same file is hand-maintained, and `discover_runs()` raises
+> `AssertionError` when a training on disk is missing from it.** Add one line there when a training
+> finishes, or none of the twelve generators will run. See `markdowns/PHASE_MAP.md`.
 `output/sixff_panel_800mol/` (the six-force-field reference panel: stock Martini 3, Martini 2.1-E,
 Martini 2.1-C, and the three published tube-forming bead swaps) and `all_simulations_figures/`
 itself are neither trainings nor diagnostics and are not part of either split.
@@ -75,22 +95,22 @@ per window. The reweighted per-window mean and variance of r feed **umbrella int
 curve, integrated (trapezoid) and Jacobian-corrected (`+2k_BT ln r`) into `w(r)`, referenced to a
 flat plateau. See [observables/pmf.py](observables/pmf.py) — pure `jnp`, no I/O, transcribed
 formula-for-formula from the already-validated numpy version in
-[phase0_preflight/analyse_pstar.py](../phase0_preflight/analyse_pstar.py).
+[before_the_optimizer/fork_design_checks/analyse_pstar.py](../before_the_optimizer/fork_design_checks/analyse_pstar.py).
 
 The loss is `L(θ) = sqrt(L_pmf + L_drift)`, `L_pmf = Σ_m γ_m · huber_δ((w_θ(r_m) − w_target(r_m)) /
 s(r_m))` on a 21-point grid `r ∈ [0.45, 1.45]` at Δ = 0.05 nm, `s(r) = max(σ_bootstrap(r), 1.0
 kJ/mol)`, `L_drift = Σ_g λ_g (log s_g)²` (asymmetric: 0.02 on `aromatic_backbone`, 0.20 on
 `aromatic_aromatic` — spend the named group first, borrow ring↔ring only when you must).
 
-⚠️ **The loss decides the direction of each step; the update rule decides its size** (`important.md` Q88,
-2026-08-22, write-up `../reports/parameter_weighting.pdf`). Adagrad's update is
+⚠️ **The loss decides the direction of each step; the update rule decides its size** (2026-08-22).
+Adagrad's update is
 `Δlog s_g = −lr · g_g / sqrt(0.1 + Σ_t g²_{g,t})`, so a group's gradient magnitude cancels against its
 own accumulator and only the sign survives once `|g| >> sqrt(0.1) = 0.316`. Measured across all sixteen
 finished runs here: the gradient magnitudes span **1.81× to 36.10×** across the trained groups and the
 realised steps span **1.03× to 1.29×**. Replaying each run's own logged gradients through
 `optax.adagrad` reproduces its logged trajectory to **≤ 2.4e-10** in log space, so the attribution is
-exact. Read that before quoting any individual multiplier as a per-group result. Every run's own
-`analysis/overview/update_rule_weighting.png` shows this for that run. `--optimizer-type sgd` (added
+exact. Read that before quoting any individual multiplier as a per-group result.
+`--optimizer-type sgd` (added
 the same day) is the one rule on the list under which the gradient's own magnitude sets the step;
 `dimer_only/dimer-9p-50iter-sgd` (formerly `phase23-dimer-split_5to9p-50iter-sgd`, renamed 2026-08-26) is the control run that uses it.
 
@@ -106,18 +126,16 @@ loss term (Martini 2.1-E and stock Martini 3 have the same dimer contact composi
 | `observables/pmf.py` | New. `reweighted_moments`, `local_mean_force`, `integrate_mean_force`, `jacobian_term`, `plateau_reference`, `umbrella_integration_pmf`, `huber`, `pmf_residual`, `drift_loss`, `b22_from_pmf`, `depth_and_position`, `noise_floor`, `fit_tolerance`, plus `normalize_weights`/`effective_sample_size` (moved here from the deleted `observables/self_assembly.py`). |
 | `opt_wet_m3.py` | `GROUP_ORDER` → 4 entries (`aromatic_aromatic` renamed from `aromatic_ff_ff`, `aromatic_backbone` new); `compute_group_base_energies`/`build_group_masks` gain the `aromatic_backbone` branch (intermolecular-filtered, mirrors `aromatic_aromatic`); new `compute_pull_coordinate` (geometric-centre r, plan §6.4) and `compute_contact_share_series`; `load_ff_targets` parses a `Dimer`/`Drift`/`Bounds` block instead of `AP`/`Descriptors`/`Morphology`; `setup_ff_sim` loops over windows (the one new nesting level — system→temperature→window), cold-starting every window from the frozen bank every resample (`important.md` Q31 is deliberately overridden here, see plan §6.3); `get_ref_states` flattens window-level grompp/mdrun commands and caps concurrency (`--window-concurrency`); `process_ff_sim` returns per-window moments-ready arrays only (never positions); `loss_fn` reweights per window, runs umbrella integration, computes the Huber residual + drift term; the resample trigger now reads a per-window `N_eff` vector (mean/min rule, plan §7.3 item 7); `--freeze-groups` zeroes gradients (Adagrad accumulator stays at 0); hard bounds `[0.70, 1.60]` are projected after every step. |
 | `utils.py` | `fill_template` gains a `pull_block` parameter (substituted before the other keyword replacements, so an embedded `SAMPLE_EVERY` inside the pull block is still caught by the generic pass). |
-| `templates/ff_eq.mdp`, `ff_md.mdp` | Rewritten to match protocol P\* exactly (`dt 0.020`, C-rescale, LINCS 8/2, reaction-field ε_r=15/1.1 nm, `nstlist 20`) with a `PULL_BLOCK` placeholder. Verified byte-identical to `PMF_prework/pstar_beadswap_validation/preflight/stock/windows/w0p60/umb.mdp` on every physics-relevant line — see `checks/check_protocol_equivalence.py`. |
-| `build_dimer_target.py` | New. Computes the target curve from `PMF_prework/pstar_beadswap_validation/preflight/m21E/` (no new simulation) and writes `targets/ff_dimer_303K/reference/pmf_m21E_Pstar.npz`. |
-| `targets/ff_dimer_303K/` | New self-contained target: stock-Martini-3 build files + 31-frame frozen starting-structure bank (copied from `PMF_prework/pstar_beadswap_validation/preflight/stock/`), the target `.npz`, and `ff_dimer_303K.yaml`. |
+| `templates/ff_eq.mdp`, `ff_md.mdp` | Rewritten to match protocol P\* exactly (`dt 0.020`, C-rescale, LINCS 8/2, reaction-field ε_r=15/1.1 nm, `nstlist 20`) with a `PULL_BLOCK` placeholder. Verified byte-identical to `PMF_prework/before_the_optimizer/published_bead_swaps/umbrella_windows/stock/windows/w0p60/umb.mdp` on every physics-relevant line — see `checks/check_protocol_equivalence.py`. |
+| `build_dimer_target.py` | New. Computes the target curve from `PMF_prework/before_the_optimizer/published_bead_swaps/umbrella_windows/m21E/` (no new simulation) and writes `targets/ff_dimer_303K/reference/pmf_m21E_Pstar.npz`. |
+| `targets/ff_dimer_303K/` | New self-contained target: stock-Martini-3 build files + 31-frame frozen starting-structure bank (copied from `PMF_prework/before_the_optimizer/published_bead_swaps/umbrella_windows/stock/`), the target `.npz`, and `ff_dimer_303K.yaml`. |
 | `checks/` | New. `check_estimator_exactness.py` (Gate G4), `check_monomer_invariance.py`, `check_identifiability.py` (regression test vs `preflight_identifiability.json`), `check_protocol_equivalence.py` (Gate, Phase 2 step 4). All re-runnable, all pass — see below. |
-| `checks/check_update_rule_weighting.py` | New 2026-08-22 (`important.md` Q88). Does the data or the update rule decide each group's step size? Reads every run's own `log/{grads,group_scales,params}.txt` and replays the logged gradients through the run's own rule (`adagrad` and `sgd` transcribed). Zero new simulation. |
-| `analyses/plot_pmf_iteration.py` (2026-08-22 addition) | New `update_rule_weighting.png` + `update_rule_weighting.csv` in every run's `analysis/overview/`, written by `plot_update_rule_weighting()`. The same question as the check above, as a four-panel figure, produced automatically for every future run and regenerated for every finished one. Skips itself with a printed reason on a run too short to have a step distribution, or one whose logged group set cannot be lined up with the active `GROUP_ORDER`. |
-| `analyses/identifiability_report.py` | New 2026-08-22 (`important.md` Q88.13). What a finished run's answer is actually supported by, **at its own landing point on its own last reference bank** — the sensitivity matrix, how many directions its target resolved, and a per-group interval. Writes `analysis/overview/identifiability.{png,csv,json}`. Called from `analyses/plot_pmf_overview.sh` on the FINAL pass only (`FF_ANALYSIS_ITER_FILTER` unset), so it costs its ~15 s (dimer) to ~250 s (with the 80-mer) once per run rather than every iteration. Traps its own failures and always exits 0. |
+| `analyses/identifiability_report.py` | New 2026-08-22 (`important.md` Q88.13). What a finished run's answer is actually supported by, **at its own landing point on its own last reference bank** — the sensitivity matrix, how many directions its target resolved, and a per-group interval. Writes `analysis/overview/identifiability.{png,csv,json}`. Traps its own failures and always exits 0. ⛔ **No longer called, 2026-09-30**: `plot_pmf_overview.sh` dropped the invocation (nothing read the JSON/CSV, and the JAX Jacobian/SVD computation over the reference trajectories cost real minutes on every regeneration for a figure that was removed). The script itself is untouched, in case it is wanted again — see `update.md` 2026-09-30. |
 | `checks/check_two_profile_identifiability.py` | New 2026-08-22. The sensitivity report `important.md` Q35.8 item 1 asked for and never got: the dimer and 80-mer Jacobians, separately and stacked, built from a run's own `ref_traj/iter<N>/`. `--split-half` is a noise control. |
 | `checks/check_group_profile.py` | New 2026-08-22. Pins one group across the search box and re-fits the other eight, holding the smallest per-window `N_eff/N` above a floor so no point is bought with a collapsed weight set. |
 | `checks/check_update_rule_alternatives.py` | New 2026-08-22. What a different update rule returns on identical data: adagrad, Adam, RMSProp, plain gradient descent and Levenberg-Marquardt, same loss, same frozen bank, same step count, same bounds. |
-| `analyses/analysis_pmf.sh`, `plot_pmf_overview.sh`, `plot_pmf_iteration.py` | New, replacing the deleted `analysis_sasa.sh`/`analysis_rdf.sh`/`analysis_gradients.sh`/descriptor-subparameter scripts. Parse the run's `log/` files and plot loss/N_eff, group-scale trajectories, depth vs the [5.50, 7.24] success band, the latest `w(r)` curve, and window overlap. **Reference/target overlays (added 2026-08-13, applies to every run automatically):** `pmf_depth_band_<System>.png` (pre-existing) draws the dimer success band or, for any other system, `target_depth = max(-w_target)` plus the `gmx_wham_depth_kJ` cross-check band, both from that system's own YAML `external_context`. `mean_force_<System>.png` now also draws `-d(w_target)/dr` (central difference over the target's own `r_fit` grid) as a dashed reference curve, restricted to the fit range — the correct apples-to-apples comparison for the pre-integration raw signal `k(r0-<r>)`, even though the target npz has no per-window moments to reconstruct that raw signal exactly. `contact_share_<System>.png` and `contact_and_b22_FFdimer.png`'s left panel draw the Martini-2.1-E / stock-Martini-3 contact-share reference lines from `external_context.contact_share_m21e`/`contact_share_stockm3` (dimer: 0.2690/0.2712, measured directly at the dimer level, FINDINGS-2026-08-08 §7; 80mer: 0.1926/0.1461, measured on a restrained 80-mer at matched architecture — an approximate cross-check, not this system's own protocol, PMF_prework/RESULTS.md Task D4). `contact_and_b22_FFdimer.png`'s right panel draws `target B22`, computed by a plain-numpy transcription of `observables/pmf.py::b22_from_pmf` applied to the target curve (`b22_from_target`, kept jax-free per this script's bare-import-isolation convention). All of it is `external_context`/target-npz-derived only — nothing here enters the loss, matching the pre-existing convention for every other reference overlay in this file. |
-| `build_80mer_target.py` | New (Phase 8). Sibling of `build_dimer_target.py`: computes the monomer-detachment target curve from `PMF_prework/05_assembly_free_energy/windows_martini21E_restrained/` and writes `targets/ff_80mer_303K/reference/pmf_m21E_r.npz`. |
+| `analyses/analysis_pmf.sh`, `plot_pmf_overview.sh`, `plot_pmf_iteration.py` | New, replacing the deleted `analysis_sasa.sh`/`analysis_rdf.sh`/`analysis_gradients.sh`/descriptor-subparameter scripts. Parse the run's `log/` files and plot loss/N_eff, group-scale trajectories, depth vs the [5.50, 7.24] success band, the latest `w(r)` curve, and window overlap. **Reference/target overlays (added 2026-08-13, applies to every run automatically):** `pmf_depth_band_<System>.png` (pre-existing) draws the dimer success band or, for any other system, `target_depth = max(-w_target)` plus the `gmx_wham_depth_kJ` cross-check band, both from that system's own YAML `external_context`. `mean_force_<System>.png` now also draws `-d(w_target)/dr` (central difference over the target's own `r_fit` grid) as a dashed reference curve, restricted to the fit range — the correct apples-to-apples comparison for the pre-integration raw signal `k(r0-<r>)`, even though the target npz has no per-window moments to reconstruct that raw signal exactly. `contact_share_<System>.png` and `contact_and_b22_FFdimer.png`'s left panel draw the Martini-2.1-E / stock-Martini-3 contact-share reference lines from `external_context.contact_share_m21e`/`contact_share_stockm3` (dimer: 0.2690/0.2712, measured directly at the dimer level, FINDINGS-2026-08-08 §7; 80mer: 0.1926/0.1461, measured on a restrained 80-mer at matched architecture — an approximate cross-check, not this system's own protocol, PMF_prework/written_record/RESULTS.md Task D4). `contact_and_b22_FFdimer.png`'s right panel draws `target B22`, computed by a plain-numpy transcription of `observables/pmf.py::b22_from_pmf` applied to the target curve (`b22_from_target`, kept jax-free per this script's bare-import-isolation convention). All of it is `external_context`/target-npz-derived only — nothing here enters the loss, matching the pre-existing convention for every other reference overlay in this file. |
+| `build_80mer_target.py` | New (Phase 8). Sibling of `build_dimer_target.py`: computes the monomer-detachment target curve from `PMF_prework/binding_free_energy/monomer_detachment_umbrella/carved_droplet_restrained/martini21E/` and writes `targets/ff_80mer_303K/reference/pmf_m21E_r.npz`. |
 | `targets/ff_80mer_303K/`, `targets/phase8/` | New (Phase 8). The 80-mer target (stock-M3 build files + 24-frame frozen bank, copied from `windows_martini3_restrained/`, plus `ff_80mer_303K.yaml`); `targets/phase8/` holds two thin YAMLs (`template_dir` pointing back at `ff_dimer_303K/`/`ff_80mer_303K/`) so `--targets-dir targets/phase8` loads exactly those two systems without the glob also picking up the other dimer-variant targets under `targets/`. |
 | `opt_wet_m3.py` (Phase 8 additions) | `build_pull_block()`, the `Dimer` dict in `load_ff_targets()`, and `compute_pull_coordinate()` all gained optional system-configurable pull-group parameters (names, weights via `expand_pull_weights()`, pbcatom, extra mdp lines, and — the one real bug — the molecule-count split for the reaction coordinate itself). All default to the dimer's exact prior hardcoded values; grompp calls also gained an always-passed `-r` flag (GROMACS 2018+ requires it whenever any `[ position_restraints ]` block exists, harmless no-op otherwise). Full detail, including the two bugs smoke-testing caught: `code_changes.md` 2026-08-10 (night, Phase 8 prep). |
 | `checks/check_protocol_equivalence_80mer.py` | New (Phase 8). Sibling of `check_protocol_equivalence.py`: diffs a generated `md.mdp` against `windows_martini3_restrained/windows/w2p70/umb.mdp`. **0 mismatches.** |
@@ -165,7 +183,7 @@ fork's defining structure) they all fight over one or two cores while the rest o
 idle — measured: an identical `eq.tpr` took 277 s inside the optimizer vs 0.26 s run alone. The
 older forks never hit this because they only ever run one simulation at a time. Fixed: `opt_wet_m3.py`
 now calls `gmx_mpi` directly with `-pin off` (module constant `MDRUN_USE_MPIRUN_WRAPPER = False`),
-matching the already-validated `PMF_prework/03_dimer_free_energy/run_dimer_pmf.py::mdrun_cmd`.
+matching the already-validated `PMF_prework/binding_free_energy/two_molecule_umbrella/run_dimer_pmf.py::mdrun_cmd`.
 Verified physics-identical (same compiled `.tpr`, byte-identical output through both launchers) and
 measured ≈38× faster end to end (one resample round: 1166 s → 30.5 s). Full detail and numbers:
 `code_changes.md` 2026-08-09 (night), `report.pdf` §10.4. **If this file is ever edited to reintroduce
@@ -179,7 +197,7 @@ cores, whichever GPU each was given. Their OpenMP compute threads busy-wait at e
 two jobs do not share the cores gracefully. They collapse.
 
 Measured 2026-08-20 on this machine, with two identical 400-molecule reaction-field runs
-(`phase0_preflight/gpu_bench2/ff400/ff400.tpr`, 39 863 beads, removed 2026-08-24 as regenerable raw
+(`before_the_optimizer/fork_design_checks/gpu_bench2/ff400/ff400.tpr`, 39 863 beads, removed 2026-08-24 as regenerable raw
 scratch once its numbers were transcribed here), `-ntomp 8`, one on physical GPU 2 and one on physical
 GPU 3:
 
@@ -219,7 +237,7 @@ this fork
 | Isolated-monomer invariance (Phase 1 item 4) | All four group energies exactly 0.0 for an isolated monomer (the `[exclusions]` block + intermolecular filter combine correctly). **PASS.** `checks/check_monomer_invariance.py`. |
 | Identifiability regression (Phase 1 item 5) | Fork's own machinery (autodiff, not finite-difference) on the 39-window Martini-3 dataset: σ₁ within **1.8%** of `preflight_identifiability.json`, correlation matrix within **0.005**, same qualitative "~1 determined combination" conclusion (ratio σᵢ/σ₁ > 0.1 for exactly 1 mode, both). **PASS.** `checks/check_identifiability.py`. |
 | Target sanity (Phase 2 step 3, blocking) | Depth **7.242 kJ/mol** at 0.600 nm, reproduces `pstar_results.json` to <0.02 kJ/mol, inside the pre-registered [6.0, 8.5] bracket. **PASS.** `build_dimer_target.py`. |
-| **Protocol equivalence** (Phase 2 step 4, blocking) | Generated window w0p60's `md.mdp` via the fork's own template machinery; diffed against `PMF_prework/pstar_beadswap_validation/preflight/stock/windows/w0p60/umb.mdp`. **0 mismatches** on every physics-relevant line (dt, Pcoupl, tcoupl, ref_t, rcoulomb, epsilon_r/rf, vdw-modifier, coulombtype, lincs, all pull-* settings). Only `nsteps`/`nstxout-compressed`/`gen_vel`/`gen_seed` differ, exactly as the plan permits. **PASS.** `checks/check_protocol_equivalence.py`. |
+| **Protocol equivalence** (Phase 2 step 4, blocking) | Generated window w0p60's `md.mdp` via the fork's own template machinery; diffed against `PMF_prework/before_the_optimizer/published_bead_swaps/umbrella_windows/stock/windows/w0p60/umb.mdp`. **0 mismatches** on every physics-relevant line (dt, Pcoupl, tcoupl, ref_t, rcoulomb, epsilon_r/rf, vdw-modifier, coulombtype, lincs, all pull-* settings). Only `nsteps`/`nstxout-compressed`/`gen_vel`/`gen_seed` differ, exactly as the plan permits. **PASS.** `checks/check_protocol_equivalence.py`. |
 | Phase 4 — smoke test | 2 iterations, real GROMACS, `--n-steps-per-sim 2000` (reduced for speed). Runs clean end to end, both losses finite, one resample exercised (`max_approx_iters`), all 11 Phase-4b.3 figures + `iteration_summary.csv` written automatically. `w(r)` shape/depth vary run-to-run at this drastically shortened window length (`gen_seed=-1`, fresh random velocities every grompp call, 40 ps is far too short to average that out) — not yet the quantitative stock-M3-vs-2.1-E residual check, which needs Phase 5's full 20 ns/window length. **PASS** (plumbing), quantitative physics check deferred to Phase 5. |
 | Phase 4b — launcher fix + concurrency defaults + analysis layer (blocking, before Phase 5) | See "A fifth fix" above and `code_changes.md`. Resample wall time 1166 s → 30.5 s (≈38×); `w0p40`/`w1p80` mdrun performance 1.04× apart (was ~100×); byte-identical output on a fixed-seed `.tpr` through both launchers (physics unaffected). **PASS.** |
 | Phase 5 — estimator agreement, full length (31 windows, 20 ns, stock M3) | Gate 6 (in-loop UI vs `gmx wham`+`refine_pmf.py`): max **0.329**, RMS **0.125 kJ/mol** over [0.45,1.45] (< 0.5 gate). Depth **0.6748 kJ/mol** at r*=0.95 nm, inside 0.58±0.14. Window widths 0.047–0.053 nm (theory 0.050), continuous overlap. **PASS** on all three. `output/phase5-dimer-estimator-check-stockM3/`. |

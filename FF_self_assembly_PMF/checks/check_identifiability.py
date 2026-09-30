@@ -5,7 +5,7 @@ Re-run the identifiability report on the fork's own machinery
 (opt_wet_m3.compute_group_base_energies + compute_pull_coordinate +
 observables.pmf, with autodiff instead of finite differences) on the SAME
 39-window Martini-3 dataset the preflight used, and check the numbers
-reproduce phase0_preflight/preflight_identifiability.json (singular values
+reproduce before_the_optimizer/fork_design_checks/preflight_identifiability.json (singular values
 84.3/4.6/2.7/0.61, condition number ~137.6, |corr| = 0.99-1.00 between all
 four sensitivity profiles).
 
@@ -37,7 +37,7 @@ import jax.numpy as jnp
 import opt_wet_m3 as m
 from observables import pmf as pmf_obs
 
-WINDOWS_ROOT = REPO / "PMF_prework" / "03_dimer_free_energy" / "windows_martini3" / "windows"
+WINDOWS_ROOT = REPO / "PMF_prework" / "binding_free_energy/two_molecule_umbrella" / "windows_martini3" / "windows"
 KB = 0.008314462618
 TEMP = 303.0
 KT = KB * TEMP
@@ -128,7 +128,7 @@ def profile_and_jacobian(R, E, centres, grid, n_groups):
 
 
 def main_lumped(R, E, centres, grid_fit, full_grid, n_groups):
-    """Original 4-group regression against phase0_preflight's own
+    """Original 4-group regression against before_the_optimizer/fork_design_checks's own
     finite-difference reference (unchanged behaviour, --group-scheme lumped).
 
     2026-08-16 robustness note: preflight_identifiability.json was written
@@ -143,7 +143,7 @@ def main_lumped(R, E, centres, grid_fit, full_grid, n_groups):
     reporting the rest as "reference too old to compare" rather than
     crashing -- this is diagnostic reporting, not one of the V1-V6 blocking
     gates (those only require --group-scheme split, plan SS15.7 V5)."""
-    with open(REPO / "phase0_preflight" / "preflight_identifiability.json") as fh:
+    with open(REPO / "before_the_optimizer/fork_design_checks" / "preflight_identifiability.json") as fh:
         ref = json.load(fh)
     s_r = onp.asarray(ref["s_r"])
     ref_S_full = onp.asarray(ref["singular"])

@@ -1,0 +1,179 @@
+\documentclass[9pt,a4paper]{extarticle}
+\usepackage[margin=1.5cm]{geometry}
+\usepackage{array,amsmath}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\setlength{\parskip}{1.5pt}\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.0}
+\pagestyle{empty}
+\begin{document}
+{\large\bfseries An all-atom CHARMM36m reference for diphenylalanine self-assembly:
+what was measured, and what it costs}\\[2pt]
+{\small Session record, 2026-09-02 and 2026-09-03. Full detail: \texttt{markdowns/important.md}
+Q118, Q121--Q123. The alternative work proposed after the recommendation was removed on 2026-09-13
+at the author's request.}
+\vspace{4pt}\hrule\vspace{6pt}
+
+\textbf{The question.} The two training targets are free-energy curves measured under Martini 2.1 with
+extended secondary structure, which binds 1.9\,kJ/mol more strongly than the experimental saturation
+concentration implies. Training Martini 3 towards another coarse-grained model is also circular. The
+proposal was an all-atom reference at the same state point, mapped, with both curves measured under it
+instead. The supervisor specified \texttt{charmm36-feb2026\_cgenff-5.0.ff}, TIP3P, and either
+hydrogen-bond constraints at 2\,fs or the same plus hydrogen mass repartitioning at 4\,fs.
+
+\textbf{1. The system, built and verified.} All measured with the local GROMACS 2025.3. The force
+field's own \texttt{forcefield.doc} names \texttt{par\_all36m\_prot.prm}, so its protein parameters are
+CHARMM36m.
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}l l@{\hskip 2em}l l@{}}
+\hline
+molecule & zwitterion, NH$_3^+$/COO$^-$, 43 atoms & concentration & 271.0\,mM \\
+mass, charge & 312.370\,amu, 0.000\,e & water & 146,878 CHARMM-modified TIP3P \\
+molecules & 800, no ions & \textbf{total atoms} & \textbf{475,034} \\
+starting box & 16.9874\,nm cubic (matches the CG test) & starting density & 985.899\,g/L \\
+Ewald grid & $144^3$, spacing 0.118\,nm & minimization & converged in 3254 steps \\
+\hline
+\end{tabular}
+\end{center}
+
+\emph{Caveat.} The coarse-grained test contracts 16.9874\,$\rightarrow$\,16.5000\,nm, reaching
+295.7\,mM. The all-atom box starts 1.4\,\% below liquid density and will land near 16.91\,nm and
+274.9\,mM. Starting boxes match; equilibrated concentrations differ by about 7\,\%. Both sit inside the
+100--400\,mM working range, so this is reportable rather than fatal.
+
+\textbf{2. The timestep, and its real cost.} The usable step is one tenth of the fastest surviving
+vibration's period; the integrator only becomes unstable above one third. Every frequency below was
+derived from the force field's own \texttt{ffbonded.itp}, using the stiffness in newtons per metre and
+the reduced mass.
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}l r r r r r@{\hskip 3em}l r r r@{}}
+\hline
+bond & $k$ (N/m) & $\mu$ (amu) & cm$^{-1}$ & period & $T/10$ & aromatic C--C & $\mu$ & period & step/$T$ \\
+\hline
+N--H (NH$_3^+$) & 560.0 & 0.940 & 3179 & 10.5\,fs & 1.0\,fs & plain, at 2\,fs & 6.006 & 30.5\,fs & $T/15.3$ \\
+C--H (ring) & 472.4 & 0.930 & 2936 & 11.4\,fs & 1.1\,fs & \textbf{repartitioned, 4\,fs} & \textbf{4.998} & \textbf{27.8\,fs} & $\mathbf{T/7.0}$ \\
+C--H (CH$_2$) & 429.4 & 0.930 & 2799 & 11.9\,fs & 1.2\,fs & & & & \\
+\textbf{C--C (ring)} & 423.8 & 6.006 & 1094 & \textbf{30.5\,fs} & 3.0\,fs & & & & \\
+\hline
+\end{tabular}
+\end{center}
+
+\texttt{constraints = h-bonds} removes all three 11\,fs motions at once, leaving the hydrogen-containing
+angle bend near 23\,fs, which is why 2\,fs is standard. Tripling each hydrogen mass, taking the increase
+from its one bonded heavy atom, slows those bends by $\sqrt{3}$ to about 40\,fs, so 4\,fs is again one
+tenth of the fastest period. This is safe for every deliverable here because masses cancel exactly out
+of the configurational partition function: free energies, structures, contact shares and radial
+distributions are unchanged exactly, and total molecular mass is conserved at 312.3702\,amu, measured.
+
+The cost is in the right-hand columns. The aromatic carbon--carbon bond carries no hydrogen, so
+repartitioning speeds it up rather than slowing it, and at 4\,fs it sits at one seventh of its period
+instead of one tenth. Its hard limit is 8.9\,fs so nothing crashes, and this is why 5 or 6\,fs is
+unavailable. It matters more here than for an average protein: 12 of the 23 heavy atoms are ring
+carbons. \textbf{The 5\,ns comparison at 2\,fs against 4\,fs from one equilibrated frame is therefore
+the measurement that decides the step, not a formality.} If it fails, 3\,fs restores $T/9.3$.
+
+Water is never repartitioned: rigid under SETTLE, so its hydrogen mass sets no limit, and changing it
+would alter the solvation response being measured. Both automatic routes touch it, so neither was used
+(\texttt{pdb2gmx -heavyh} says so in its help text; the force field's \texttt{HEAVY\_H} block rewrites
+the TIP3P oxygen from 15.9994 to 7.9354\,amu). The peptide topology was edited explicitly, with two
+runtime gates: mass conserved to $10^{-6}$\,amu, no heavy atom below 2\,amu (lightest 7.959).
+
+\textbf{3. Memory and throughput, measured 2026-09-03} on one RTX 2080 Ti (11,264\,MiB), 8 threads,
+all tasks offloaded, from the minimized structure, sharing the card with one of this project's own
+tests at a machine load of 66.
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}l l r r r@{}}
+\hline
+run & electrostatics & \texttt{rlist} & GPU memory & ns/day \\
+\hline
+\texttt{b\_pme40} & particle mesh Ewald, \texttt{nstlist} 40 & 1.315\,nm & \textbf{418\,MiB} & 46.969 \\
+\texttt{b\_pme100} & particle mesh Ewald, \texttt{nstlist} 100 & 1.611\,nm & 428\,MiB & 47.013 \\
+\texttt{b\_rf40} & reaction field, \texttt{nstlist} 40 & 1.611\,nm & \textbf{288\,MiB} & 52.590 \\
+\hline
+\end{tabular}
+\end{center}
+
+Three predictions made beforehand held: the calculated brackets were 386--439\,MB for particle mesh
+Ewald and 290--367\,MB for reaction field (measured 288, i.e.\ 2\,MiB below the lower edge), and reaction
+field was predicted 7--15\,\% faster against a measured 12.0\,\%. \textbf{Memory is not the constraint: 418\,MiB is 3.7\,\% of an 11\,GB card.} One
+observation stays unexplained beside that. The user reports 5--9\,GB from their own particle-mesh-Ewald
+runs; one was found and read (\texttt{martini\_tutorials/FF\_self\_assembly\_17\_800\_100ns/}, 40,659
+particles, grid $120^3$) and particle mesh Ewald added only about 31\,MB to it. Four mechanisms do make
+one system's footprint vary, three measured in that folder's own logs: load balancing raises the Coulomb
+cutoff and list radius, in particle-mesh-Ewald runs only (1.100\,$\rightarrow$\,1.303\,nm there); the
+list-update interval is auto-tuned differently run to run (two runs of one system, both asking 10, were
+given 25 and 50); which tasks are offloaded; and the grid, which scales with box volume over spacing
+cubed and reaches gigabytes only for far larger boxes.
+
+At 46.969\,ns/day, 1.25\,\textmu s takes \textbf{26.6 days}, a lower bound: 86\,\% of wall time sat in a
+wait counter, two near-identical runs differed by 15\,\%, and the card was shared. Two smaller findings: starting the 4\,fs run on the
+un-minimized \texttt{solvate} output failed at step 100 with a Lennard-Jones term of
+$+3.41\times10^6$\,kJ/mol, exactly the failure the equilibration chain prevents; and
+\texttt{-pme gpu} is rejected both with a non-dynamical integrator and when the electrostatics is not
+particle mesh Ewald.
+
+\textbf{Can it be made faster without losing quality? Measured, and the answer is no in software.}
+Nine further launches, back to back, with the baseline reproducing to 0.06\,\%: CUDA graphs bought
+0.9\,\%, fewer processor-to-card synchronisations 2.6\,\%, and sixteen threads instead of eight
+\emph{lost} 17\,\%. The same file and settings spanned 31.5 to 47.0\,ns/day across one day, a factor
+of 1.49, while every card sat at 93--100\,\% utilization under other users' machine-learning jobs, and
+the wait counter stayed at 86--88\,\% throughout. The levers are therefore an uncontended card (the
+measured 1.49$\times$, free), a faster card, and parallelism.
+
+On faster cards, chained through the A40 from NHR@FAU's published GROMACS benchmarks (the same six
+systems in 2022 and 2024; the A40 reads 117.4/32.0 and 122.3/34.9 in the two, so they agree), and
+relative to the RTX 2080 Ti measured here: RTX 3080 1.15--1.21$\times$, A40 1.47$\times$, A100
+1.51--1.71$\times$, L40 2.44--2.56$\times$, H100 2.49--2.67$\times$, L40S 2.77--2.88$\times$. An RTX
+3090 is in neither table; the A40 is the right proxy on die and bandwidth, so about
+1.45--1.6$\times$. \textbf{The A100 is a poor choice}: 1.06--1.11$\times$ an A40 at 1.70$\times$ the
+price, because GROMACS is bound by FP32 core count and the A100 has 6,912 cores against the A40's
+10,752. Performance per euro with the A40 at 1.00: L40S 1.34, A100 0.64, H100 0.29. On an L40S-class
+dedicated node the 800-molecule run is 9--15 days, which still does not fit once the queue, the
+transfer and the whole downstream chain are added, while the two-molecule umbrella drops below a day.
+
+That last one is the argument. Scaling the measured 418\,MiB, a two-molecule umbrella window at about
+21,000 atoms needs roughly 176\,MiB, so dozens fit on one 11\,GB card and the limit is compute. Four at
+a time puts the 31-window two-molecule curve at 1.5--2.5 days and the 24-window 80-molecule curve at
+3--5 days, against 27--40 days for the 800-molecule run, \textbf{which cannot be split across cards at
+all}. The same budget buys both free-energy curves or one long trajectory, not both. Virtual sites,
+which would allow 5\,fs, are rejected on three counts: GROMACS lists them as unsupported with the
+update on the card, the aromatic-ring option is marked deprecated in the tool's own help, and the ring
+stretch binds either way ($T/7.0$ at 4\,fs repartitioned against $T/6.1$ at 5\,fs with virtual sites).
+Options that do buy speed and are rejected on quality: a 1.0\,nm cutoff (CHARMM36m was calibrated at
+1.2), a looser Verlet buffer tolerance (that parameter is an energy-drift budget), reaction field
+(12\,\%, measured, but it reintroduces the truncated electrostatics this reference exists to escape),
+and any smaller box or water count (it changes the state point).
+
+\textbf{4. The recommendation against the 800-molecule run.} \textbf{Do not run the 800-molecule
+all-atom simulation.} At the measured rate it is 26.6 days of exclusive card time, and the full route to
+a retrained parameter set is seven to ten weeks of machine time before any writing, against 35 of 84
+held-out test directories still unfinished. The risk is one-sided too: the literature disagrees by a
+factor of 8.6 on the all-atom two-molecule well depth (29.29\,kJ/mol against a 3.4\,$\pm$\,2.0\,kJ/mol
+figure-read whose data never arrived), and if CHARMM36m lands high, no multiplier inside the bounds
+0.70--1.60 can reach it.
+
+\textbf{A nanotube is not ruled out, only unreported.} Anderson,
+Lake and McCullagh (\emph{J. Phys. Chem. B} 2018, \textbf{122}, 12331) wrote that their dispersed
+systems ``do not provide evidence for the initial formation of crystal-like order within the
+aggregates''. That phrase occurs once in their paper and is never defined; every analysis behind it is
+aggregate-internal structure compared against their own pre-built crystal, they computed no shape
+observable at all, and the word vesicle appears in their text only in the reference list. Their
+systems did aggregate, one aggregate each. Their own introduction blames scale: previous all-atom work
+was ``insufficient to observe nanotube formation''. Their largest was 120 molecules, against the
+roughly 180 a closed shell needs from the measured areal density and the 600 used by the
+coarse-grained study that does produce vesicles and tubes (Guo \emph{et al.}, \emph{ACS Nano} 2012,
+\textbf{6}, 3907, which several search engines misreport as all-atom). \textbf{The surviving claim is
+that no published all-atom simulation has been run at a scale where an FF vesicle or tube could form,
+and none reports one} --- a gap attributable to cost, not a demonstrated impossibility. At 800
+molecules this run would be 6.7 times larger than the largest all-atom FF experiment on record, so its
+outcome is genuinely unknown. That raises its value and leaves the arithmetic unchanged.
+
+\textbf{5. What is not settled.} No all-atom trajectory beyond a few thousand benchmark steps. The 2\,fs
+against 4\,fs equivalence comparison, which is what would justify the step for this unusually aromatic
+molecule, has not been run. The CHARMM36m well depth is unknown. The 5--9\,GB observation is
+unaccounted for. Every throughput number here was taken on a shared card.
+
+\end{document}

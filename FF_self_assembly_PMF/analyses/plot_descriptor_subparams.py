@@ -24,6 +24,9 @@ Output (written inside --descriptor-root/<out-subdir>/):
   ADI/ADI_n_aggregates.png                -- diagnostic
   ADI/ADI_dominant_fraction.png           -- diagnostic
   descriptor_overview.png                 -- only with --overview
+
+No figure under <DESC>/ carries a title (user, 2026-09-13): the file name and the axis labels say
+what it is. --sim-label is used only by the optional --overview panel.
 """
 
 import argparse
@@ -239,10 +242,6 @@ def _plot_subparam(red_df, subparam_col, desc, thr_spec, sim_label, out_path):
     if thr_spec and thr_spec[2]:
         ylabel += f' ({thr_spec[2]})'
     ax.set_ylabel(ylabel)
-    title = f'{desc} — {subparam_col}'
-    if sim_label:
-        title = f'{sim_label}  |  {title}'
-    ax.set_title(title)
     ax.legend(fontsize=8, loc='best')
     ax.grid(True, alpha=0.25)
 
@@ -282,10 +281,6 @@ def _plot_diagnostics(red_df, desc, sim_label, out_dir):
         ax.plot(diag_df['Frame'], diag_df[col], color=color, lw=1.5)
         ax.set_xlabel('Frame')
         ax.set_ylabel(ylabel)
-        title = f'{desc} — {col.replace("_", " ")}'
-        if sim_label:
-            title = f'{sim_label}  |  {title}'
-        ax.set_title(title)
         ax.grid(True, alpha=0.25)
         plt.tight_layout()
         plt.savefig(os.path.join(out_dir, f'{desc}_{col}.png'), dpi=120)
@@ -307,10 +302,6 @@ def _plot_size_distribution(frames, largest, mean_vals, p10, p90,
     ax.plot(frames, mean_vals, color='royalblue', lw=1, ls='--', label=mean_label)
     ax.set_xlabel('Frame')
     ax.set_ylabel(ylabel)
-    title = title_core
-    if sim_label:
-        title = f'{sim_label}  |  {title}'
-    ax.set_title(title)
     ax.legend(fontsize=8, loc='upper left')
     ax.grid(True, alpha=0.25)
     plt.tight_layout()
@@ -365,10 +356,6 @@ def _adi_plots(df, out_dir, sim_label, n_system_beads=None):
         ax.plot(red_df['Frame'], red_df[col], color=color, lw=1.5)
         ax.set_xlabel('Frame')
         ax.set_ylabel(ylabel)
-        title = f'ADI — {col.replace("_", " ")}'
-        if sim_label:
-            title = f'{sim_label}  |  {title}'
-        ax.set_title(title)
         ax.grid(True, alpha=0.25)
         plt.tight_layout()
         plt.savefig(os.path.join(out_dir, f'ADI_{col}.png'), dpi=120)
@@ -380,10 +367,6 @@ def _adi_plots(df, out_dir, sim_label, n_system_beads=None):
         ax.plot(red_df['Frame'], red_df['total_beads'], color='navy', lw=1.5)
         ax.set_xlabel('Frame')
         ax.set_ylabel('Total aggregated beads')
-        title = 'ADI — total aggregated beads'
-        if sim_label:
-            title = f'{sim_label}  |  {title}'
-        ax.set_title(title)
         ax.grid(True, alpha=0.25)
         plt.tight_layout()
         plt.savefig(os.path.join(out_dir, 'ADI_total_aggregated_beads.png'), dpi=120)
@@ -397,10 +380,6 @@ def _adi_plots(df, out_dir, sim_label, n_system_beads=None):
             ax.set_xlabel('Frame')
             ax.set_ylabel('Aggregated bead fraction')
             ax.set_ylim(0, 1)
-            title = 'ADI — aggregated bead fraction'
-            if sim_label:
-                title = f'{sim_label}  |  {title}'
-            ax.set_title(title)
             ax.grid(True, alpha=0.25)
             plt.tight_layout()
             plt.savefig(os.path.join(out_dir, 'ADI_aggregated_fraction.png'), dpi=120)
@@ -420,7 +399,7 @@ def parse_args():
     p.add_argument('--descriptor-root', required=True,
                    help='Folder containing adi_results/, sfi_results/, etc.')
     p.add_argument('--sim-label', default='',
-                   help='Label prepended to plot titles')
+                   help='Label for the optional --overview panel title; the per-descriptor figures carry no title')
     p.add_argument('--out-subdir', default='descriptor_subparameter_analysis',
                    help='Output subdirectory created inside --descriptor-root')
     p.add_argument('--overview', action='store_true', default=False,
@@ -592,10 +571,6 @@ def main():
                 ax.axhline(0.5, color='gray', lw=0.7, ls=':')
                 ax.set_xlabel('Frame')
                 ax.set_ylabel('Fraction passing')
-                title = f'{desc} — {bool_col}'
-                if sim_label:
-                    title = f'{sim_label}  |  {title}'
-                ax.set_title(title)
                 ax.legend(fontsize=8)
                 ax.grid(True, alpha=0.25)
                 plt.tight_layout()

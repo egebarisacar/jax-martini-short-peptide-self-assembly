@@ -34,8 +34,8 @@
 \newcommand{\no}{\textcolor{bad}{\textbf{fail}}}
 
 \title{\vspace{-1.5cm}\textbf{A review of the diphenylalanine force-field optimization}\\[6pt]
-\large Four faults in how aggregate shape is measured, the conclusions they change,\\
-and a ranked plan for what comes next}
+\large Four faults in how aggregate shape is measured,\\
+and the conclusions they change}
 \author{Prepared for Ege Baris Acar \\ \small Master's thesis, TU Munich}
 \date{21 August 2026}
 
@@ -49,9 +49,14 @@ and a ranked plan for what comes next}
 every planning file, every question-and-answer record, the three optimizer forks, the descriptor
 code, and the measured output of every finished run. It has two halves. The first half reports four
 faults found in the way aggregate shape is measured, each one re-measured directly from the
-trajectories on disk rather than taken from an earlier analysis. The second half is a ranked plan.
-Every number below carries its own protocol and its own source file. Appendix~A gives the method in
-enough detail to reproduce any of it.
+trajectories on disk rather than taken from an earlier analysis. The second half asks what the
+descriptors can still be used for, and lists smaller problems in the record and gaps in the
+experimental design. Every number below carries its own protocol and its own source file.
+Appendix~A gives the method in enough detail to reproduce any of it.
+
+\textbf{Trimmed on 13 September 2026, at the author's request.} The ranked plan and the other
+proposals for later work were removed, including the costed runs attached to the design gaps and the
+advice on what to measure next. What remains is measurement and the record of the problems found.
 \vspace{3pt}}}
 \end{center}
 
@@ -116,7 +121,7 @@ ensemble admissible shrinks the shape variation a gradient would need by a facto
 Sections~\ref{sec:record} to \ref{sec:gaps} list smaller problems in the written record and three
 gaps in the experimental design, of which the largest is that \texttt{SC3/TC3-Q3}, the one published
 tube-forming bead set the optimizer's search space can actually reach, has never been run at
-800 molecules. Section~\ref{sec:plan} gives the ranked plan.
+800 molecules.
 
 % ======================================================================
 \section{Where the work stands}
@@ -692,8 +697,8 @@ them.
 \item \textbf{As a held-out scorer.} A held-out 800-molecule test is not part of the reweighting
   identity at all. Nothing is reweighted, no gradient is taken, and $\theta$ is fixed. The objection
   does not reach it. This is the role the descriptors have today, it is the role every number in
-  Sections~\ref{sec:pbc} to \ref{sec:corrected} sits in, and it is the role the repairs asked for in
-  Section~\ref{sec:plan} are for. \textbf{Those repairs are needed whether or not the descriptors ever
+  Sections~\ref{sec:pbc} to \ref{sec:corrected} sits in, and it is the role the repairs described in
+  those sections are for. \textbf{Those repairs are needed whether or not the descriptors ever
   re-enter a loss}, because the panel comparison and the rod-versus-blob table are already being read
   as results.
 \item \textbf{As a term in the training loss.} This is what the objection killed, and it is the
@@ -812,11 +817,8 @@ resulting free-energy profile. Along the biased coordinate the ensemble is equil
 construction, and the profile depends on $\theta$, so both barriers fall.
 
 It is blocked by a concrete obstacle. This project has no periodic-boundary-safe many-body shape
-collective variable. Radius of gyration was already found unusable for unbonded molecules under
-periodic boundaries, because the whole-molecule reconstruction walks a bond graph that does not exist
-between separate molecules; measured values ran from 5.45 to 34.06~nm in a 13.7~nm box.
-Section~\ref{sec:pbc} adds the sharper form of the same problem: the aggregate wraps the box in two of
-the twelve held-out tests, and a gyration tensor is undefined for a periodic object, so an
+collective variable. Section~\ref{sec:pbc} shows why: the aggregate wraps the box in two of the
+twelve held-out tests, and a gyration tensor is undefined for a periodic object, so an
 asphericity-based collective variable would be undefined there too.
 
 The percolation rank of Section~\ref{sec:percolation} is periodic-boundary-native and would not have
@@ -902,8 +904,8 @@ steered by the termini, not aromatic-packed, and early aggregates are not nanotu
 \subsection{The answer, in one paragraph}
 
 \keybox{The descriptors can go back as a \textbf{held-out scorer} immediately, because that role was
-never inside the reweighting identity, and that is the role the repairs in Section~\ref{sec:plan} are
-for. They can go back as a \textbf{ranker over the free-energy-degenerate directions}, provided the
+never inside the reweighting identity, and that is the role the repairs of Sections~\ref{sec:pbc} to
+\ref{sec:errorbars} are for. They can go back as a \textbf{ranker over the free-energy-degenerate directions}, provided the
 ordering's stability is measured rather than assumed; the first of those measurements is above and it
 passes. They can go back as a \textbf{gradient target only on a system whose aggregation state is
 demonstrably reversible within the run}, and there they will train early-aggregate anisotropy, not
@@ -912,16 +914,6 @@ a dispersed start, I could not find a way, and I do not believe one exists insid
 The two barriers close on it from opposite sides: the ensemble that is admissible does not contain the
 morphology, and the ensemble that contains it is not admissible.}
 
-\subsection{The cheapest thing to do before building any of this}
-
-Before any new observable is written, compute $\mathrm{Cov}(O, U_g)$ on frames that already exist.
-The relation $\partial\langle O\rangle/\partial \log s_g = -\beta\,\mathrm{Cov}(O, U_g)$ means that
-this single number decides whether a target can be optimized at all, and it costs minutes rather than
-a campaign. The material is on disk: \texttt{phase13f}'s own iteration-0 reference bank holds 24
-seeded 80-molecule windows with 1250 frames each, and Phase~12's blob and tube seed systems hold the
-unrestrained counterparts. Table~\ref{tab:gradsupport} is the first half of that measurement, computed
-from the variance alone. Running the full covariance against each trainable group would settle Route~1
-completely rather than by inference from the spread.
 
 % ======================================================================
 \section{Smaller problems found in the record}
@@ -942,8 +934,7 @@ records a measured 177-fold throughput collapse from exactly this, and item 10 o
 these be fixed before reuse. The files are the twelve
 \texttt{FF\_self\_assembly\_PMF/output/*/test/run\_test.sh} copies and
 \texttt{test/realistic\{1200,1600\}\_defaultMartini3/run\_segments.sh} line 62. Any new held-out test
-copied from one of them starts with the fault in place. The plan in Section~\ref{sec:plan} asks for
-several new held-out tests, so this is worth ten minutes now.
+copied from one of them starts with the fault in place.
 
 \textbf{Two planning files give opposite instructions on \texttt{water\_water}.} \texttt{plan.md}
 line 109 lists it under ``Closed by measurement, do not reopen''. \texttt{plan\_FF\_PMF.md} \S29
@@ -998,32 +989,18 @@ tube-forming set needs a bead-size change of about 21~\% in $\sigma$ and is out 
 \texttt{SC3/TC3-Q3} is the ceiling on what the current search space can achieve, and nobody has
 measured what that ceiling looks like at the scale where tubes are judged.
 
-Two outcomes, both useful. If it builds a tube at 800 molecules, the optimizer has a reachable target
-that is not Martini 2.1-E, which answers Q36's objection that the current target rejects the best
-known answer. If it does not, the $\varepsilon$-only route has a measured upper bound, and the case
-for opening the bead-size class becomes a measurement rather than an argument.
-
-Cost: one run, about 6.5~hours, plus its analysis. It is a four-string edit of the existing panel
-topology, exactly like runs 2 to 4.
 
 \subsection{No morphology result in the project has a replicate}
 
 Every 800-molecule test is one replica. That is stated plainly in the campaign's own ``what is not
 solid'' list, and it has not changed.
 
-There is a cheaper route to an error bar than repeating a run, and the material for it already
-exists. Three optimizations were run from a displaced second starting point and finished. They are
+Three optimizations were run from a displaced second starting point and finished. They are
 the \texttt{2ndstart} companions of \texttt{phase6b} at two parameters, \texttt{phase6b} at three
 parameters in the older group scheme, and \texttt{phase6c} at four parameters. None of the three has
 a \texttt{test/} directory. Their trained
 parameters land close to their partners: \texttt{phase6c} at (1.204, 1.167, 0.860, 0.870) against its
-second start at (1.243, 1.169, 0.858, 0.887). Running the three held-out tests would measure
-something the project has never measured: whether two parameter sets that the optimizer regards as
-the same answer give the same morphology. If they do not, every rod-against-blob call in \S17.5 is
-inside the noise.
-
-Cost: three runs, about 6.5~hours each, plus analysis. This is the single best value for money in
-this report.
+second start at (1.243, 1.169, 0.858, 0.887).
 
 \subsection{Two validation gates were never measured for the 80-molecule system}
 
@@ -1040,119 +1017,9 @@ The extended Martini 2.1-E 1200-molecule run is on this machine, under
 \texttt{EvalMARTINI3\_ShortPeptides/} \texttt{simulations/FF\_martini21E/step0\_5/}. It reached
 4.65~$\mu$s of 5~$\mu$s at 16:50 today. Q60 records the question it was launched to answer as pending. It is 3.7
 times the 1.25~$\mu$s the project normally samples, and Section~\ref{sec:errorbars} already used part
-of it. Scoring it with the full descriptor suite costs an analysis run, no new simulation.
+of it.
 
 % ======================================================================
-\section{The ranked plan}
-\label{sec:plan}
-
-Ordered by evidence gained per hour. Nothing in Tier~0 needs a simulation.
-
-\subsection*{Tier 0: analysis only, about two days of work in total}
-
-\begin{enumerate}[leftmargin=1.6em,itemsep=4pt]
-\item \textbf{Add minimum-image distances and cluster unwrapping to the descriptor suite, then
-  re-score everything.} One change to \texttt{identify\_aggregates} in each of the five scripts, plus
-  an unwrap step before any gyration tensor is taken. Re-run over the 12 held-out tests, the panel,
-  the two references and the two realistic targets. Report a wrapping flag beside every shape number
-  and refuse to print a gyration-tensor shape for an aggregate that wraps.
-\item \textbf{Replace the azimuth in \texttt{perform\_cylindrical\_analysis} with the
-  perpendicular-plane basis, and re-derive the 0.04 threshold.} Under the invariant version the
-  reference tube scores 0.0255, so the old threshold cannot simply be carried over.
-\item \textbf{Rebuild the hollowness test on a volume-normalised radial density, and give it a
-  positive control before trusting it.} The synthetic tube library already contains structures that
-  are hollow by construction; if the rebuilt test does not identify those, it is still wrong.
-\item \textbf{Recompute every shape error bar by block averaging over the whole trajectory}, not from
-  10 adjacent frames. Table~\ref{tab:fluct} suggests the honest figure is 0.015 to 0.06 after the
-  periodic-image fix and about 0.16 for a 1200-molecule reference.
-\item \textbf{Adopt the percolation rank} of Section~\ref{sec:percolation} as a logged quantity on
-  every held-out test. It is about twenty lines and it is the only shape statement that is defined
-  for every system.
-\item \textbf{Score the 4.65~$\mu$s Martini 2.1-E reference} and close Q60.
-\item \textbf{Correct the record.} Q68's table, \S17.5's outcome column, and every
-  \texttt{angular\_uniformity} value that has been quoted. Fix the twelve \texttt{-pin on} launchers,
-  the aggregation-propensity numerator in both forks, and the \texttt{water\_water} contradiction
-  between \texttt{plan.md} and \texttt{plan\_FF\_PMF.md}.
-\item \textbf{Measure G6 and G7 for the 80-molecule system.}
-\item \textbf{Compute $\mathrm{Cov}(O, U_g)$ for each descriptor against each trainable group}, on
-  \texttt{phase13f}'s own iteration-0 80-molecule reference bank and on Phase 12's blob and tube
-  seeds. It is the number that decides whether any seeded-ensemble descriptor target could carry a
-  gradient, it costs minutes, and Section~\ref{sec:descriptors-back} leaves Route 1 resting on a
-  variance argument until it is run.
-\end{enumerate}
-
-\subsection*{Tier 1: cheap simulation, about 26 GPU-hours in total}
-
-\begin{enumerate}[leftmargin=1.6em,itemsep=4pt,start=9]
-\item \textbf{Run \texttt{SC3/TC3-Q3} as a seventh panel member}, 800 molecules, 17.0~nm, 271~mM,
-  1.25~$\mu$s. About 6.5~hours. This is the measurement that bounds what an $\varepsilon$-only search
-  can achieve.
-\item \textbf{Run the three held-out tests for the second-start replicate parameter sets.} About
-  19.5~hours. This is the project's first error bar on a morphology verdict.
-\item \textbf{Score \texttt{phase6} and \texttt{phase13a} properly.} They are the only two spanning
-  objects in the whole set and they were misclassified by a broken measurement. What they are is
-  worth knowing: measure wall thickness, radial density and the number of molecules per cross-section
-  along the spanning direction.
-\end{enumerate}
-
-\subsection*{Tier 2: where the science goes next}
-
-\begin{enumerate}[leftmargin=1.6em,itemsep=4pt,start=12]
-\item \textbf{The staged route stays the right plan, and Tier 0 is now a precondition for it.}
-  Q49.3 and Q50.8 propose fitting the free energies first, then searching only the directions the
-  free-energy target cannot resolve, and scoring morphology by ranking a handful of candidates rather
-  than by gradient. Section~\ref{sec:descriptors-back} works through why that escapes the
-  equilibration objection, where its own argument has a hole, and how to close it with a measurement
-  that costs nothing. Two things follow for the order of work. Stage 2 should not start until items 1
-  to 5 are done, because a metric that changes verdict depending on where a boundary cuts is not an
-  error the candidates share in any controlled way. And the ordering-stability test of
-  Section~\ref{sec:descriptors-back} should be run on every candidate as a matter of course, since
-  the trajectories are already there.
-\item \textbf{Settle Route 2 rather than leaving it open.} Two of Phase 12's four blob-versus-tube
-  detachment numbers are lower bounds, not resolved well depths, so the measured 2.7~kJ/mol
-  shape gap may be an artefact of an unbracketed minimum. Extending those windows inward is a modest
-  amount of compute and it decides whether a morphology-carrying free-energy target exists at all.
-  If it does, it is the cleanest way for shape to enter the loss, because it needs no new estimator
-  and no new observable class.
-\item \textbf{Reopen the target question with corrected morphology in hand.} Q36 recommended a
-  consensus target and a chemically admissible box, Q37.1 decided to keep Martini 2.1-E for the time
-  being, and nothing since has revisited it. Two things have changed. Martini 2.1-E now has a fair,
-  dispersed-start 800-molecule measurement of its own, and the shape numbers used to score candidates
-  are about to become trustworthy. Re-score all twelve trained sets and all published bead sets
-  against both targets and decide with data.
-\item \textbf{Test the charge-resolved backbone as one measurement, not as a parameter.} Q66.3 works
-  out that splitting \texttt{backbone\_backbone} by terminal charge requires instantiating Martini 3's
-  own \texttt{Q5p} and \texttt{Q5n} beads. It lowers the count-weighted backbone-to-backbone well
-  depth by 5.8~\% and raises the N-terminus-to-ring attraction, and both of those point the direction
-  four independent observables say is needed. It is a bead swap, so it is one \texttt{grompp} away.
-\item \textbf{Small water is the one untried lever with a published positive result.} Q49.5 records
-  that Martini 3 with small water recovers aggregation of diphenylalanine at a propensity of about
-  2.57 and forms nanodiscs (van Teijlingen, Smith and Tuttle, \textit{Acc.\ Chem.\ Res.} 2023). That
-  is neither a peptide bead change nor a well-depth change; it is solvent resolution, and it is a
-  legal Martini 3 setting. Every system in this project uses only the standard \texttt{W} bead. One
-  800-molecule run with \texttt{SW} water would say whether the failure this thesis is trying to fix
-  is partly a solvent-resolution artefact.
-\item \textbf{Decide explicitly what to do about the three ring-to-ring parameters.} Q61.7 records
-  that \texttt{phase13f} trains \texttt{S\_ring\_S\_ring}, \texttt{S\_ring\_T\_ring} and
-  \texttt{T\_ring\_T\_ring} to 1.125, 1.186 and 1.183, and that no Martini 3 bead assignment can
-  produce any of those values, because ring-to-ring well depth is fixed by the size class. Those
-  three are the least transferable part of the answer. Either freeze them at 1.000 for an answer that
-  can be written as a bead assignment, or keep them free and say plainly in the thesis that the
-  result is not expressible in stock Martini 3.
-\end{enumerate}
-
-\subsection*{What to do with the two jobs that are running}
-
-Phase~15 answers whether both free-energy curves can still be matched without training
-\texttt{backbone\_backbone}. That question is unaffected by anything in this review, because it is
-answered from the loss, not from the descriptors. Let it finish. Its held-out test should wait until
-Tier~0 item~1 is done, so that its morphology is scored once, correctly.
-
-The rebuilt Martini 2.1-C panel run finished while this report was being written, and its corrected
-number is already in Table~\ref{tab:panelcorrected}. Nothing is outstanding there. The one thing to
-carry forward is the framing: the correction did not create the separation between Martini 2.1-E and
-Martini 2.1-C, which is present in the uncorrected numbers too at $+0.462$ against $+0.125$. What it
-changed is that Martini 2.1-E moved to the passing side of the criterion.
 
 % ======================================================================
 \section{What this review does not settle}
@@ -1172,11 +1039,10 @@ were identical across all ten in every case, which is reassuring but is not an e
 
 \textbf{The volume-normalised hollowness numbers are a diagnostic, not a proposed metric.} They show
 that the shipped test does not reach its own criterion and that the two references are not ordered the
-way ``tube versus blob'' predicts. Designing the replacement needs a positive control, which
-Section~\ref{sec:plan} item~3 asks for.
+way ``tube versus blob'' predicts. Designing the replacement needs a positive control.
 
-\textbf{The percolation rank is new to this project and has been run on nine systems.} It should be
-run on all of them, and reported next to a density measurement, before being used to decide anything.
+\textbf{The percolation rank is new to this project and has been run on nine systems.} It has not been
+run on the others, and it has not been reported next to a density measurement.
 
 \textbf{Section~\ref{sec:descriptors-back}'s negative answer is bounded by this framework, not by
 physics.} It says that a tube-morphology term cannot be put into a differentiable-trajectory-reweighting
@@ -1187,8 +1053,8 @@ Route 3 fails there on a missing tool rather than on a principle.
 
 \textbf{Table~\ref{tab:gradsupport} measures variance, not covariance.} Zero variance forces zero
 gradient, so the factor of 20 to 25 is a real upper bound on what a seeded ensemble can supply. The
-full statement needs $\mathrm{Cov}(O, U_g)$ against each trainable group, which is minutes of work on
-frames already on disk and is asked for in Section~\ref{sec:plan}.
+full statement needs $\mathrm{Cov}(O, U_g)$ against each trainable group, which this review did not
+compute.
 
 \textbf{Nothing here was launched, changed or committed.} No simulation was started, no analysis
 output was overwritten, and no source file outside

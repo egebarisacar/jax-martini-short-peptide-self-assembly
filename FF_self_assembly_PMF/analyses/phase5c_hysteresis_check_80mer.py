@@ -60,7 +60,7 @@ def block_mean_force(pullx_path: Path, r0: float, k_umb: float, n_blocks: int = 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--forward-iter0", required=True, type=Path,
-                     help="e.g. output/dimer_80mer/dimer_80mer-9p-50iter-adagrad/ref_traj/iter0/FF80mer/303K "
+                     help="e.g. output/dimer_80mer/carved_droplet/dimer_80mer-9p-50iter-adagrad/ref_traj/iter0/FF80mer/303K "
                           "(formerly output/phase13f-.../)")
     ap.add_argument("--reverse-iter0", required=True, type=Path,
                      help="e.g. output/prework_and_smoke_test/phase16-80mer_t3reverse-.../ref_traj/iter0/FF80mer/303K")
